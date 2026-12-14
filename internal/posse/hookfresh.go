@@ -35,6 +35,28 @@ import (
 // `dispatch --watch` preamble (once per loop — the loop IS a binary, so loop
 // start is the first moment a newly installed render could disagree with what
 // is on disk).
+//
+// WHAT THIS SWEEP IS NOT ABOUT, and the clean line says so because a reader
+// took it the other way (ranger-base-9asz6). posse reaches a repo's hooks dir
+// by exactly two routes — a session LAUNCHED into it (the launcher's install,
+// herdrback.go, keyed on the session's own `dir` and on no other path), and
+// this sweep over the `beads_visibility:` keys. Both are scoped to a repo
+// posse was TOLD about, so the clean line is a claim about a DECLARED list and
+// never about the box: a clone on that list is swept, and a clone that is not
+// on it is swept by nothing and installed into by nothing unless a session was
+// launched there.
+//
+// MEASURED 2026-12-14, this box, 8 of 8 clones: a clone carries the two hooks
+// iff it has been a launch `dir` or is a `beads_visibility:` key. Two clones
+// were neither, and each had a hooks dir untouched since `git clone` — dir
+// mtime equal to its 14 `*.sample` files, to the microsecond — in which 43
+// crew worktrees had meanwhile been created, every one of them by a
+// `git worktree add` TYPED inside a session whose launch `dir` was a worktree
+// of this repo. So the launcher installed where it was launched, correctly,
+// and the hole was that nothing said which repos that covers. What still
+// measures nothing is whether the declared list covers the repos crew seats
+// actually commit in; that needs a list posse does not have and is
+// ranger-base-stb15.
 
 // HookWallRepo is one configured repo's verdict.
 type HookWallRepo struct {
@@ -211,7 +233,13 @@ func (a *App) ReportHookWall(w io.Writer, where string) bool {
 	}
 	if s.Measured > 0 {
 		if s.Findings == 0 {
-			fmt.Fprintf(w, "hook wall (%s): %d repo(s) carry this binary's render\n", where, s.Measured)
+			// The DENOMINATOR and the list's name, because the line without
+			// them reads as a verdict on the box and is a verdict on a config
+			// list (ranger-base-9asz6): a clone nobody declared is swept here
+			// by nothing, and carries the wall only if a session was launched
+			// into it. Said on the clean line and not only on the degraded one
+			// — the clean line is the one a reader trusts and stops reading.
+			fmt.Fprintf(w, "hook wall (%s): %d repo(s) carry this binary's render — of %d declared in config beads_visibility:, which is every repo this sweeps; a clone that list does not name is swept by nothing\n", where, s.Measured, s.Declared)
 		} else {
 			fmt.Fprintf(w, "hook wall (%s): %d of %d repo(s) do NOT carry this binary's render\n", where, s.Findings, s.Measured)
 			for _, r := range s.Repos {

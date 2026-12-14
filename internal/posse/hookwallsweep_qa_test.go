@@ -244,6 +244,48 @@ func TestHookWallSweepSeparatesAbsentReposFromFindings(t *testing.T) {
 	}
 }
 
+// THE SCOPE OF THE CLEAN LINE'S CLAIM (ranger-base-9asz6). The clean line was
+// `hook wall (promote): 6 repo(s) carry this binary's render` — a sentence a
+// reader takes as a verdict on the BOX, over a sweep that is a verdict on one
+// config list. posse reaches a repo's hooks dir by two routes, the launcher's
+// install into the repo of a session's own launch dir and this sweep over the
+// `beads_visibility:` keys, and both are scoped to a repo posse was told
+// about. MEASURED 2026-12-14: two clones on a box were neither, held 43 crew
+// worktrees between them, and had hooks dirs untouched since `git clone` —
+// every seat having arrived by a hand-typed `git worktree add` from a session
+// launched elsewhere. Nothing was broken and nothing reported anything, which
+// is what a coverage claim with no stated scope buys.
+//
+// Pinned on the CLEAN path on purpose: the degraded branch already prints the
+// config key of every repo it is talking about, so its scope is visible in its
+// own output. The clean line is the one a reader trusts and stops reading, and
+// it is the one that named no list. The denominator is asserted with a
+// declared repo that is ABSENT, so `Declared` and `Measured` differ and a
+// report that printed the same number twice cannot pass.
+func TestHookWallSweepCleanLineNamesTheListItSwept(t *testing.T) {
+	a, dirs := hwsFixture(t, map[string]string{"priv": VisibilityPrivate, "gone": VisibilityPrivate}, "priv", "gone")
+	if err := os.RemoveAll(dirs["gone"]); err != nil {
+		t.Fatal(err)
+	}
+	out, found := hwsReport(t, a, "pin")
+	if found {
+		t.Fatalf("a fresh wall reported a finding:\n%s", out)
+	}
+	if !strings.Contains(out, "1 repo(s) carry this binary's render") {
+		t.Fatalf("clean line missing:\n%s", out)
+	}
+	// The denominator, and that it is the DECLARED count and not the measured
+	// one said twice.
+	if !strings.Contains(out, "of 2 declared in config beads_visibility:") {
+		t.Fatalf("the clean line does not say how many repos were declared, so a reader cannot tell what it swept:\n%s", out)
+	}
+	// And the scope itself, in words: the count is about a list, and a clone
+	// that is not on the list is reached by nothing here.
+	if !strings.Contains(out, "a clone that list does not name is swept by nothing") {
+		t.Fatalf("the clean line states a coverage claim without stating its scope — the whole of ranger-base-9asz6:\n%s", out)
+	}
+}
+
 // An instance with no beads_visibility: block has made no claim for this to
 // check. A line about it in every promote and every watch loop is noise about
 // nothing.

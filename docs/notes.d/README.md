@@ -6,6 +6,10 @@ references), not inferred publication dates. Undated fragments sort last.
 A fragment may describe the hole its fix CLOSES; a residual still open
 names its bead id and nothing else (AGENTS.md, "Landing the plane").
 
+## 2026-12
+
+- [ranger-base-9asz6](ranger-base-9asz6.md) — Two routes to a hooks dir, both of them scoped to a repo posse was told about — 2026-12-14
+
 ## 2026-11
 
 - [ranger-base-zpagn](ranger-base-zpagn.md) — ranger-base-zpagn — three censuses that read 64 of 67 programs, and three pins whose claim nothing resolved — 2026-11-23
