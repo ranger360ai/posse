@@ -64,7 +64,14 @@ func hwsFixture(t *testing.T, vis map[string]string, order ...string) (*App, map
 	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte(cfg.String()), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	a := NewAppAt(home)
+	// hermetic() for its WorktreeRootDefault (ranger-base-stb15): the
+	// undeclared arm walks the session worktree root, and the binary's
+	// default root is ONE directory shared by every test in it. Without a
+	// per-test root a fixture's scan reads whatever sibling tests have cut
+	// there, which is a verdict on the suite's concurrency. It must also be
+	// under $HOME — WorktreeRoot refuses anything else — so it cannot be
+	// this fixture's own temp root, which is under the system temp dir.
+	a := hermetic(t, NewAppAt(home))
 	for _, name := range order {
 		if _, _, _, err := a.InstallCommitGuardHook(dirs[name]); err != nil {
 			t.Fatalf("install commit guard in %s: %v", name, err)

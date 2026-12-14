@@ -380,6 +380,33 @@ default_emoji: ⚙️
 #   ~/code/projA: public
 #   ~/code/projB: private
 
+# WHERE TO LOOK FOR THE REPOS NOBODY DECLARED (ranger-base-stb15). posse
+# reaches a repo's hooks dir by two routes — a session LAUNCHED into it, and
+# the sweep over `beads_visibility:` above — and both are scoped to a repo
+# posse was told about. Neither is a reading of the box, so a clone a seat
+# reached sideways (`git worktree add` typed inside a session launched
+# somewhere else) is installed into by nothing and swept by nothing, and
+# nothing said so. MEASURED 2026-12-14 on one instance: two such clones held
+# 43 crew worktrees between them, with hooks dirs untouched since `git clone`.
+#
+# These are directories posse may WALK to find working trees, each resolved
+# to the repo it belongs to. A repo that turns up and is not declared above
+# is named in the hook wall report, with whether it carries a wall of ours.
+# The session worktree root is always walked; this key adds roots, and a
+# clone with no working tree under any of them is still seen by nothing —
+# which every run of that report says out loud, so its scope is never
+# something a reader has to deduce.
+#
+# It reads and never writes: posse installs nothing in a repo you did not
+# declare. Depth is 3 below each root and the walk stops AT a working tree,
+# so it costs a stat per directory entry and no git at all (MEASURED
+# 2026-12-14: 0.5ms over 24 entries, 1.8ms over 85, against a ~290ms sweep).
+# Unset is the honest default — a directory posse may walk is a claim about
+# the box that only you can make.
+# clone_roots:
+#   - ~/code
+#   - ~/src
+
 # An instance can teach that lint its OWN confidential vocabulary — a
 # client's name, a project codename — without patching the harness. The key
 # is the class the refusal names; the value is an ERE in the dialect both

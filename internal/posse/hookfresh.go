@@ -53,10 +53,15 @@ import (
 // crew worktrees had meanwhile been created, every one of them by a
 // `git worktree add` TYPED inside a session whose launch `dir` was a worktree
 // of this repo. So the launcher installed where it was launched, correctly,
-// and the hole was that nothing said which repos that covers. What still
-// measures nothing is whether the declared list covers the repos crew seats
-// actually commit in; that needs a list posse does not have and is
-// ranger-base-stb15.
+// and the hole was that nothing said which repos that covers.
+//
+// SINCE ranger-base-stb15 the report carries a SECOND arm, which is the only
+// thing here that can disagree with the declared list: a walk of the search
+// roots (clonescan.go) for repos holding a working tree that
+// `beads_visibility:` does not name, each probed for a wall of ours. It is the
+// arm, and not this sweep, that says what the declared list misses — and it
+// has a stated scope of its own, named on every run, because a root list is
+// one more thing posse was told about.
 
 // HookWallRepo is one configured repo's verdict.
 type HookWallRepo struct {
@@ -107,6 +112,29 @@ func (r HookWallRepo) Findings() []HookWallFinding {
 	return out
 }
 
+// HookWallUndeclared is one repo found under a search root that
+// `beads_visibility:` does not name (ranger-base-stb15). Its verdict is
+// identity-only, which is the whole of what this arm asks — see the scan's
+// call site for why.
+type HookWallUndeclared struct {
+	// Dir is the repo root; Trees is how many working trees under the
+	// walked roots resolved to it and Example is the first of them. The
+	// example is printed because HOW the seats got there — a `git worktree
+	// add` from a session launched in another repo — is the part of this
+	// finding a reader cannot guess from a repo path.
+	Dir     string
+	Trees   int
+	Example string
+	// Skip names why nothing was measured ("not a git repository" or the
+	// managed-hooks line), and is empty when it was.
+	Skip    string
+	Managed bool
+	// Slots and Degraded are hookWallLine's output, index for index, with
+	// the same meaning they have on HookWallRepo.
+	Slots    []string
+	Degraded []string
+}
+
 // HookWallSweep is what one pass over the configured repos found.
 type HookWallSweep struct {
 	Repos    []HookWallRepo
@@ -114,6 +142,18 @@ type HookWallSweep struct {
 	Measured int // of those, present and git
 	Findings int // of those measured, carrying at least one degraded slot
 	Managed  int // of those present and git, dispatching from a managed path
+
+	// Scanned says the undeclared arm RAN. Without it an empty Undeclared
+	// is two different facts — nothing found, and nobody looked — and this
+	// struct's one other reader runs on a ticker that deliberately does not
+	// look (SweepHookWallIdentity).
+	Scanned bool
+	Scan    CloneScan
+	// Undeclared is one row per repo under the walked roots that
+	// `beads_visibility:` does not name; Unwalled counts those of them that
+	// were measured and carry at least one degraded slot.
+	Undeclared []HookWallUndeclared
+	Unwalled   int
 }
 
 // SweepHookWall asks the ADR 0023 question — identity at the dispatch path,
@@ -192,7 +232,83 @@ func (a *App) sweepHookWall(ask l3Ask) HookWallSweep {
 		}
 		s.Repos = append(s.Repos, r)
 	}
+	a.sweepUndeclared(&s, seen, ask)
 	return s
+}
+
+// sweepUndeclared is the arm that can disagree with the declared list
+// (ranger-base-stb15): a walk of the search roots for repos holding a working
+// tree, minus the ones `beads_visibility:` already names, each asked whether
+// it carries a wall of ours.
+//
+// `declared` is the sweep's own dedup list — the resolved dir of every key it
+// read, ABSENT ones included. A repo the operator declared and never checked
+// out is still declared: this arm is about repos nobody declared, not about
+// repos nobody has.
+//
+// ONLY ON l3AskBoth, and that is the gate on cost. The identity sweep's one
+// caller is the governance row, which ticks every 30s (ADR 0029 G12), and a
+// filesystem walk of an operator-named root on a 30s ticker is a price a
+// reading may not charge. The `Scanned` flag is what keeps that skip from
+// reading as "nothing found".
+//
+// The probe itself is l3AskIdentity whichever ask came in, and the report
+// says so. Identity alone is what catches the facts this arm is about —
+// nothing installed at all, a foreign hook holding the slot, ours gone stale
+// — and the behavior half asks whether THIS BINARY's renderer still refuses,
+// which is identical in every repo and already asked once per sweep above.
+// The alternative is an exec of our own render per discovered repo, over a
+// set whose size is an operator's directory rather than a config list.
+func (a *App) sweepUndeclared(s *HookWallSweep, declared []string, ask l3Ask) {
+	if ask != l3AskBoth {
+		return
+	}
+	s.Scanned = true
+	s.Scan = a.ScanClones()
+	for _, c := range s.Scan.Repos {
+		if anySamePath(declared, c.Dir) {
+			continue
+		}
+		u := HookWallUndeclared{Dir: c.Dir, Trees: len(c.Trees)}
+		// The first tree that is not the checkout itself, because the
+		// example is there to show HOW seats reach this repo and
+		// "the repo, at the repo" shows nothing. A root that holds the
+		// main checkout beside its own linked worktrees sorts the
+		// checkout first, so taking Trees[0] picked that row every time
+		// (MEASURED 2026-12-14 against a live box).
+		for _, tr := range c.Trees {
+			if u.Example == "" || samePath(u.Example, c.Dir) {
+				u.Example = tr
+			}
+		}
+		if m, err := managedHooksDir(c.Dir); err == nil && m.Managed {
+			u.Skip, u.Managed = m.line(), true
+			s.Undeclared = append(s.Undeclared, u)
+			continue
+		}
+		p := a.probeL3HooksAsk(c.Dir, true, nil, l3AskIdentity)
+		if !p.Repo {
+			// The walk found a `.git` here and git does not. Recorded
+			// rather than dropped: a directory that looks like a repo to
+			// one reader and not to the other is the kind of thing this
+			// arm exists to put in front of someone.
+			u.Skip = "not a git repository"
+			s.Undeclared = append(s.Undeclared, u)
+			continue
+		}
+		if !p.CommitGuard {
+			u.Slots = append(u.Slots, "prepare-commit-msg")
+			u.Degraded = append(u.Degraded, hookWallLine(p.HooksDir, "prepare-commit-msg", AbbrevHome(c.Dir), p.CommitGuardDegraded, p.CommitGuardVerdict))
+		}
+		if !p.PrePush {
+			u.Slots = append(u.Slots, "pre-push")
+			u.Degraded = append(u.Degraded, hookWallLine(p.HooksDir, "pre-push", AbbrevHome(c.Dir), p.PrePushDegraded, p.PrePushVerdict))
+		}
+		if len(u.Degraded) > 0 {
+			s.Unwalled++
+		}
+		s.Undeclared = append(s.Undeclared, u)
+	}
 }
 
 // hookWallLine keeps the probe's own line for every case, and re-words the
@@ -229,7 +345,12 @@ func (a *App) ReportHookWall(w io.Writer, where string) bool {
 	}
 	if s.Measured == 0 && s.Managed == 0 {
 		fmt.Fprintf(w, "hook wall (%s): 0 of %d repo(s) in config beads_visibility: are present and git — nothing measured\n", where, s.Declared)
-		return false
+		// And the undeclared arm anyway: "nothing measured" is a verdict
+		// about the config list, and a box whose declared repos have all
+		// gone is exactly where the repos nobody declared are the whole of
+		// what is left to say.
+		reportUndeclared(w, where, s)
+		return s.Unwalled > 0
 	}
 	if s.Measured > 0 {
 		if s.Findings == 0 {
@@ -266,5 +387,86 @@ func (a *App) ReportHookWall(w io.Writer, where string) bool {
 			}
 		}
 	}
-	return s.Findings > 0
+	reportUndeclared(w, where, s)
+	return s.Findings > 0 || s.Unwalled > 0
+}
+
+// reportUndeclared prints the arm that can disagree with the declared list,
+// and prints its own SCOPE whether or not it found anything
+// (ranger-base-stb15). Both halves are deliberate:
+//
+//   - The roots, the depth and the directories it could not open are named on
+//     the clean path too. This arm is a coverage check, and a coverage check
+//     whose own coverage is unstated is the thing it was built to catch — one
+//     level up, that is exactly what ranger-base-9asz6 was.
+//   - A repo it found that DOES carry the wall is counted and not listed. It
+//     is almost always a repo some session was launched into, which is the
+//     other of posse's two routes working; the row that earns a reader's time
+//     is the one with no wall in it.
+//
+// Its heading is `hook wall · undeclared (<where>)` and not `hook wall
+// (<where>)`, which is a reader's distinction and a pin's: the watch preamble
+// is pinned to sweep ONCE per loop by counting its heading in the loop's
+// output, and a second arm wearing the first's heading reads as a second
+// sweep.
+func reportUndeclared(w io.Writer, where string, s HookWallSweep) {
+	if !s.Scanned {
+		return
+	}
+	var roots []string
+	for _, r := range s.Scan.Roots {
+		note := r.From
+		if r.Skip != "" {
+			note += "; NOT walked — " + r.Skip
+		}
+		if r.Dir == "" {
+			roots = append(roots, "("+note+")")
+			continue
+		}
+		roots = append(roots, AbbrevHome(r.Dir)+" ("+note+")")
+	}
+	scope := fmt.Sprintf("roots %s, depth %d", strings.Join(roots, "; "), cloneScanMaxDepth)
+	if len(roots) == 0 {
+		scope = "no roots at all"
+	}
+	if s.Scan.Capped {
+		scope += fmt.Sprintf("; the walk STOPPED at %d entries, so this reading is partial", cloneScanMaxEntries)
+	}
+	// A directory the walk could not open is a repo it cannot rule out, and
+	// swallowing one would make a seat whose cage does not reach a root read
+	// exactly like a box with no clones on it.
+	if n := len(s.Scan.Unreadable); n > 0 {
+		scope += fmt.Sprintf("; %d directory path(s) under them could NOT be read, starting at %s", n, AbbrevHome(s.Scan.Unreadable[0]))
+	}
+	// The sentence that carries the residual, on every run and in both
+	// branches: a root list is one more thing posse was told about, so this
+	// arm's own blind spot is the clone that has no working tree under any
+	// of them.
+	const blind = "a clone with no working tree under a walked root is seen by nothing here; config `clone_roots:` adds roots"
+
+	if len(s.Undeclared) == 0 {
+		fmt.Fprintf(w, "hook wall · undeclared (%s): no repo outside config beads_visibility: holds a working tree under the walked roots — %s. %s\n", where, scope, blind)
+		return
+	}
+	fmt.Fprintf(w, "hook wall · undeclared (%s): %d repo(s) outside config beads_visibility: hold working trees under the walked roots — %d carrying no wall of ours\n", where, len(s.Undeclared), s.Unwalled)
+	for _, u := range s.Undeclared {
+		if len(u.Degraded) == 0 && u.Skip == "" {
+			continue
+		}
+		trees := fmt.Sprintf("%d working tree(s) under those roots", u.Trees)
+		if u.Example != "" {
+			trees += ", e.g. " + AbbrevHome(u.Example)
+		}
+		fmt.Fprintf(w, "  %s — %s\n", AbbrevHome(u.Dir), trees)
+		if u.Skip != "" {
+			fmt.Fprintf(w, "    %s\n", u.Skip)
+			continue
+		}
+		for _, d := range u.Degraded {
+			fmt.Fprintf(w, "    %s\n", d)
+		}
+	}
+	fmt.Fprintf(w, "  nothing declared these repos, so neither route installs in them: the launcher installs into the repo of a session's own launch dir, and the sweep above reads config beads_visibility:.\n"+
+		"  the verdicts here are IDENTITY ONLY — whether a wall of ours is installed, not whether this binary's render still refuses, which the sweep above asks once for the binary.\n"+
+		"  %s. %s\n", scope, blind)
 }
