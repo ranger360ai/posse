@@ -204,6 +204,7 @@ func wrsUnlisted(renders, bodies map[string]bool, list []string) []string {
 // WallRenderSources, so the count `posse promote` prints cannot silently omit
 // a wall.
 func TestWallRenderSourcesNameEveryRenderedDoNotEditSite(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
@@ -239,6 +240,7 @@ func TestWallRenderSourcesNameEveryRenderedDoNotEditSite(t *testing.T) {
 // ARM 2: every derived render site carries the renderer in its header, so a
 // seat reading a stale wall can tell which binary wrote it.
 func TestEveryRenderedDoNotEditSiteNamesItsRenderer(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
@@ -256,6 +258,7 @@ func TestEveryRenderedDoNotEditSiteNamesItsRenderer(t *testing.T) {
 // makes the wall count read zero over a repo where it should read more, and
 // `git log -- <nothing>` says so to nobody.
 func TestWallRenderSourcesAllExist(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)

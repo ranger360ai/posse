@@ -461,6 +461,63 @@ func main() {
 		// phase and it is racing them for the answer, which is the flake
 		// ranger-base-nycra fixed rather than a pin of it.
 		"TestTheTempHomesGitGlobalRowDoesNotMoveUnderAParallelLaunch": "reads what TestMain left on disk, before the parallel prepares it grades",
+
+		// ── internal/treepins (ranger-base-a3ntx) ────────────────────────
+		// Keyed on the test name like every row above, so these are inert
+		// while the subject is internal/posse; the two packages' test names
+		// do not collide.
+		//
+		// The six drivers of `scripts/suite-lock.sh --self-test`, four of
+		// them over a mutated copy. Each one starts a rig of real concurrent
+		// processes that take flocks against a scratch lock dir of their own
+		// (`_suite_lock_selftest` makes its own `mktemp -d` and exports
+		// POSSE_SUITE_LOCK_DIR into it, so the FILESYSTEM is already
+		// partitioned per run) and then asserts the queue's order and the
+		// markers each arm leaves. That is the ranger-base-9l77f family —
+		// "anything asserting who holds a lock is serial" — one process out,
+		// and the thing a parallel phase would change is not the wall clock
+		// but the rig: the arms share one `local fork_s` backstop, so a run
+		// whose forks are queueing behind fifteen sibling tests' forks can
+		// blow a backstop and print a failure about the queue
+		// (ranger-base-8jxnl measured arm 22 paying all 60s of it on a quiet
+		// box). The arms deliberately decide on evidence rather than on a
+		// clock — suitelockdeadline_qa_test.go and
+		// suitelockqueuedevidence_qa_test.go are the pins that keep them
+		// that way — and the backstop is what is left over when that
+		// evidence never arrives.
+		//
+		// Their wall is ranger-base-8jxnl's, not this map's: 177.3s of
+		// internal/treepins' 282.80s, which is why the sweep that wrote
+		// these lines is priced net of them. If that bead lands an early
+		// exit on the acquire's own completion marker, re-read these six —
+		// what holds them here is the rig, so a rig that no longer waits is
+		// a different question.
+		"TestQATheSuiteQueueStillProvesItQueues":                        "drives the suite-lock self-test's concurrent rig",
+		"TestQATheSuiteQueueSelfTestCanFail":                            "drives the suite-lock self-test's concurrent rig",
+		"TestQATheFilteredRunArmFailsOnEvidenceAndNotOnATimeout":        "drives the suite-lock self-test's concurrent rig",
+		"TestQATheQueuedArmsFailOnEvidenceAndNotOnASlowFork":            "drives the suite-lock self-test's concurrent rig",
+		"TestQASuiteLockStrictArmFailsWhenTheQueuedPathKillsTheWrapper": "drives the suite-lock self-test's concurrent rig",
+		"TestQASuiteLockSelfTestIgnoresAnAmbientPosseEnvironment":       "drives the suite-lock self-test's concurrent rig",
+		// Arms 4-6 of suitelock_qa_test.go: each holds slot 1 of a scratch
+		// lock dir with a real syscall.Flock from THIS process, starts the
+		// wrapper, and fails unless the wrapper's stderr says it is waiting
+		// within 20s (awaitWaitingLine's time.After). An acquisition
+		// assertion with a wall-clock deadline on top — the 9l77f rule
+		// exactly, and the deadline is the part a parallel phase moves.
+		"TestQATestTimesQueuesBehindAHeldSlot":    "asserts flock acquisition",
+		"TestQAGotestQueuesBehindAHeldSlot":       "asserts flock acquisition",
+		"TestQAMakeTreepinsQueuesBehindAHeldSlot": "asserts flock acquisition",
+		// Forks two real process GROUPS — a backgrounded subshell around an
+		// `env … sleep 30` — and grades them by liveness. Pid-scoped
+		// throughout (`pgrep -P`, `pgrep -g`, `kill -0 "$KID"`), so it
+		// cannot reach another test's processes and no other test can reach
+		// its own; what holds it serial is the 0.4s settle its control arm
+		// rests on. That arm reads `KID=$(pgrep -P "$LOOP_PID" | head -1)`
+		// after 0.4s and Fatalfs if the grandchild is not alive — under a
+		// parallel phase a subshell that has not forked yet leaves KID
+		// empty, and the test then says the FIXTURE is the wrong shape,
+		// which is the most expensive sentence a false red can print.
+		"TestTheGroupReaperEndsWhatThePatternKillCouldNot": "forks real process groups and grades them after a 0.4s settle",
 	}
 	// Named parallel, and the counterpart of serial above: a test the three
 	// filters call ineligible, that a human has READ and cleared. These are
@@ -676,6 +733,44 @@ func main() {
 		"TestUpgradeClassesIsTheWholeTableAndNothingElse": "reads upgradeConditionSource",
 		"TestUpgradeEveryConditionClassIsPinnedByValue":   "reads upgradeConditionSource",
 		"TestUpgradeParseClassesReadsTheMarkedLinesAlone": "reads upgradeConditionSource",
+
+		// ── internal/treepins (ranger-base-a3ntx) ────────────────────────
+		// This map is keyed on the test name alone and the tool runs one
+		// package at a time, so the rows below are inert while the subject
+		// is internal/posse and vice versa — `extra` reports the other
+		// package's rows as `stale`, which is what that word means here and
+		// not a finding. The two packages' test names do not collide.
+		//
+		// acReCache (3): the regexp memo ambientcensus_qa_test.go's arms
+		// share. This is the FIFTH kind of clearance and the same strength
+		// as "reads bwrapNestOnce and bwrapNestWhy" one primitive over: the
+		// write really does happen during a parallel test, and what makes it
+		// safe is sync.Mutex rather than timing. Every read and every write
+		// of the map is inside acRe, between acReMu.Lock() and its deferred
+		// Unlock, and acRe is the only function in the package that names
+		// the map — so no caller can observe a torn map and none can race
+		// the compile. The VALUES are *regexp.Regexp, which is safe for
+		// concurrent use by construction and which nothing here mutates
+		// after MustCompile. The declaration carries the same argument, and
+		// says what an unlocked map would cost: `fatal error: concurrent
+		// map read and map write`, which is not a FAIL anyone can read.
+		"TestQAEachFindingFourFixtureArmGradesMembershipOfItsOwnPlantedPid": "reads and writes acReCache under acReMu",
+		"TestQANoFindingFourVerdictReadsACensusValueAcrossALaterCensus":     "reads and writes acReCache under acReMu",
+		"TestQATheCrossCensusReadRuleRedsTheDeltaSpellingItWasWrittenFor":   "reads and writes acReCache under acReMu",
+		// twdDoors (4): the tree-wide door register. A package-level slice
+		// literal, assigned once at initialisation and by nothing else in
+		// the tree — no `twdDoors =`, no `append(twdDoors`, no write through
+		// an element. The only thing the filter sees is `found =
+		// &twdDoors[i]` in the complement-door arm, an address taken so the
+		// rows after it can read `found.variable` and `found.target`; the
+		// file writes nothing through `found`, and the var is a constant for
+		// the life of the binary. That is the "reads OpsPatterns" argument
+		// with a slice in place of a map, and the `&` is why the three
+		// filters cannot see it.
+		"TestQAEveryTreeWidePinHasADoor":                                 "reads twdDoors",
+		"TestQAEveryTreepinsDoorFilterNamesItsPins":                      "reads twdDoors",
+		"TestQAMakeTestOpensTheTreeWideDoors":                            "reads twdDoors",
+		"TestQATheTreepinsComplementDoorIsThePackageMinusItsPricedTable": "reads twdDoors",
 	}
 	// ── filter 2: written package-level vars named anywhere reachable ────
 	varTainted := propagateIn(funcs, func(g *fn) bool {

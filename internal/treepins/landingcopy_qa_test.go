@@ -138,6 +138,7 @@ const staleLandingCopy = "" +
 // about — if this ever reports nothing missing, the checker has stopped
 // measuring and the pin below is decoration.
 func TestLandingClaimCheckerDiscriminates(t *testing.T) {
+	t.Parallel()
 	missing := missingLandingClaims(staleLandingCopy)
 	if len(missing) == 0 {
 		t.Fatal("checker finds nothing missing in §9's pre-fix heredoc — it would pass on the bug (ranger-base-wnsf)")
@@ -171,6 +172,7 @@ func TestLandingClaimCheckerDiscriminates(t *testing.T) {
 // is red, AGENTS.md moved and INSTALL.md §9 has to move with it — decide the
 // wording here first, then bring §9 to it.
 func TestAgentsMdLandingSectionMakesTheSharedClaims(t *testing.T) {
+	t.Parallel()
 	sec := landingSection(t, "AGENTS.md", readRepoFile(t, "AGENTS.md"))
 	if missing := missingLandingClaims(sec); len(missing) > 0 {
 		t.Errorf("AGENTS.md's Landing section no longer makes these claims (ranger-base-wnsf): %q", missing)
@@ -181,6 +183,7 @@ func TestAgentsMdLandingSectionMakesTheSharedClaims(t *testing.T) {
 // runs §9's recipe rather than reading it, and holds the section a cold
 // installer is actually left with against the original.
 func TestInstallSection9AndAgentsMdAgreeOnTheLandingClaims(t *testing.T) {
+	t.Parallel()
 	installed := landingSection(t, "INSTALL.md §9's result", runSection9Recipe(t, bdPlantedAgentsMd))
 
 	if missing := missingLandingClaims(installed); len(missing) > 0 {
@@ -389,6 +392,7 @@ func landingParityFaults(agentsSec, installSec string, register []landingDrop) (
 // report an added bullet, and has to stay quiet on a pair that agrees. Without
 // it the pin below is a green function nobody has seen refuse anything.
 func TestLandingBulletParityScannerDiscriminates(t *testing.T) {
+	t.Parallel()
 	const agreeing = "" +
 		"- **One.** The first claim, wrapped\n  over two lines (ranger-base-aaaa).\n" +
 		"- **Two.** The second claim.\n" +
@@ -438,6 +442,7 @@ func TestLandingBulletParityScannerDiscriminates(t *testing.T) {
 // heredoc or registered above with the reason a fresh work repo cannot resolve
 // it.
 func TestInstallSection9CarriesEveryAgentsMdLandingBullet(t *testing.T) {
+	t.Parallel()
 	agentsSec := landingSection(t, "AGENTS.md", readRepoFile(t, "AGENTS.md"))
 	installSec := landingSection(t, "INSTALL.md §9's result", runSection9Recipe(t, bdPlantedAgentsMd))
 

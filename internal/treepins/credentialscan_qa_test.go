@@ -24,6 +24,7 @@ import (
 )
 
 func TestEveryShippedRunnableFileIsInsideTheCredentialScan(t *testing.T) {
+	t.Parallel()
 	// The shipped tree is what git tracks, not what the working directory
 	// happens to hold: a scratch script a session left behind is not
 	// something posse ships, and must not red this pin.

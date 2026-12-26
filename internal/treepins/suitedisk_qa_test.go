@@ -84,6 +84,7 @@ const suiteWrapper = "scripts/test-times.sh"
 // Arm 1: the recipe runs the suite through the wrapper. Without this the
 // explainers below are dead code on every run anybody actually does.
 func TestQAMakeTestRunsTheSuiteThroughTheDiskAndClockWrapper(t *testing.T) {
+	t.Parallel()
 	makefile, err := os.ReadFile("Makefile")
 	if err != nil {
 		t.Fatal(err)
@@ -122,6 +123,7 @@ func TestQAMakeTestRunsTheSuiteThroughTheDiskAndClockWrapper(t *testing.T) {
 // 2026-08-29 and the EDQUOT log measured on 2026-11-11 — and requires the disk
 // arms by name, so deleting the guard and its arms together still reds this.
 func TestQATheWrapperStillExplainsAFullDiskAndABrokenStdBuild(t *testing.T) {
+	t.Parallel()
 	if _, err := os.Stat(suiteWrapper); err != nil {
 		t.Fatalf("%s is gone: %v", suiteWrapper, err)
 	}

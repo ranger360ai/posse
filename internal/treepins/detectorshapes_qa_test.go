@@ -118,6 +118,7 @@ func digitRealisticHits(body []byte) []string {
 }
 
 func TestNoTrackedFileCarriesADigitRealisticDetectorShape(t *testing.T) {
+	t.Parallel()
 	var findings []string
 	for _, rel := range trackedFiles(t) {
 		body, err := os.ReadFile(rel)
@@ -142,6 +143,7 @@ func TestNoTrackedFileCarriesADigitRealisticDetectorShape(t *testing.T) {
 // fix landed in, or a clean result above is a clean result over a scan that
 // looks at nothing (or one that would hold every future commit).
 func TestTheDigitRealisticScanIsNotVacuous(t *testing.T) {
+	t.Parallel()
 	// Built at runtime, not spelled as a source literal: the pin now scans
 	// its own file too (no self-skip), and this exact shape is what GH013
 	// blocked in 34a27b4 — a literal here would be the same incident again.

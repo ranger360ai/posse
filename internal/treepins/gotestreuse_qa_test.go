@@ -65,6 +65,7 @@ const testBinWrapper = "scripts/gotest.sh"
 // this the second arm is the only thing keeping the guard alive, and a reader
 // looking for the re-measuring command finds nothing.
 func TestQAMakeVerifyGotestRunsTheWrapperSelfTest(t *testing.T) {
+	t.Parallel()
 	makefile, err := os.ReadFile("Makefile")
 	if err != nil {
 		t.Fatal(err)
@@ -100,6 +101,7 @@ func TestQAMakeVerifyGotestRunsTheWrapperSelfTest(t *testing.T) {
 // "control: the new test actually ran" are what stop that, and they are why a
 // content-blind cache key was killed by this file rather than by a reviewer.
 func TestQATheWrapperStillProvesItReusesTheBinary(t *testing.T) {
+	t.Parallel()
 	if _, err := os.Stat(testBinWrapper); err != nil {
 		t.Fatalf("%s is gone: %v", testBinWrapper, err)
 	}
@@ -168,6 +170,7 @@ func TestQATheWrapperStillProvesItReusesTheBinary(t *testing.T) {
 // So: take the real script, disable the one branch that makes reuse reuse, and
 // require the self-test to go red AND to name the reuse arm while doing it.
 func TestQATheWrapperSelfTestCanFail(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile(testBinWrapper)
 	if err != nil {
 		t.Fatal(err)
@@ -214,6 +217,7 @@ func TestQATheWrapperSelfTestCanFail(t *testing.T) {
 // default this arm replaced, `.cache/posse/testbin`, must be caught by the
 // same predicate over the same grant list.
 func TestQATheWrapperCacheDefaultIsOutsideEverySeatWriteGrant(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile(testBinWrapper)
 	if err != nil {
 		t.Fatal(err)

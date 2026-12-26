@@ -77,6 +77,7 @@ func cpHome(t *testing.T, names ...string) string {
 }
 
 func TestQACredentialPathsCleanDirectoryPasses(t *testing.T) {
+	t.Parallel()
 	out, code := cpRun(t, cpHome(t))
 	if code != 0 {
 		t.Fatalf("exit %d, want 0\n%s", code, out)
@@ -89,6 +90,7 @@ func TestQACredentialPathsCleanDirectoryPasses(t *testing.T) {
 }
 
 func TestQACredentialPathsFindsTheExactName(t *testing.T) {
+	t.Parallel()
 	out, code := cpRun(t, cpHome(t, ".credentials.json"))
 	if code != 1 {
 		t.Fatalf("exit %d, want 1\n%s", code, out)
@@ -101,6 +103,7 @@ func TestQACredentialPathsFindsTheExactName(t *testing.T) {
 // The arm the exact-path wording did not have. A rename changes the name, not
 // the exposure.
 func TestQACredentialPathsFindsTheRenamedStaleForm(t *testing.T) {
+	t.Parallel()
 	out, code := cpRun(t, cpHome(t, ".credentials.json.stale-20260823"))
 	if code != 1 {
 		t.Fatalf("exit %d, want 1 — the glob is the whole point\n%s", code, out)
@@ -113,6 +116,7 @@ func TestQACredentialPathsFindsTheRenamedStaleForm(t *testing.T) {
 // Metadata only. A control that prints the credential it found is worse than
 // no control.
 func TestQACredentialPathsNeverPrintsContent(t *testing.T) {
+	t.Parallel()
 	out, code := cpRun(t, cpHome(t, ".credentials.json"))
 	if code != 1 {
 		t.Fatalf("exit %d, want 1\n%s", code, out)
@@ -130,6 +134,7 @@ func TestQACredentialPathsNeverPrintsContent(t *testing.T) {
 // It must not find things that are not path 3, or every rotation learns to
 // ignore it.
 func TestQACredentialPathsIgnoresUnrelatedFiles(t *testing.T) {
+	t.Parallel()
 	out, code := cpRun(t, cpHome(t, "settings.json", "credentials.json", ".credentials-backup", "history.jsonl"))
 	if code != 0 {
 		t.Fatalf("exit %d, want 0 — matcher is too wide\n%s", code, out)
@@ -139,6 +144,7 @@ func TestQACredentialPathsIgnoresUnrelatedFiles(t *testing.T) {
 // The empty arm: nothing present means nothing measured, and that is not a
 // pass. Without this, deleting ~/.claude would read as a green check.
 func TestQACredentialPathsRefusesToPassWhenNothingWasScanned(t *testing.T) {
+	t.Parallel()
 	out, code := cpRun(t, t.TempDir())
 	if code != 2 {
 		t.Fatalf("exit %d, want 2\n%s", code, out)
@@ -153,6 +159,7 @@ func TestQACredentialPathsRefusesToPassWhenNothingWasScanned(t *testing.T) {
 
 // Setting the variable must not be a way to make a finding disappear.
 func TestQACredentialPathsEnvOverrideCannotHideTheHomeFinding(t *testing.T) {
+	t.Parallel()
 	home := cpHome(t, ".credentials.json")
 	alt := t.TempDir()
 	out, code := cpRun(t, home, "CLAUDE_CONFIG_DIR="+alt)
@@ -172,6 +179,7 @@ func TestQACredentialPathsEnvOverrideCannotHideTheHomeFinding(t *testing.T) {
 // directory the sweep does not scan is exactly the condition this control
 // exists to make impossible.
 func TestQACredentialPathsScansTheSecureStorageDir(t *testing.T) {
+	t.Parallel()
 	sec := t.TempDir()
 	if err := os.WriteFile(filepath.Join(sec, ".credentials.json"), []byte(cpMarker), 0o600); err != nil {
 		t.Fatal(err)
@@ -189,6 +197,7 @@ func TestQACredentialPathsScansTheSecureStorageDir(t *testing.T) {
 // scans the UNION rather than the resolver's winner: the variable moves
 // where the runtime writes NEXT, not what is already sitting in the home.
 func TestQACredentialPathsSecureStorageCannotHideTheHomeFinding(t *testing.T) {
+	t.Parallel()
 	home := cpHome(t, ".credentials.json")
 	out, code := cpRun(t, home, "CLAUDE_SECURESTORAGE_CONFIG_DIR="+t.TempDir())
 	if code != 1 {
@@ -204,6 +213,7 @@ func TestQACredentialPathsSecureStorageCannotHideTheHomeFinding(t *testing.T) {
 // directory — and must certainly not add the empty string, which would scan
 // the cwd and report findings that are not path 3.
 func TestQACredentialPathsEmptySecureStorageAddsNoDirectory(t *testing.T) {
+	t.Parallel()
 	home := cpHome(t, ".credentials.json")
 	out, code := cpRun(t, home, "CLAUDE_SECURESTORAGE_CONFIG_DIR=")
 	if code != 1 {
@@ -229,6 +239,7 @@ func TestQACredentialPathsEmptySecureStorageAddsNoDirectory(t *testing.T) {
 // and say nothing that reads as clean, so the answer no longer depends on
 // where the sweep was typed.
 func TestQACredentialPathsRefusesARelativeConfigDir(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR"} {
 		for _, val := range []string{"rel", "./rel", "rel/"} {
 			planted := t.TempDir()
@@ -260,6 +271,7 @@ func TestQACredentialPathsRefusesARelativeConfigDir(t *testing.T) {
 // The other side of the refusal: an absolute value, for either variable, is
 // still scanned, and set-and-empty still means ~/.claude alone.
 func TestQACredentialPathsStillScansAnAbsoluteConfigDir(t *testing.T) {
+	t.Parallel()
 	for _, name := range []string{"CLAUDE_CONFIG_DIR", "CLAUDE_SECURESTORAGE_CONFIG_DIR"} {
 		dir := t.TempDir()
 		if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(cpMarker), 0o600); err != nil {
@@ -281,6 +293,7 @@ func TestQACredentialPathsStillScansAnAbsoluteConfigDir(t *testing.T) {
 // control whose count and finding list are inflated is one an operator
 // learns to read past.
 func TestQACredentialPathsDoesNotScanADirectoryTwice(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	if err := os.WriteFile(filepath.Join(dir, ".credentials.json"), []byte(cpMarker), 0o600); err != nil {
 		t.Fatal(err)
@@ -299,6 +312,7 @@ func TestQACredentialPathsDoesNotScanADirectoryTwice(t *testing.T) {
 
 // All three, all different: the union is what gets scanned.
 func TestQACredentialPathsScansAllThreeWhenTheyDiffer(t *testing.T) {
+	t.Parallel()
 	home := cpHome(t)
 	out, code := cpRun(t, home, "CLAUDE_CONFIG_DIR="+t.TempDir(), "CLAUDE_SECURESTORAGE_CONFIG_DIR="+t.TempDir())
 	if code != 0 {
@@ -312,6 +326,7 @@ func TestQACredentialPathsScansAllThreeWhenTheyDiffer(t *testing.T) {
 // [ -d "$d" ] follows a symlink; find's starting point must too, or a
 // symlinked config dir scans as empty (ranger-base-dpuf).
 func TestQACredentialPathsFollowsASymlinkedConfigDir(t *testing.T) {
+	t.Parallel()
 	real := t.TempDir()
 	if err := os.WriteFile(filepath.Join(real, ".credentials.json"), []byte(cpMarker), 0o600); err != nil {
 		t.Fatal(err)
@@ -332,6 +347,7 @@ func TestQACredentialPathsFollowsASymlinkedConfigDir(t *testing.T) {
 // Same trap, reached through CLAUDE_CONFIG_DIR — the header's own claim is
 // that setting the variable cannot turn a finding into a silent pass.
 func TestQACredentialPathsFollowsASymlinkedConfigDirEnv(t *testing.T) {
+	t.Parallel()
 	real := t.TempDir()
 	if err := os.WriteFile(filepath.Join(real, ".credentials.json"), []byte(cpMarker), 0o600); err != nil {
 		t.Fatal(err)
@@ -352,6 +368,7 @@ func TestQACredentialPathsFollowsASymlinkedConfigDirEnv(t *testing.T) {
 // A directory find cannot read is not evidence of clean — it is nothing
 // measured, same reasoning as the present==0 arm (ranger-base-dpuf).
 func TestQACredentialPathsRefusesToPassOverAnUnreadableDir(t *testing.T) {
+	t.Parallel()
 	if os.Getuid() == 0 {
 		t.Skip("root ignores directory permission bits")
 	}
@@ -375,6 +392,7 @@ func TestQACredentialPathsRefusesToPassOverAnUnreadableDir(t *testing.T) {
 }
 
 func TestQACredentialPathsIsReadOnlyAndWired(t *testing.T) {
+	t.Parallel()
 	info, err := os.Stat(cpScript)
 	if err != nil {
 		t.Fatal(err)
@@ -421,6 +439,7 @@ func TestQACredentialPathsIsReadOnlyAndWired(t *testing.T) {
 // The runbook is the other half of "make the check run somewhere": a script
 // nobody is told to run is the same parked check in a new location.
 func TestQACredentialRotationRunbookCarriesTheCheck(t *testing.T) {
+	t.Parallel()
 	body, err := os.ReadFile("docs/runbooks/credential-rotation.md")
 	if err != nil {
 		t.Fatalf("docs/runbooks/credential-rotation.md is the runbook ranger-base-zzc promised: %v", err)
@@ -476,6 +495,7 @@ func TestQACredentialRotationRunbookCarriesTheCheck(t *testing.T) {
 // shell hands over by accident and the only one that reads as a directory
 // that exists.
 func TestQACredentialPathsRefusesARelativeHome(t *testing.T) {
+	t.Parallel()
 	cpRelHome := func(cwd, home string) (string, int) {
 		t.Helper()
 		abs, err := filepath.Abs(cpScript)
@@ -555,6 +575,7 @@ func TestQACredentialPathsRefusesARelativeHome(t *testing.T) {
 // a script that refuses everything: an ABSOLUTE HOME is still scanned, and
 // still finds the file in ~/.claude.
 func TestQACredentialPathsStillScansAnAbsoluteHome(t *testing.T) {
+	t.Parallel()
 	home := cpHome(t, ".credentials.json")
 	out, code := cpRunIn(t, t.TempDir(), home, "CLAUDE_CONFIG_DIR=", "CLAUDE_SECURESTORAGE_CONFIG_DIR=")
 	if code != 1 {

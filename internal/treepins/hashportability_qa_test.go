@@ -132,6 +132,7 @@ func hfSha256sumDir(t *testing.T) string {
 // `sha256sum` rather than `shasum` — otherwise the next arm's exit 1 could be
 // the farm talking and not the planted drift.
 func TestQAHookFreshnessFreshBoxPassesWithoutShasum(t *testing.T) {
+	t.Parallel()
 	dir := hfSha256sumDir(t)
 	r := hfNewRig(t, map[string]string{"priv": "private", "pub": "public"})
 	r.pathDirs = []string{dir}
@@ -149,6 +150,7 @@ func TestQAHookFreshnessFreshBoxPassesWithoutShasum(t *testing.T) {
 // TestQAHookFreshnessCatchesAStaleBodyThatStillRefuses, with `shasum` off
 // PATH: before ranger-base-sydnc this printed `fresh` and exited 0.
 func TestQAHookFreshnessStillCatchesAStaleBodyWithoutShasum(t *testing.T) {
+	t.Parallel()
 	dir := hfSha256sumDir(t)
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	body := hfRead(t, r.hook("priv"))
@@ -174,6 +176,7 @@ func TestQAHookFreshnessStillCatchesAStaleBodyWithoutShasum(t *testing.T) {
 // never report a verdict. A box with no sha256 cannot be assessed; the one
 // answer that must never come out of that is `fresh`.
 func TestQAHookFreshnessRefusesToMeasureWithNoHasherOnPath(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	r.hideFromPath = []string{"shasum", "sha256sum"}
 	out, code := r.run(t)
@@ -195,6 +198,7 @@ func TestQAHookFreshnessRefusesToMeasureWithNoHasherOnPath(t *testing.T) {
 // The wrapper's own self-test, on the host's PATH shape. Its arms are the
 // control, so this says the whole instrument survives the move off `shasum`.
 func TestQATheWrapperStillProvesItReusesTheBinaryWithoutShasum(t *testing.T) {
+	t.Parallel()
 	farm := hfPathWithout(t, os.Getenv("PATH")+":"+hfSha256sumDir(t), "shasum")
 	cmd := exec.Command("bash", testBinWrapper, "--self-test")
 	cmd.Env = hfPathEnv(farm)
@@ -221,6 +225,7 @@ func TestQATheWrapperStillProvesItReusesTheBinaryWithoutShasum(t *testing.T) {
 // cache on the empty string — a cache keyed on a hash that did not happen
 // hands back whatever is already there.
 func TestQATheWrapperRefusesWithNoHasherOnPath(t *testing.T) {
+	t.Parallel()
 	farm := hfPathWithout(t, os.Getenv("PATH"), "shasum", "sha256sum")
 	cmd := exec.Command("bash", testBinWrapper, "--self-test")
 	cmd.Env = hfPathEnv(farm)

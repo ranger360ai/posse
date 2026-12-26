@@ -26,6 +26,7 @@ const (
 )
 
 func TestGoInstallQuickstartsAddGoBinToPathBeforeInit(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		path     string
@@ -71,6 +72,7 @@ func TestGoInstallQuickstartsAddGoBinToPathBeforeInit(t *testing.T) {
 // shipped and produced ranger-base-253; the last two are the shapes that
 // survived the first cut of the pin.
 func TestGoInstallPathPinRejectsTheHistoricalGaps(t *testing.T) {
+	t.Parallel()
 	canonical := goInstallCmd + "\n" + goBinExport + "\n" + goInstallUse + "\n"
 
 	if advertised, err := goInstallExportsGoBin(canonical); !advertised || err != nil {
@@ -180,6 +182,7 @@ func goInstallRouteExportsGoBin(window string) error {
 // advertises the install, the predecessors have to precede it, in order.
 // Whole-tap trust is not a substitute — that grant covers future formulae.
 func TestBrewInstallQuickstartsCarryTapAndTrustBeforeInstall(t *testing.T) {
+	t.Parallel()
 	tests := []struct {
 		name     string
 		path     string
@@ -213,6 +216,7 @@ func TestBrewInstallQuickstartsCarryTapAndTrustBeforeInstall(t *testing.T) {
 // The pin above is only as strong as what it rejects. These are the shapes
 // that shipped (or would ship) while the suite stayed green.
 func TestBrewInstallSequenceRejectsTheHistoricalGaps(t *testing.T) {
+	t.Parallel()
 	canonical := brewTapCmd + "\n" + brewTrustCmd + "\n" + brewInstallCmd
 	if advertised, err := advertisedBrewInstallSequence(canonical); !advertised || err != nil {
 		t.Fatalf("canonical three-command form: advertised=%v err=%v", advertised, err)
@@ -271,6 +275,7 @@ func TestBrewInstallSequenceRejectsTheHistoricalGaps(t *testing.T) {
 // will move. Pin the heading too: a fragment that does not match §2 dumps
 // the reader at the top of a 400-line file while the test stays green.
 func TestLandingPageBrewPanelLinksToInstallStep2(t *testing.T) {
+	t.Parallel()
 	index, err := os.ReadFile("www/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -288,6 +293,7 @@ func TestLandingPageBrewPanelLinksToInstallStep2(t *testing.T) {
 }
 
 func TestLandingPageBrewPanelLinkRejectsAMissingOrUnanchoredHref(t *testing.T) {
+	t.Parallel()
 	headingMD := "## 2. Get the harness and build it\n\n## 3. Next\n"
 	href := `https://github.com/ranger360ai/posse/blob/main/INSTALL.md#2-get-the-harness-and-build-it`
 	panel := func(inner string) string {
@@ -386,6 +392,7 @@ func TestLandingPageBrewPanelLinkRejectsAMissingOrUnanchoredHref(t *testing.T) {
 const terminalCommentBudget = 37
 
 func TestLandingPageTerminalCommentsFitTheCharacterBudget(t *testing.T) {
+	t.Parallel()
 	index, err := os.ReadFile("www/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -409,6 +416,7 @@ func TestLandingPageTerminalCommentsFitTheCharacterBudget(t *testing.T) {
 // "...and how to rev" — and confirm the pin names the offending line and
 // its length rather than staying green.
 func TestTerminalCommentBudgetPinRejectsAGrownComment(t *testing.T) {
+	t.Parallel()
 	index, err := os.ReadFile("www/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -505,6 +513,7 @@ func stripHTMLTags(s string) string {
 // install` carries the export before the first use of the installed binary, and
 // the install target itself says so when the shell cannot find what it wrote.
 func TestMakeInstallQuickstartsAddLocalBinToPathBeforeInit(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"README.md", "INSTALL.md"} {
 		contents, err := os.ReadFile(path)
 		if err != nil {
@@ -519,6 +528,7 @@ func TestMakeInstallQuickstartsAddLocalBinToPathBeforeInit(t *testing.T) {
 // The pin is only as strong as what it rejects. Case one is the shape that
 // shipped and produced the bead.
 func TestMakeInstallPathPinRejectsTheHistoricalGaps(t *testing.T) {
+	t.Parallel()
 	const export = `export PATH="$HOME/.local/bin:$PATH"`
 	cases := []struct {
 		name string
@@ -650,6 +660,7 @@ func lineAt(text string, off int) string {
 // find what it just wrote — and print the exact export, the way herdr's own
 // installer does for the same directory.
 func TestInstallWarnsWhenBindirIsNotOnPath(t *testing.T) {
+	t.Parallel()
 	makefile, err := os.ReadFile("Makefile")
 	if err != nil {
 		t.Fatal(err)
@@ -749,6 +760,7 @@ func pathWarning(t *testing.T, bindir, path string) (stdout, stderr string) {
 // become an empty workspace — so every surface that advertises the example
 // path has to make it first.
 func TestQuickstartsMkdirBeforeExampleNewDir(t *testing.T) {
+	t.Parallel()
 	const newLine = "posse new myproj --dir ~/code/myproj"
 	for _, path := range []string{"README.md", "www/index.html", "INSTALL.md"} {
 		contents, err := os.ReadFile(path)
@@ -785,6 +797,7 @@ func TestQuickstartsMkdirBeforeExampleNewDir(t *testing.T) {
 // The second arm is what catches INSTALL.md's historical text, which made the
 // claim by omission and carries none of the banned phrases.
 func TestQuickstartsDescribeWhatLatestInstalls(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"README.md", "INSTALL.md", "www/index.html"} {
 		t.Run(path, func(t *testing.T) {
 			contents, err := os.ReadFile(path)
@@ -799,6 +812,7 @@ func TestQuickstartsDescribeWhatLatestInstalls(t *testing.T) {
 }
 
 func TestLatestInstallsPinRejectsTheHistoricalGaps(t *testing.T) {
+	t.Parallel()
 	// The pre-9cd313d paragraphs, verbatim.
 	historicalReadme := "That binary carries the seed tree embedded, so `posse init` needs no repo " +
 		"beside it; the module carries no release tag\nyet, so `@latest` resolves to a commit " +
@@ -892,6 +906,7 @@ func describesWhatLatestInstalls(text string) error {
 // was never created. The tap now exists; keep the three-command route (tap,
 // trust one formula, install) and the diagnostic for when it does not.
 func TestInstallMdStep2BrewRouteNamesTheTapAndTheSilentFailure(t *testing.T) {
+	t.Parallel()
 	contents, err := os.ReadFile("INSTALL.md")
 	if err != nil {
 		t.Fatal(err)
@@ -928,6 +943,7 @@ func TestInstallMdStep2BrewRouteNamesTheTapAndTheSilentFailure(t *testing.T) {
 // and 5.1.14 carries no trust file at all — so below it there is nothing to
 // grant and the reader must be told to carry on to the install line.
 func TestInstallMdStep2CoversABrewWithNoTrustCommand(t *testing.T) {
+	t.Parallel()
 	contents, err := os.ReadFile("INSTALL.md")
 	if err != nil {
 		t.Fatal(err)
@@ -944,6 +960,7 @@ func TestInstallMdStep2CoversABrewWithNoTrustCommand(t *testing.T) {
 // The pin above is only as strong as what it rejects: each of these is a
 // §2 that still mentions the error and still leaves the reader stuck.
 func TestMissingTrustCommandPinRejectsTheHistoricalGaps(t *testing.T) {
+	t.Parallel()
 	contents, err := os.ReadFile("INSTALL.md")
 	if err != nil {
 		t.Fatal(err)
@@ -1056,6 +1073,7 @@ func installMdSection(text, from, to string) (string, error) {
 // herdr's install script, the pinned bd release tarball, and the PATH line
 // for where both land — each before the Verify that needs them.
 func TestInstallMdStep1TypesTheHerdrAndBdInstalls(t *testing.T) {
+	t.Parallel()
 	contents, err := os.ReadFile("INSTALL.md")
 	if err != nil {
 		t.Fatal(err)
@@ -1094,6 +1112,7 @@ func TestInstallMdStep1TypesTheHerdrAndBdInstalls(t *testing.T) {
 // through the redirect is one upstream housecleaning away from a 404, and the
 // bead pin (0.50.3 exactly) makes these the only download trail we offer.
 func TestPublicSurfacesNameTheBeadsRepoPostRename(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"README.md", "INSTALL.md", "www/index.html"} {
 		contents, err := os.ReadFile(path)
 		if err != nil {
@@ -1120,6 +1139,7 @@ func TestPublicSurfacesNameTheBeadsRepoPostRename(t *testing.T) {
 // INSTALL.md §1, the section the test above holds to typed commands. Same
 // heading-anchor lockstep as the §2 panel-link pin.
 func TestLandingPageCaptionLinksHerdrAndBeadsToInstallStep1(t *testing.T) {
+	t.Parallel()
 	index, err := os.ReadFile("www/index.html")
 	if err != nil {
 		t.Fatal(err)
@@ -1165,6 +1185,7 @@ func TestLandingPageCaptionLinksHerdrAndBeadsToInstallStep1(t *testing.T) {
 // dies "too few X's in template", which is how the release workflow would
 // have failed on the tag after vet and test went green.
 func TestReleaseScriptsUsePortableMktemp(t *testing.T) {
+	t.Parallel()
 	scripts := []struct{ path, template string }{
 		{path: "scripts/release-artifacts.sh", template: `${TMPDIR:-/tmp}/posse-release.XXXXXX`},
 		{path: "scripts/clean-build.sh", template: `${TMPDIR:-/tmp}/posse-clean-build.XXXXXX`},
@@ -1195,6 +1216,7 @@ func TestReleaseScriptsUsePortableMktemp(t *testing.T) {
 // ranger-base-4ex: five in-repo references pointed at docs/runbooks/release.md
 // when the file did not exist. The workflow's own closing output is one of them.
 func TestReleaseRunbookExistsAtThePathFiveFilesCite(t *testing.T) {
+	t.Parallel()
 	if _, err := os.Stat("docs/runbooks/release.md"); err != nil {
 		t.Fatalf("docs/runbooks/release.md: %v", err)
 	}

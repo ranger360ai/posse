@@ -150,6 +150,7 @@ func untrackedAfterRecipe(t *testing.T, recipe, leaf string) []string {
 // TestInstallSection4SeedCommitLeavesSecretStoresOutOfGit is the pin that runs
 // rather than reads.
 func TestInstallSection4SeedCommitLeavesSecretStoresOutOfGit(t *testing.T) {
+	t.Parallel()
 	leaf := section4HomeLeaf(t)
 	paths := untrackedAfterRecipe(t, section4GitignoreRecipe(t), leaf)
 
@@ -179,6 +180,7 @@ func TestInstallSection4SeedCommitLeavesSecretStoresOutOfGit(t *testing.T) {
 // strong as the recipes it rejects. Every arm here is a shape that has shipped
 // or nearly did.
 func TestInstallSection4GitignorePinDiscriminates(t *testing.T) {
+	t.Parallel()
 	leaf := section4HomeLeaf(t)
 	cases := []struct {
 		name   string
@@ -230,6 +232,7 @@ func TestInstallSection4GitignorePinDiscriminates(t *testing.T) {
 // types the ignore, §6 is where they are told secrets live. The rule has to
 // hold in both places or the second one re-opens the hole.
 func TestInstallStatesTheNeverCommitRuleWhereTheSecretsAre(t *testing.T) {
+	t.Parallel()
 	sec4 := installSection4(t)
 	for _, want := range []string{
 		"commit everything except\n`state/`, `envs/` and `secrets/`", // the prose the code block realizes

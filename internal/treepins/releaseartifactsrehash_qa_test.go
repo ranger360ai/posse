@@ -25,6 +25,7 @@ import (
 )
 
 func TestQAReleaseArtifactsFetchesItsSourceSoEveryObjectIsReHashed(t *testing.T) {
+	t.Parallel()
 	body, err := os.ReadFile("scripts/release-artifacts.sh")
 	if err != nil {
 		t.Fatal(err)

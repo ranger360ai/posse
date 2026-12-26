@@ -46,6 +46,7 @@ func goFuncBody(t *testing.T, src, name string) string {
 }
 
 func TestMergeBlockedReplayCitesARunbookThatExists(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("internal/posse/dispatch.go")
 	if err != nil {
 		t.Fatalf("read dispatch.go: %v", err)
@@ -67,6 +68,7 @@ func TestMergeBlockedReplayCitesARunbookThatExists(t *testing.T) {
 // on a copy that cites none. Without it this is a green function nobody has
 // seen refuse anything.
 func TestMergeBlockedRunbookCheckCanFail(t *testing.T) {
+	t.Parallel()
 	const gone = "docs/notes.d/ranger-base-no-such-fragment.md"
 	if _, err := os.Stat(gone); err == nil {
 		t.Fatalf("%s exists, so the control measures nothing", gone)
@@ -163,6 +165,7 @@ func goConstLiteral(t *testing.T, src, name string) string {
 }
 
 func TestMergeBlockedRunbookCitationNamesTheStepsItsFragmentsLack(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("internal/posse/dispatch.go")
 	if err != nil {
 		t.Fatalf("read dispatch.go: %v", err)
@@ -193,6 +196,7 @@ func TestMergeBlockedRunbookCitationNamesTheStepsItsFragmentsLack(t *testing.T) 
 // function nobody has seen refuse anything — and the pre-fix pair is the real
 // one, taken from the text this bead replaced.
 func TestMergeBlockedRunbookCitationGapCheckCanFail(t *testing.T) {
+	t.Parallel()
 	const preFixCitation = "docs/notes.d/ranger-base-xea2y.md is the worked example and\n" +
 		"docs/notes.d/ranger-base-4r8fw.md the per-commit loop, both MEASURED."
 	const fragmentWithRecipe = "## The recipe, per commit\n" +

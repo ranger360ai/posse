@@ -106,6 +106,7 @@ func tpcInsertAfterParallel(t *testing.T, file, fn, stmt string) {
 }
 
 func TestQAParallelClearanceDoesNotWaiveAReasonNobodyCleared(t *testing.T) {
+	t.Parallel()
 	gate, err := os.ReadFile("cmd/testparallel/main.go")
 	if err != nil {
 		t.Fatal(err)

@@ -147,6 +147,7 @@ func TestQASuiteLockSelfTestIgnoresAnAmbientPosseEnvironment(t *testing.T) {
 // Arm 2: the census. Every POSSE_* name the library reads is one the rig
 // decides, and one arm 1 poisons.
 func TestQASuiteLockRigNeutralizesEveryPosseNameTheLibraryReads(t *testing.T) {
+	t.Parallel()
 	read := map[string]bool{}
 	for _, raw := range slLibraryLines(t) {
 		if strings.HasPrefix(strings.TrimLeft(raw, " \t"), "#") {

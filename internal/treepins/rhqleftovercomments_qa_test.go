@@ -293,6 +293,7 @@ func rhqLeftoverStaleHits(bodies map[string]string) []string {
 // done-when, held: every remaining `internal/rhq` citation in this pin's
 // population is on the explicit exemption list.
 func TestNoUnswappedInternalRhqCommentsOutsideFrozenRecords(t *testing.T) {
+	t.Parallel()
 	bodies := rhqLeftoverCorpus(t)
 	for _, hit := range rhqLeftoverStaleHits(bodies) {
 		t.Errorf("%s names the retired package directory %q; it was renamed to %q in 9c00e192 (ranger-base-hdcgb sweep). If this citation is a frozen historical record (a dated MEASURED/SIGHTED narration, or a rename citation), add it to rhqLeftoverExemptions with a reason — otherwise fix the comment", hit, rhqLeftoverRetired, rhqLeftoverLive)
@@ -304,6 +305,7 @@ func TestNoUnswappedInternalRhqCommentsOutsideFrozenRecords(t *testing.T) {
 // file is a dead entry hiding nothing, and a moved or reworded line under it
 // would pass this pin unexamined instead of being re-triaged.
 func TestRhqLeftoverExemptionsStillNameRealLines(t *testing.T) {
+	t.Parallel()
 	bodies := rhqLeftoverCorpus(t)
 	for _, e := range rhqLeftoverExemptions {
 		body, ok := bodies[e.file]
@@ -321,6 +323,7 @@ func TestRhqLeftoverExemptionsStillNameRealLines(t *testing.T) {
 // refuse and must pass, so the two tests above are not decoration over a
 // predicate that quietly stopped matching anything.
 func TestRhqLeftoverSweepCheckCanFail(t *testing.T) {
+	t.Parallel()
 	// An ordinary unlisted citation must be caught.
 	stale := map[string]string{"internal/posse/invented_test.go": "//\tgo test ./internal/rhq -run TestInvented -v\n"}
 	if got := rhqLeftoverStaleHits(stale); len(got) != 1 {

@@ -95,6 +95,7 @@ func parseBottleBlock(t *testing.T, body string) bottleBlock {
 // looks in GitHub Packages, which we do not publish to, and every install
 // falls back to building from source — the defect, restored silently.
 func TestTapFormulaMapsEachBottleDigestToItsOwnTag(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	const version = "0.3.0"
 	checksums := writeChecksums(t, dir, version, "")
@@ -153,6 +154,7 @@ func bottleAssetOf(sha, version string) string {
 // releaser looked and build from source — fatally, on a stale-CLT Mac —
 // everywhere else.
 func TestTapFormulaRefusesAChecksumsFileMissingABottle(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	const version = "0.3.0"
 	missing := "posse-" + version + ".arm64_big_sur.bottle.tar.gz"
@@ -441,6 +443,7 @@ func quotedList(s string) []string {
 // Built bottles that never reach the release are bottles that do not exist.
 // The upload glob is separate from the build, so it is asserted separately.
 func TestReleaseWorkflowShipsTheBottlesBesideTheTarballs(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join(".github", "workflows", "release.yml"))
 	if err != nil {
 		t.Fatal(err)
@@ -468,6 +471,7 @@ func TestReleaseWorkflowShipsTheBottlesBesideTheTarballs(t *testing.T) {
 // would have installed either way. Both are pinned here because a probe whose
 // control quietly disappears reports success for the wrong reason.
 func TestMacosInstallProbeBottleModeIsWiredAndControlled(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("scripts", "macos-install-probe.sh"))
 	if err != nil {
 		t.Fatal(err)
@@ -687,6 +691,7 @@ func renderWithGeneratorsOwnTags(t *testing.T) []string {
 // This asserts coverage rather than spelling: it runs brew's own resolver over
 // the tags the GENERATOR renders, for every macOS Homebrew still runs on.
 func TestEveryMacOSHomebrewRunsOnFindsABottle(t *testing.T) {
+	t.Parallel()
 	declared := renderWithGeneratorsOwnTags(t)
 	floor := macOSBottleFloor(t, declared)
 	for _, arch := range []string{"arm64", "x86_64"} {
@@ -744,6 +749,7 @@ func TestEveryMacOSHomebrewRunsOnFindsABottle(t *testing.T) {
 // worked. So INSTALL.md must name the floor the generator actually renders,
 // and must name every macOS Homebrew still runs on that the floor leaves out.
 func TestInstallMdNamesTheBottleFloorTheGeneratorRenders(t *testing.T) {
+	t.Parallel()
 	declared := renderWithGeneratorsOwnTags(t)
 	floor := macOSBottleFloor(t, declared)
 

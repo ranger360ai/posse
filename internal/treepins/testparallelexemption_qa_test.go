@@ -175,6 +175,7 @@ func fakeDirsSources(t *testing.T) (harness, gate string) {
 // Arm 1. The prose that justifies waiving 663 tests names the key the code
 // uses. Two-way: derived from the code, not pinned as a literal.
 func TestQAParallelGateExemptionProseNamesTheRealKey(t *testing.T) {
+	t.Parallel()
 	harness, gate := fakeDirsSources(t)
 
 	actual := fakeDirsActualKey(harness)
@@ -195,6 +196,7 @@ func TestQAParallelGateExemptionProseNamesTheRealKey(t *testing.T) {
 // reaches from the fakeDirOf side; it went stale in the same commit as the
 // first and must not name a key the code does not use.
 func TestQAParallelGateSecondExemptionNoteIsNotStale(t *testing.T) {
+	t.Parallel()
 	harness, gate := fakeDirsSources(t)
 
 	actual := fakeDirsActualKey(harness)
@@ -218,6 +220,7 @@ func TestQAParallelGateSecondExemptionNoteIsNotStale(t *testing.T) {
 // mutated, and must come out the other way. Without these, arms 1 and 2 are
 // green over a checker that answers the same thing for every input.
 func TestQAParallelGateExemptionCheckCanFail(t *testing.T) {
+	t.Parallel()
 	harness, gate := fakeDirsSources(t)
 
 	// Control A: the key moves back to t.Name() in the harness and the gate's

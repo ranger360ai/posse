@@ -315,6 +315,7 @@ func hfWrite(t *testing.T, p, body string) {
 // A freshly rendered box is the control arm: without it, every red arm below
 // could be red for a reason that has nothing to do with what it plants.
 func TestQAHookFreshnessFreshBoxPasses(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private", "pub": "public"})
 	out, code := r.run(t)
 	if code != 0 {
@@ -332,6 +333,7 @@ func TestQAHookFreshnessFreshBoxPasses(t *testing.T) {
 // where the drift was the erba `git diff --no-ext-diff HEAD -- <paths>`
 // paragraph.
 func TestQAHookFreshnessCatchesAStaleBodyThatStillRefuses(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	body := hfRead(t, r.hook("priv"))
 	const erba = "'git diff --no-ext-diff HEAD -- <paths>'"
@@ -354,6 +356,7 @@ func TestQAHookFreshnessCatchesAStaleBodyThatStillRefuses(t *testing.T) {
 // own. A private repo wearing a public stamp is the leak the guard exists to
 // prevent, so it is asserted separately, against config.
 func TestQAHookFreshnessCatchesAStampThatDisagreesWithConfig(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	body := hfRead(t, r.hook("priv"))
 	hfWrite(t, r.hook("priv"), strings.Replace(body,
@@ -396,6 +399,7 @@ func hfHomeOf(body string) string {
 // comment line, which is the only thing a non-owning home can read about a
 // home whose config it cannot see.
 func TestQAHookFreshnessNamesAForeignStampedWallInsteadOfStale(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	body := hfRead(t, r.hook("priv"))
 	mine := hfHomeOf(body)
@@ -450,6 +454,7 @@ func TestQAHookFreshnessNamesAForeignStampedWallInsteadOfStale(t *testing.T) {
 // has to make. MEASURED 2026-11-07 over this instance's four declared repos:
 // 4 findings, all `is STALE`, none classified by home.
 func TestQAHookFreshnessStillCallsAnUnstampedBodyStale(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	body := hfRead(t, r.hook("priv"))
 	mine := hfHomeOf(body)
@@ -478,6 +483,7 @@ func TestQAHookFreshnessStillCallsAnUnstampedBodyStale(t *testing.T) {
 // finding about ownership, which asks the operator to decide something in a
 // repo whose wall belongs to exactly one home already.
 func TestQAHookFreshnessDoesNotCryWolfOverASymlinkedHomeSpelling(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	body := hfRead(t, r.hook("priv"))
 	mine := hfHomeOf(body)
@@ -505,6 +511,7 @@ func TestQAHookFreshnessDoesNotCryWolfOverASymlinkedHomeSpelling(t *testing.T) {
 // ADR 0023: a slot counts only when identity AND behavior hold. A file wearing
 // our marker that refuses nothing is the planted-hook case.
 func TestQAHookFreshnessCatchesAMarkedHookThatRefusesNothing(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	hfWrite(t, r.hook("priv"), "#!/bin/sh\n# posse-gate shared-index\nexit 0\n")
 	out, code := r.run(t)
@@ -520,6 +527,7 @@ func TestQAHookFreshnessCatchesAMarkedHookThatRefusesNothing(t *testing.T) {
 // EVERYTHING is not a wall either — it leaves the safe form no way through,
 // which is how a guard gets turned off by whoever it blocks.
 func TestQAHookFreshnessCatchesAHookThatRefusesTheSafeFormToo(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	hfWrite(t, r.hook("priv"), "#!/bin/sh\n# posse-gate shared-index\nexit 1\n")
 	out, code := r.run(t)
@@ -549,6 +557,7 @@ func TestQAHookFreshnessCatchesAHookThatRefusesTheSafeFormToo(t *testing.T) {
 // through the defect and none of them could have caught it. This one commits
 // a class member first.
 func TestQAHookFreshnessDoesNotCallTheSafeFormRefusedOverAClassPathInHEAD(t *testing.T) {
+	t.Parallel()
 	// The identity BEFORE the render, not after (ranger-base-x5olh). A
 	// repo-local user.email is one of check 3's literal sources, so setting
 	// one after the hook is written leaves a hook that really is behind its
@@ -606,6 +615,7 @@ func TestQAHookFreshnessDoesNotCallTheSafeFormRefusedOverAClassPathInHEAD(t *tes
 }
 
 func TestQAHookFreshnessCatchesAForeignHook(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	hfWrite(t, r.hook("priv"), "#!/bin/sh\n# somebody else's hook\nexit 0\n")
 	out, code := r.run(t)
@@ -623,6 +633,7 @@ func TestQAHookFreshnessCatchesAForeignHook(t *testing.T) {
 // slot would call such a repo unguarded — including, commonly, the posse
 // checkout the fleet runs in.
 func TestQAHookFreshnessReadsTheChainedLayout(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"pub": "public"})
 	hooks := filepath.Join(r.repos["pub"], ".git", "hooks")
 	for _, slot := range []string{"prepare-commit-msg", "pre-push"} {
@@ -645,6 +656,7 @@ func TestQAHookFreshnessReadsTheChainedLayout(t *testing.T) {
 
 // A clean report is evidence only if something was looked at.
 func TestQAHookFreshnessRefusesToPassWhenNothingWasMeasured(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	if err := os.RemoveAll(r.repos["priv"]); err != nil {
 		t.Fatal(err)
@@ -675,6 +687,7 @@ func TestQAHookFreshnessRefusesToPassWhenNothingWasMeasured(t *testing.T) {
 // whether anything was found on disk, so the run exits 2 (nothing measured)
 // on purpose, and that is not a failure of this test.
 func TestQAHookFreshnessSubkeyReaderAgreesWithYamlMapPairs(t *testing.T) {
+	t.Parallel()
 	bin := hfBuild(t)
 	git := hfGit(t)
 
@@ -742,6 +755,7 @@ func TestQAHookFreshnessSubkeyReaderAgreesWithYamlMapPairs(t *testing.T) {
 // The script is read-only and wired into the Makefile: a control nobody runs
 // is the same shape as the hook that went stale.
 func TestQAHookFreshnessIsReadOnlyAndWired(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(hfScript)
 	if err != nil {
 		t.Fatal(err)
@@ -867,6 +881,7 @@ func hfInstallFlags(t *testing.T) []string {
 // Arm 1: the epilogue names this script, binds POSSE to the binary install
 // just wrote, runs AFTER that write, and cannot fail the target.
 func TestQAHookFreshnessRunsInTheInstallEpilogue(t *testing.T) {
+	t.Parallel()
 	recipe := hfInstallRecipe(t)
 	binIdx, scriptIdx := -1, -1
 	for i, code := range recipe {
@@ -922,6 +937,7 @@ func TestQAHookFreshnessRunsInTheInstallEpilogue(t *testing.T) {
 // it would print a usage error, measure nothing, and leave the install green
 // behind `|| true`. No grep over either file can see that; a run can.
 func TestQAHookFreshnessAcceptsTheFlagsTheInstallRecipePasses(t *testing.T) {
+	t.Parallel()
 	flags := hfInstallFlags(t)
 	r := hfNewRig(t, map[string]string{"priv": "private", "pub": "public"})
 	out, code := r.run(t, flags...)
@@ -949,6 +965,7 @@ func TestQAHookFreshnessAcceptsTheFlagsTheInstallRecipePasses(t *testing.T) {
 // the recipe drops every per-repo line, so the findings have to stand on
 // their own at the end of the stream.
 func TestQAHookFreshnessFindingsSurviveTheInstallRecipeFlags(t *testing.T) {
+	t.Parallel()
 	flags := hfInstallFlags(t)
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	body := hfRead(t, r.hook("priv"))
@@ -1000,6 +1017,7 @@ func TestQAHookFreshnessFindingsSurviveTheInstallRecipeFlags(t *testing.T) {
 // A box where every configured repo dispatches from the managed directory.
 // Exit 0 and say so — and say nothing about the dead copies in .git/hooks.
 func TestQAHookFreshnessOnAFullyManagedBoxIsCleanNotUnmeasured(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	managed := r.manage(t)
 	out, code := r.run(t)
@@ -1061,6 +1079,7 @@ func TestQAHookFreshnessOnAFullyManagedBoxIsCleanNotUnmeasured(t *testing.T) {
 // this arm is red for any regression that lets the throwaway repo inherit the
 // managed global again.
 func TestQAHookFreshnessStillCatchesAStaleHookOnAManagedBox(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private", "pub": "public"})
 	r.manage(t)
 	r.escape(t, "pub")
@@ -1106,6 +1125,7 @@ func TestQAHookFreshnessStillCatchesAStaleHookOnAManagedBox(t *testing.T) {
 // execs the real git — a stand-in for every one of those, and the shape of an
 // L1 gate shim, which is a thing that really does stand there on this box.
 func TestQAHookFreshnessRefusesToMeasureWhenTheRedirectDoesNotTake(t *testing.T) {
+	t.Parallel()
 	// MIXED, deliberately: on a fully managed box every repo is skipped and
 	// the reference render is never needed, so nothing would be asserted.
 	r := hfNewRig(t, map[string]string{"priv": "private", "pub": "public"})
@@ -1132,6 +1152,7 @@ func TestQAHookFreshnessRefusesToMeasureWhenTheRedirectDoesNotTake(t *testing.T)
 // would drop every entry they set. Observed rather than grepped — a shim logs
 // the GIT_CONFIG_* it was handed.
 func TestQAHookFreshnessAppendsItsRedirectToTheOperatorsConfigCount(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"pub": "public"})
 	log := filepath.Join(r.home, "git-config-env.log")
 	r.shimDir = hfShim(t, r, "env | grep '^GIT_CONFIG_' >> "+log+"\nexec "+r.git+" \"$@\"")
@@ -1167,6 +1188,7 @@ func TestQAHookFreshnessAppendsItsRedirectToTheOperatorsConfigCount(t *testing.T
 // a statement about any hooks directory. Here it exits 0, the worst case, and
 // the box must still be measured exactly as it was before.
 func TestQAHookFreshnessDoesNotSkipEveryRepoOnABinaryWithoutTheQuery(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"pub": "public"})
 	// Everything forwards to the real binary except the query, which answers
 	// the way a persona lookup that found nothing does.
@@ -1242,6 +1264,7 @@ func hfBeadsRedirect(who, target string) func(*testing.T, string, string) {
 }
 
 func TestQAHookFreshnessDoesNotCryWolfOverARedirectLiteral(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"redir": "private", "plain": "public"},
 		hfBeadsRedirect("redir", "/nowhere/instance/.beads"))
 
@@ -1269,6 +1292,7 @@ func TestQAHookFreshnessDoesNotCryWolfOverARedirectLiteral(t *testing.T) {
 }
 
 func TestQAHookFreshnessDoesNotCryWolfOverARepoLocalEmail(t *testing.T) {
+	t.Parallel()
 	const addr = "contrib@example.org"
 	r := hfNewRig(t, map[string]string{"local": "private", "plain": "public"},
 		func(t *testing.T, name, path string) {
@@ -1312,6 +1336,7 @@ func TestQAHookFreshnessDoesNotCryWolfOverARepoLocalEmail(t *testing.T) {
 // asks this question today (measured 2026-09-05: no configured repo carries a
 // repo-local user.email), which is exactly why it needs a pin.
 func TestQAHookFreshnessCatchesAnIdentityThatMovedAfterTheRender(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private"})
 	before := hfRead(t, r.hook("priv"))
 	out, err := exec.Command(hfGit(t), "-C", r.repos["priv"], "config", "user.email", "later@example.org").CombinedOutput()
@@ -1344,6 +1369,7 @@ func TestQAHookFreshnessCatchesAnIdentityThatMovedAfterTheRender(t *testing.T) {
 // a .beads/redirect — because a render that derived nothing could be landing
 // anywhere and this arm would not know.
 func TestQAHookFreshnessWritesNothingIntoTheRepoItMeasures(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"redir": "private"},
 		hfBeadsRedirect("redir", "/nowhere/instance/.beads"))
 	repo := r.repos["redir"]
@@ -1455,6 +1481,7 @@ func hfVerdict(t *testing.T, out string) string {
 // would pass the day the prescription grows a line, which is the same drift
 // that made the finding disappear in the first place.
 func TestQAHookFreshnessVerdictRestatesFindingsARunAboveItWouldLose(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"priv": "private", "pub": "public"})
 	body := hfRead(t, r.hook("priv"))
 	const erba = "'git diff --no-ext-diff HEAD -- <paths>'"
@@ -1493,6 +1520,7 @@ func TestQAHookFreshnessVerdictRestatesFindingsARunAboveItWouldLose(t *testing.T
 // printed `FINDING ... no hooks dir` and then `nothing to re-render`, exit 0:
 // a pass over a finding, and a green `make verify-hook-freshness`.
 func TestQAHookFreshnessDoesNotPassAManagedBoxCarryingAFinding(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"managed": "private", "escaped": "public"})
 	r.manage(t)
 	// Relative core.hooksPath: resolved against the worktree, so not absolute,
@@ -1527,6 +1555,7 @@ func TestQAHookFreshnessDoesNotPassAManagedBoxCarryingAFinding(t *testing.T) {
 // that restates one of two findings loses exactly what the trailer lost. So
 // the fixture is TWO stale repos, and both names have to be in the block.
 func TestQAHookFreshnessVerdictRestatesEveryFindingAndNotJustOne(t *testing.T) {
+	t.Parallel()
 	r := hfNewRig(t, map[string]string{"alpha": "private", "omega": "public"})
 	const erba = "'git diff --no-ext-diff HEAD -- <paths>'"
 	for _, name := range []string{"alpha", "omega"} {

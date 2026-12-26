@@ -282,6 +282,7 @@ func cgsSources(t *testing.T, root string) map[string]string {
 // of 59 lagging commits changed check 4's judge and the printed reading
 // named one of them, as a wall.
 func TestCommitGateSourcesNameEveryJudgeTheCommitHookInvokes(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
@@ -303,6 +304,7 @@ func TestCommitGateSourcesNameEveryJudgeTheCommitHookInvokes(t *testing.T) {
 // more, and `git log -- <nothing>` says so to nobody. The same arm both
 // siblings carry, against a third list.
 func TestCommitGateSourcesAllExist(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
@@ -325,6 +327,7 @@ func TestCommitGateSourcesAllExist(t *testing.T) {
 // judge the derivation cannot see belongs in a widened clause, named here,
 // not in a hand-appended path.
 func TestCommitGateSourcesHoldNothingTheDerivationCannotSee(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
@@ -361,6 +364,7 @@ func TestCommitGateSourcesHoldNothingTheDerivationCannotSee(t *testing.T) {
 //     commit-time gate and 7fjmv is moot) or the dispatch moved, and the two
 //     rows need re-deciding rather than merging by accident.
 func TestCommitGateDerivationWitnessAndBoundaries(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)

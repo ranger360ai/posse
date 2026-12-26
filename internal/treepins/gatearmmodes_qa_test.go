@@ -172,6 +172,7 @@ func gamRun(t *testing.T, r *gamRig, flags ...string) (string, int) {
 // Mode 1, by execution: the resolution flag the arm passes is a flag this
 // script accepts, and its answer is the wrapper path alone.
 func TestQAGateArmResolutionModeAnswersTheInstalledWrapper(t *testing.T) {
+	t.Parallel()
 	flags := gamSeamFlags(t)[0]
 	r := gamNewRig(t, gamGate)
 	out, code := gamRun(t, r, flags...)
@@ -193,6 +194,7 @@ func TestQAGateArmResolutionModeAnswersTheInstalledWrapper(t *testing.T) {
 // channel, which is the refusal the arm turns into `gate refused` rather
 // than into a write.
 func TestQAGateArmResolutionModeRefusesABoxWithNoHook(t *testing.T) {
+	t.Parallel()
 	flags := gamSeamFlags(t)[0]
 	r := gamNewRig(t, gamGate)
 	if err := os.Remove(filepath.Join(r.cfg, "settings.json")); err != nil {
@@ -218,6 +220,7 @@ func TestQAGateArmResolutionModeRefusesABoxWithNoHook(t *testing.T) {
 // compared bytes against a checkout's HEAD would answer a question about
 // that tree while claiming to answer one about the box.
 func TestQAGateArmBehaviourModeHoldsOverAWorkingGate(t *testing.T) {
+	t.Parallel()
 	flags := append(gamSeamFlags(t)[1], "") // the --wrapper value
 	r := gamNewRig(t, gamGate)
 	flags[len(flags)-1] = r.wrapper
@@ -247,6 +250,7 @@ func TestQAGateArmBehaviourModeHoldsOverAWorkingGate(t *testing.T) {
 // script that confused them would either undo a good install or leave a
 // broken fence in place.
 func TestQAGateArmBehaviourModeFindsAnOpenFence(t *testing.T) {
+	t.Parallel()
 	flags := append(gamSeamFlags(t)[1], "")
 	r := gamNewRig(t, gamOpenGate)
 	flags[len(flags)-1] = r.wrapper
@@ -270,6 +274,7 @@ func TestQAGateArmBehaviourModeFindsAnOpenFence(t *testing.T) {
 // also the detective control a human runs, and an exit it has no word for
 // would read as `unknown` to the arm and as nothing at all to the human.
 func TestQAGateArmBehaviourModeReportsAMissingWrapper(t *testing.T) {
+	t.Parallel()
 	flags := append(gamSeamFlags(t)[1], "")
 	r := gamNewRig(t, gamGate)
 	if err := os.Remove(r.wrapper); err != nil {

@@ -119,6 +119,7 @@ func pfDeny(t *testing.T, dir, name string) []string {
 // Every arm is checked separately: a green ban on one shape says nothing
 // about the other, which is exactly how the block-only version shipped.
 func TestDraftPidDenyPromoteDraftsIntoBothDenyShapes(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		pid  string
@@ -173,6 +174,7 @@ func TestDraftPidDenyPromoteDraftsIntoBothDenyShapes(t *testing.T) {
 // shape the script cannot parse is REPORTED, and its bytes are not touched.
 // A mangled PID is prose in force.
 func TestDraftPidDenyPromoteRefusesShapesItCannotRewrite(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		pid  string
@@ -207,6 +209,7 @@ func TestDraftPidDenyPromoteRefusesShapesItCannotRewrite(t *testing.T) {
 // TestDraftPidDenyPromoteIsIdempotent — the runbook step can be re-run, and
 // a PID already carrying the fence is left alone rather than double-drafted.
 func TestDraftPidDenyPromoteIsIdempotent(t *testing.T) {
+	t.Parallel()
 	dir, p := pfSeed(t, "twice", "---\nname: twice\ndeny: [Bash(git push:*)]\n---\nprose\n")
 	if _, code := pfRun(t, dir); code != 0 {
 		t.Fatalf("first run exit %d", code)
@@ -238,6 +241,7 @@ func TestDraftPidDenyPromoteIsIdempotent(t *testing.T) {
 // Pinned behaviourally, in a real repo: after the run the change is in the
 // working tree only, the index is clean and HEAD has not moved.
 func TestDraftPidDenyPromoteStagesNothing(t *testing.T) {
+	t.Parallel()
 	// gitOutsideGates, never exec.LookPath + a bare name: the hermetic
 	// GIT_CONFIG_GLOBAL below is what the seat's own L1 shim refuses
 	// (hookskip:config-env, ADR 0079), and exec.Command resolves a bare

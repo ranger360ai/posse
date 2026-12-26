@@ -36,6 +36,7 @@ import (
 )
 
 func TestQACleanBuildFetchesItsSourceSoEveryObjectIsReHashed(t *testing.T) {
+	t.Parallel()
 	body, err := os.ReadFile("scripts/clean-build.sh")
 	if err != nil {
 		t.Fatal(err)

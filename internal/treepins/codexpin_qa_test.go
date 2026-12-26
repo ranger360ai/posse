@@ -249,6 +249,7 @@ func cpRowFailed(out, label string) bool {
 }
 
 func TestQACodexPinDeclarationAndMakefile(t *testing.T) {
+	t.Parallel()
 	body, err := os.ReadFile("etc/codex/version-pin.toml")
 	if err != nil {
 		t.Fatal(err)
@@ -299,6 +300,7 @@ func TestQACodexPinDeclarationAndMakefile(t *testing.T) {
 // braces. The accepted risk is stated instead, in both the file and every run
 // of the script.
 func TestQACodexPinDeclaresNoHardCeiling(t *testing.T) {
+	t.Parallel()
 	body, err := os.ReadFile("etc/codex/version-pin.toml")
 	if err != nil {
 		t.Fatal(err)
@@ -327,6 +329,7 @@ func TestQACodexPinDeclaresNoHardCeiling(t *testing.T) {
 }
 
 func TestQACodexPinHappyBox(t *testing.T) {
+	t.Parallel()
 	b := cpNewBox(t)
 	out, code := b.run(t)
 	if code != 0 {
@@ -346,6 +349,7 @@ func TestQACodexPinHappyBox(t *testing.T) {
 // The gate: the tap moving is NOT a failure — the pin is holding, and the
 // script's job is to say what must be re-audited before the operator lifts it.
 func TestQACodexPinUpstreamMovedStillPasses(t *testing.T) {
+	t.Parallel()
 	b := cpNewBox(t)
 	b.brew(t, "pinned", cpPinnedVer, cpPastVer, 0)
 	out, code := b.run(t)
@@ -397,6 +401,7 @@ func cpRow(out, label string) string {
 // operator needed it. The version row failing is not a substitute: it says
 // the box moved, not what it must be re-audited against.
 func TestQACodexPinTapReadWhenTheBoxIsAlreadyPastThePin(t *testing.T) {
+	t.Parallel()
 	const past = cpPastVer
 	b := cpNewBox(t)
 	b.installCodex(t, past, true)
@@ -437,6 +442,7 @@ func TestQACodexPinTapReadWhenTheBoxIsAlreadyPastThePin(t *testing.T) {
 // went back to printing one paragraph for both boxes reds one of them
 // whichever paragraph it chose.
 func TestQACodexPinReAuditTextSaysWhetherTheBoxItselfHasMoved(t *testing.T) {
+	t.Parallel()
 	const past = cpPastVer
 
 	t.Run("the box is still at the pin", func(t *testing.T) {
@@ -542,6 +548,7 @@ func TestQACodexPinReAuditTextSaysWhetherTheBoxItselfHasMoved(t *testing.T) {
 // arm in the table below; this is the one that exits 0 and answers a header
 // with no version in it, which no fallback now rescues into a green "read".
 func TestQACodexPinUnreadableTapFailsTheRow(t *testing.T) {
+	t.Parallel()
 	b := cpNewBox(t)
 	b.brewRaw(t, "pinned", "==> codex (Codex): latest", 0)
 	out, code := b.run(t)
@@ -570,6 +577,7 @@ func TestQACodexPinUnreadableTapFailsTheRow(t *testing.T) {
 // Six of the eleven live PIDs declare that cage, so the loudest gate on the
 // box was crying wolf on the majority of the seats that would type it.
 func TestQACodexPinNonZeroBrewWithAReadableHeaderStillReadsTheTap(t *testing.T) {
+	t.Parallel()
 	b := cpNewBox(t)
 	b.brew(t, "pinned", cpPinnedVer, cpPastVer, 1)
 	out, code := b.run(t)
@@ -596,6 +604,7 @@ func TestQACodexPinNonZeroBrewWithAReadableHeaderStillReadsTheTap(t *testing.T) 
 // the interesting property is the ISOLATION: one broken thing must red one
 // row, or a green run stops being evidence about the other four.
 func TestQACodexPinEachRowFailsAlone(t *testing.T) {
+	t.Parallel()
 	// `also` is the coupling, written down rather than worked around: an
 	// upgrade moves the version AND the directory the binary resolves from,
 	// so demanding one red row there would only be satisfiable by a break
@@ -681,6 +690,7 @@ func TestQACodexPinEachRowFailsAlone(t *testing.T) {
 // TestQACodexPinEachRowFailsAlone's "rollback target cleaned away" — this
 // test is the sibling wrong arm that survived it.
 func TestQACodexPinRollbackTargetMustNameTheVersion(t *testing.T) {
+	t.Parallel()
 	b := cpNewBox(t)
 	b.declarePin(t, `caskroom_dir = "Caskroom/codex/`+cpPinnedVer+`"`, `caskroom_dir = "Caskroom/codex"`)
 	out, code := b.run(t)
@@ -700,6 +710,7 @@ func TestQACodexPinRollbackTargetMustNameTheVersion(t *testing.T) {
 // A comment is not a setting. Both files carry the key in prose; the
 // extractor is anchored at ^ so neither can be read as the live value.
 func TestQACodexPinIgnoresCommentedKeys(t *testing.T) {
+	t.Parallel()
 	b := cpNewBox(t)
 	b.config(t, "# check_for_update_on_startup = true\ncheck_for_update_on_startup = false\n")
 	out, code := b.run(t)
@@ -717,6 +728,7 @@ func TestQACodexPinIgnoresCommentedKeys(t *testing.T) {
 // on it has not failed the pin, and a CI run that reported it as a failure
 // would train the fleet to ignore the red.
 func TestQACodexPinExitsTwoWhenNothingToMeasure(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name   string
 		break_ func(t *testing.T, b *cpBox)
@@ -750,5 +762,6 @@ func TestQACodexPinExitsTwoWhenNothingToMeasure(t *testing.T) {
 // itself to Homebrew's InfluxDB. Reasoning and measurement in
 // brewguard_qa_test.go's head comment.
 func TestQACodexPinScriptDoesNotLetBrewAutoUpdate(t *testing.T) {
+	t.Parallel()
 	bgAssertBrewReadsAreGuarded(t, "scripts/verify-codex-pin.sh")
 }

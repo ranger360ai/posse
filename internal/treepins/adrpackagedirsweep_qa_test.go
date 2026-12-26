@@ -152,6 +152,7 @@ func adrSweepCorpus(t *testing.T) map[string]string {
 
 // TestADRRecordsNameTheLivePackageDirectory is the sweep's done-when, held.
 func TestADRRecordsNameTheLivePackageDirectory(t *testing.T) {
+	t.Parallel()
 	bodies := adrSweepCorpus(t)
 	for _, hit := range adrSweepStaleHits(bodies) {
 		t.Errorf("docs/adr/%s names the retired package directory %q; it was renamed to %q in 9c00e192 and the records were swept under ranger-base-3ni7p. A record that cites the string as history declares it the way %s does — below that record's %q heading",
@@ -163,6 +164,7 @@ func TestADRRecordsNameTheLivePackageDirectory(t *testing.T) {
 // own the arm above passes over a record whose citation was deleted, and over
 // a corpus that read nothing.
 func TestADRSweptRecordsStillCiteTheLiveDirectory(t *testing.T) {
+	t.Parallel()
 	bodies := adrSweepCorpus(t)
 	for _, name := range adrSweepRecords {
 		body, ok := bodies[name]
@@ -180,6 +182,7 @@ func TestADRSweptRecordsStillCiteTheLiveDirectory(t *testing.T) {
 // refuse and one it must pass. Without it, both arms above would read exactly
 // the same on a predicate that had quietly stopped matching anything.
 func TestADRPackageDirSweepCheckCanFail(t *testing.T) {
+	t.Parallel()
 	// The two shapes the live tree cannot exercise, because the live tree is
 	// swept: a stale citation in an ordinary record, and one in a supplement.
 	stale := map[string]string{

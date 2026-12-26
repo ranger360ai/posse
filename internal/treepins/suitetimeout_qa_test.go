@@ -384,6 +384,7 @@ func scanEntryPoints(body string) []goTestHit {
 // The `test` target is what CI, `make test-linux` and every persona run, so
 // its recipe is the one line that has to carry the flag.
 func TestQASuiteTestTargetCarriesATimeoutAboveTheMeasuredRuntime(t *testing.T) {
+	t.Parallel()
 	makefile, err := os.ReadFile("Makefile")
 	if err != nil {
 		t.Fatal(err)
@@ -423,6 +424,7 @@ func TestQASuiteTestTargetCarriesATimeoutAboveTheMeasuredRuntime(t *testing.T) {
 // `go test` itself gets the 10m default back, and it would be green here
 // while `make test` stayed correct.
 func TestQANoEntryPointRunsGoTestOnTheDefaultTimeout(t *testing.T) {
+	t.Parallel()
 	var walked []string
 	if err := filepath.WalkDir("scripts", mtWalkInto(&walked)); err != nil {
 		t.Fatalf("walk scripts: %v", err)
@@ -498,6 +500,7 @@ func TestQANoEntryPointRunsGoTestOnTheDefaultTimeout(t *testing.T) {
 // missed `$(GOBIN) test`, or an `isComment` that swallowed the recipe, would
 // leave every arm green over a suite running on the default.
 func TestQAGoTestDetectorReadsBothSpellingsAndSkipsProse(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		line string
 		want bool // is this an invocation?

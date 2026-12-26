@@ -287,6 +287,7 @@ func slDeadlineHelpers(t *testing.T, lines []string) []slDeadlineHelper {
 // Arm 1: every arm's deadline comes from the one backstop, and the backstop is
 // generous.
 func TestQANoSuiteLockArmCarriesItsOwnWallClockBudget(t *testing.T) {
+	t.Parallel()
 	lines, off := slSelfTestBody(t)
 	helpers := slDeadlineHelpers(t, lines)
 
@@ -422,6 +423,7 @@ func TestQATheFilteredRunArmFailsOnEvidenceAndNotOnATimeout(t *testing.T) {
 // written, or 'waiting for suite lock' in its log — and answer_of names which
 // of the three states it found, in the words the reader of a FAIL line needs.
 func TestQANoSuiteLockArmWaitsOutAFixedNumberOfSeconds(t *testing.T) {
+	t.Parallel()
 	lines, off := slSelfTestBody(t)
 
 	var seen int

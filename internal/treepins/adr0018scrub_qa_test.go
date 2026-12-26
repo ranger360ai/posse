@@ -83,6 +83,7 @@ func flat(s string) string { return spaceRun.ReplaceAllString(s, " ") }
 // or a cap (the operator's to publish, and not from a rendered example — the
 // ADR's Consequences section is where the caps are stated and dated).
 func TestTheRenderedBrakeLineCarriesNoLiveFigures(t *testing.T) {
+	t.Parallel()
 	foundADR := false
 	for _, f := range trackedMarkdown(t) {
 		body, err := os.ReadFile(f)
@@ -130,6 +131,7 @@ func TestTheRenderedBrakeLineCarriesNoLiveFigures(t *testing.T) {
 // diffs prose against a format string. dispatch.go owns the render; the ADR
 // and NOTES.md quote it. If the printf moves, this reds and someone looks.
 func TestTheRenderedBrakeLineMatchesTheCodeThatPrintsIt(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile("internal/posse/dispatch.go")
 	if err != nil {
 		t.Fatal(err)
@@ -157,6 +159,7 @@ func TestTheRenderedBrakeLineMatchesTheCodeThatPrintsIt(t *testing.T) {
 // the right thing to look for rather than the pair's digits: the digits
 // would have to be written here to be checked for, which is the disclosure.
 func TestADR0018ConsequencesRestatesTheBlindDayBoundAndCitesIt(t *testing.T) {
+	t.Parallel()
 	const path = "docs/adr/0018-blind-meter-armed-ledger.md"
 	body, err := os.ReadFile(path)
 	if err != nil {

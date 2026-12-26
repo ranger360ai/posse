@@ -316,6 +316,7 @@ func mkpScanFunc(fn *ast.FuncDecl) []token.Pos {
 
 // TestQANoMakefilePrereqLineReadAsBytesOutsideMkPrereqs is the sweep itself.
 func TestQANoMakefilePrereqLineReadAsBytesOutsideMkPrereqs(t *testing.T) {
+	t.Parallel()
 	fset, files := mkpCorpus(t)
 	var bad []string
 	for _, f := range files {
@@ -360,6 +361,7 @@ func mkpScanSrc(t *testing.T, src string) int {
 // named as the false-positive risk: a recipe Contains, an unrelated
 // Join+Contains, and mkRuns' own membership test.
 func TestQAMkPrereqBytesSweepCatchesTheBannedShapes(t *testing.T) {
+	t.Parallel()
 	for _, c := range []struct {
 		name string
 		src  string

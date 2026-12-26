@@ -57,6 +57,7 @@ func releaseArtifactsScript(t *testing.T) string {
 // with the tag the rest of the script already validated against
 // internal/posse.Version.
 func TestQATheReleaseBuildStampsTheReleaseTag(t *testing.T) {
+	t.Parallel()
 	body := releaseArtifactsScript(t)
 	want := "-X " + posse.ReleaseTagSymbol + "=$VERSION"
 	if !strings.Contains(body, want) {
@@ -100,6 +101,7 @@ func TestQATheReleaseBuildStampsTheReleaseTag(t *testing.T) {
 // visible, deliberate edit to a line somebody is already reading, while the
 // direction above (the flag quietly going missing) is the one that ships.
 func TestQANoOtherBuildLineStampsTheReleaseTag(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{
 		"Makefile",                    // `make build` / the LDFLAGS var
 		"scripts/clean-build.sh",      // `make release`, a throwaway worktree of HEAD
@@ -132,6 +134,7 @@ func TestQANoOtherBuildLineStampsTheReleaseTag(t *testing.T) {
 // exits before the script writes anything at all — the version check sits
 // above the --out guard, the worktree and the build.
 func TestQAReleaseVersionGuardRefusesEveryNonVersionString(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)

@@ -155,6 +155,7 @@ func plantCanary(t *testing.T, dir string) string {
 }
 
 func TestReleaseOutGuardRefusesWhatItDidNotWrite(t *testing.T) {
+	t.Parallel()
 	repo, home := outGuardFixture(t)
 	script := outGuardScript(t, repo, nil)
 	scratch := t.TempDir()
@@ -264,6 +265,7 @@ func TestReleaseOutGuardRefusesWhatItDidNotWrite(t *testing.T) {
 // The accept side. Without it, "refuses everything" would pass every test
 // above, and the script would be useless rather than safe.
 func TestReleaseOutGuardStillWipesItsOwnOutput(t *testing.T) {
+	t.Parallel()
 	repo, home := outGuardFixture(t)
 	script := outGuardScript(t, repo, nil)
 	scratch := t.TempDir()
@@ -333,6 +335,7 @@ func TestReleaseOutGuardStillWipesItsOwnOutput(t *testing.T) {
 // the script with the guard cut out. If this does not delete the canary, the
 // refusals above prove nothing about the guard.
 func TestReleaseOutGuardControlArmDeletesTheCanary(t *testing.T) {
+	t.Parallel()
 	repo, home := outGuardFixture(t)
 	var excised bool
 	script := outGuardScript(t, repo, func(text string) string {

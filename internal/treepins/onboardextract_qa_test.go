@@ -150,6 +150,7 @@ func verifyTail(t *testing.T, stdout string) string {
 // TestOnboardExtractionLandsTheSnippetOnBd0491 is the arm the recipe was
 // written for: it must still work, and the Verify must still say so.
 func TestOnboardExtractionLandsTheSnippetOnBd0491(t *testing.T) {
+	t.Parallel()
 	stdout, agents := runOnboardBlock(t, bdOnboardOutput)
 
 	if got := verifyCount(t, stdout); got != "2" {
@@ -178,6 +179,7 @@ func TestOnboardExtractionLandsTheSnippetOnBd0491(t *testing.T) {
 // pipeline appends nothing and says nothing; the Verify is the only thing
 // between the installer and an AGENTS.md with no queue pointer in it.
 func TestOnboardExtractionIsASilentNoOpWhenNoMarkerMatches(t *testing.T) {
+	t.Parallel()
 	stdout, agents := runOnboardBlock(t, onboardBothMarkersRenamed)
 
 	if agents != bdPlantedAgentsMd {
@@ -196,6 +198,7 @@ func TestOnboardExtractionIsASilentNoOpWhenNoMarkerMatches(t *testing.T) {
 // failure rangerhq-5ofl was filed about, re-armed by a one-marker change.
 // `sed` prints to EOF and `$d` drops only the last line.
 func TestOnboardExtractionLeaksProseWhenOnlyOneMarkerMatches(t *testing.T) {
+	t.Parallel()
 	stdout, agents := runOnboardBlock(t, onboardEndMarkerRenamed)
 
 	leaked := false
@@ -222,6 +225,7 @@ func TestOnboardExtractionLeaksProseWhenOnlyOneMarkerMatches(t *testing.T) {
 // happened. Without this, a future edit could "simplify" the Verify back into
 // something that measures nothing.
 func TestSnippetGrepCannotDiscriminate(t *testing.T) {
+	t.Parallel()
 	count := func(onboard string) int {
 		_, agents := runOnboardBlock(t, onboard)
 		return strings.Count(agents, "bd ready")
@@ -244,6 +248,7 @@ func TestSnippetGrepCannotDiscriminate(t *testing.T) {
 // the fix: the paragraph describes bd's onboard output as fact, so it has to
 // say which bd's — the way §9 already does for `core.hooksPath`.
 func TestInstallSection9NamesTheBdVersionAtTheOnboardStep(t *testing.T) {
+	t.Parallel()
 	sec := installSection9(t)
 	i := strings.Index(sec, "Give the repo an `AGENTS.md`")
 	j := strings.Index(sec, "**Then reconcile that file")
@@ -269,6 +274,7 @@ func TestInstallSection9NamesTheBdVersionAtTheOnboardStep(t *testing.T) {
 // `grep -c`, the Verify would count markers the extraction never used and go
 // green on a cut that found nothing.
 func TestOnboardVerifyGrepsTheMarkersTheSedCutsOn(t *testing.T) {
+	t.Parallel()
 	block := strings.Join(installOnboardBlock(t), "\n")
 	for _, marker := range []string{"--- BEGIN AGENTS.MD CONTENT ---", "--- END AGENTS.MD CONTENT ---"} {
 		if n := strings.Count(block, marker); n != 2 {

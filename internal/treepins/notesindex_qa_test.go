@@ -9,12 +9,14 @@ import (
 )
 
 func TestNotesFragmentIndexIsCurrent(t *testing.T) {
+	t.Parallel()
 	if out, err := exec.Command("python3", "scripts/notes-index.py", "--check").CombinedOutput(); err != nil {
 		t.Fatalf("notes index: %v\n%s", err, out)
 	}
 }
 
 func TestNotesFragmentIndexDetectsMissingEntries(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	write := func(name, body string) {
 		t.Helper()

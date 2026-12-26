@@ -108,6 +108,7 @@ func TestMain(m *testing.M) {
 // nothing. It plants its own fixture rather than pointing at the operator's
 // real tree, because a control arm that performs the leak is not a control.
 func TestClaudeConfigDirIsFenced(t *testing.T) {
+	t.Parallel()
 	fence := os.Getenv("CLAUDE_CONFIG_DIR")
 	if fence == "" {
 		t.Fatal("CLAUDE_CONFIG_DIR is unset in this test binary — TestMain's fence is gone, and every child launched from os.Environ() here resolves the operator's ~/.claude")

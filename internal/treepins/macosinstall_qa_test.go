@@ -31,6 +31,7 @@ import (
 // page-wide Contains over prose is satisfied by any sentence that happens to
 // mention the word.
 func TestInstallMdCarriesTheMeasuredMacOSFindings(t *testing.T) {
+	t.Parallel()
 	contents, err := os.ReadFile("INSTALL.md")
 	if err != nil {
 		t.Fatal(err)
@@ -116,6 +117,7 @@ func TestInstallMdCarriesTheMeasuredMacOSFindings(t *testing.T) {
 // measurements are only worth something if the thing that made them is in the
 // tree and reachable the way the clean room is.
 func TestMacosInstallProbeIsVersionedAndWired(t *testing.T) {
+	t.Parallel()
 	info, err := os.Stat("scripts/macos-install-probe.sh")
 	if err != nil {
 		t.Fatalf("the instrument that produced docs/runbooks/macos-install-routes.md is missing: %v", err)
@@ -149,6 +151,7 @@ func TestMacosInstallProbeIsVersionedAndWired(t *testing.T) {
 // verify-credential-paths.sh. These arms run on every platform because
 // argument parsing happens before the Darwin check.
 func TestMacosInstallProbeRefusesWhatItCannotMeasure(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		name string
 		args []string
@@ -204,6 +207,7 @@ func exitCodeOf(t *testing.T, err error) int {
 // and on /etc/zprofile, not on the runner's own PATH, so it does not measure
 // the box it happens to be on.
 func TestZshStartupFileCarriesThePathExportInstallMdNames(t *testing.T) {
+	t.Parallel()
 	if runtime.GOOS != "darwin" {
 		t.Skip("the zsh/path_helper interaction this pins is macOS-only")
 	}

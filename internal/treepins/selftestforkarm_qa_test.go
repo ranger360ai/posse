@@ -95,6 +95,7 @@ func sfDyingBin(t *testing.T, name string) string {
 }
 
 func TestQATheSelfTestsDiskArmsDoNotContradictEachOtherWhenAForkFails(t *testing.T) {
+	t.Parallel()
 	// CONTROL. With the real `sed` the self-test is green and both disk arms
 	// report ok, so the sabotaged run below is measuring the apparatus and not
 	// a script that was broken to begin with.
@@ -628,6 +629,7 @@ func sfScanScripts(t *testing.T) []sfHit {
 }
 
 func TestQANoAssertionArmDecidesThroughAForkedMatcher(t *testing.T) {
+	t.Parallel()
 	hits := sfScanScripts(t)
 
 	// THE FLOOR, and it is the positive witness this whole test rests on: a
@@ -702,6 +704,7 @@ func TestQANoAssertionArmDecidesThroughAForkedMatcher(t *testing.T) {
 // this one has three ways to be quietly wrong: miss a violation, call an
 // allowed fork a violation, or classify from a line it never actually read.
 func TestQATheForkedMatcherScanSeparatesTheThreeRoles(t *testing.T) {
+	t.Parallel()
 	cases := []struct {
 		want, line string
 	}{
@@ -786,6 +789,7 @@ func TestQATheForkedMatcherScanSeparatesTheThreeRoles(t *testing.T) {
 // all 16 arms ranger-base-vf3pf names in the reverted 763de34f still read as
 // verdicts.
 func TestQATheForkedMatcherScanReadsPastAToolNamedInAString(t *testing.T) {
+	t.Parallel()
 	// PROSE. The shapes that read as verdicts before the fix: the `(` is the
 	// prefix group, `/usr/bin/` the absolute-path group, and the tool name
 	// closes the match.
@@ -835,6 +839,7 @@ func TestQATheForkedMatcherScanReadsPastAToolNamedInAString(t *testing.T) {
 // never finished classifying — which the 80-floor cannot see, because dropping
 // five lines out of 123 occurrences is not a floor breach.
 func TestQATheForkedMatcherScanSeesPastAPhantomHeredocAndAnEarlierMessage(t *testing.T) {
+	t.Parallel()
 	// 1a. PHANTOM HEREDOC. `<<WORD` in a comment and `$((1<<n))` are not
 	// redirections; before the fix either one opened a body that never
 	// closed and the violation on the next line was invisible.
@@ -921,6 +926,7 @@ func TestQATheForkedMatcherScanSeesPastAPhantomHeredocAndAnEarlierMessage(t *tes
 // row. Delete the Skip when the opener probe stops reading a `<<` inside an
 // odd number of quotes as a redirection.
 func TestQATheForkedMatcherScanSeesPastAPhantomHeredocThatCloses(t *testing.T) {
+	t.Parallel()
 	viol := `if printf '%s' "$out" | grep -q x; then`
 	// The control first, and it is the reason a green below would mean
 	// anything: the same line alone is a verdict violation, so a pass cannot

@@ -325,6 +325,7 @@ func leakyBdTestFiles(files map[string][]string) []string {
 }
 
 func TestQANoTestShellsRealBdWithoutStoppingItsDaemon(t *testing.T) {
+	t.Parallel()
 	sites, files, err := scanRealBdCallSites()
 	if err != nil {
 		t.Fatalf("walking the tree: %v", err)
@@ -351,6 +352,7 @@ func TestQANoTestShellsRealBdWithoutStoppingItsDaemon(t *testing.T) {
 // anything if a file that breaks it is actually caught — this plants the
 // shape worktreelive_test.go had before the fix and asserts both arms.
 func TestQABdDaemonGuardCatchesALeakyFile(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	leaky := "package x\n\nfunc f() { cmd := exec.Command(\"bd\", \"list\"); _ = cmd }\n"
 	if err := os.WriteFile(filepath.Join(root, "leaky_test.go"), []byte(leaky), 0o644); err != nil {
@@ -405,6 +407,7 @@ func TestQABdDaemonGuardCatchesALeakyFile(t *testing.T) {
 // that the rule flags it anyway. The without-arm is TestQABdDaemonGuardCatches…
 // above, which proves the same token as a real literal still clears.
 func TestQABdDaemonGuardProseDoesNotClearALeakyFile(t *testing.T) {
+	t.Parallel()
 	const call = "\nfunc f() { cmd := exec.Command(\"bd\", \"list\"); _ = cmd }\n"
 	for _, tc := range []struct {
 		name  string
@@ -463,6 +466,7 @@ func TestQABdDaemonGuardProseDoesNotClearALeakyFile(t *testing.T) {
 // file that shells no bd as leaky. Both planted here, in one file, with
 // nothing else in the tree: the census must read it as empty.
 func TestQABdDaemonGuardReadsCallsNotProse(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	prose := "package x\n\n" +
 		"// A sentence naming exec.Command(\"bd\", \"list\") is prose, not a call site.\n" +
@@ -532,6 +536,7 @@ func TestQABdDaemonGuardReadsCallsNotProse(t *testing.T) {
 // scans to nothing with a nil error, and is one of the two ways the
 // zero-witness above was written to catch ("a walk that hit the wrong root").
 func TestQABdDaemonGuardCannotSwallowAnUnreadableFile(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	if err := os.WriteFile(filepath.Join(root, "unparseable_test.go"), []byte("package x\n\nfunc f( {\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -564,6 +569,7 @@ func TestQABdDaemonGuardCannotSwallowAnUnreadableFile(t *testing.T) {
 // that one proves a leaky file is caught, this one proves an EMPTY tree is
 // not silently blessed.
 func TestQABdDaemonGuardZeroWitnessCanFire(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	b, err := os.ReadFile(filepath.Join("internal", "treepins", guardFile))
 	if err != nil {

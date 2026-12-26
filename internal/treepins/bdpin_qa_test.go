@@ -341,6 +341,7 @@ func bpDaemon(pid, argv0, comm string, started time.Time) bpProc {
 }
 
 func TestQABdPinDeclarationAndWiring(t *testing.T) {
+	t.Parallel()
 	pin, err := os.ReadFile("etc/bd/version-pin.toml")
 	if err != nil {
 		t.Fatal(err)
@@ -402,6 +403,7 @@ func TestQABdPinDeclarationAndWiring(t *testing.T) {
 }
 
 func TestQABdPinHappyPathNoDaemons(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, _ := bpFixture(t, "unlinked", nil)
 	out, code := bpRun(t, root, home, stubs, "")
 	if code != 0 {
@@ -415,6 +417,7 @@ func TestQABdPinHappyPathNoDaemons(t *testing.T) {
 }
 
 func TestQABdPinHappyPathDaemonOnPinnedBinary(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	pinned := filepath.Join(home, ".local", "bin", "bd")
 	bpStubPS(t, stubs, []bpProc{bpDaemon("4548", pinned, pinned, mtime.Add(time.Hour))})
@@ -431,6 +434,7 @@ func TestQABdPinHappyPathDaemonOnPinnedBinary(t *testing.T) {
 // `dispatch --dry-run` — every command-layer row below is green — and left a
 // daemon from the reverted artifact running for 12d21h.
 func TestQABdPinCatchesTheOrphanTheCommandLayerMissed(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	// comm empty: macOS reports no path once the executable is unlinked
 	// (MEASURED 2026-08-27). A stale path that no longer exists is the same
@@ -449,6 +453,7 @@ func TestQABdPinCatchesTheOrphanTheCommandLayerMissed(t *testing.T) {
 }
 
 func TestQABdPinCatchesDeletedBinaryPath(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	bpStubPS(t, stubs, []bpProc{bpDaemon("4548", "/opt/homebrew/bin/bd", "/opt/homebrew/bin/bd", mtime.Add(time.Hour))})
 	out, code := bpRun(t, root, home, stubs, "")
@@ -461,6 +466,7 @@ func TestQABdPinCatchesDeletedBinaryPath(t *testing.T) {
 }
 
 func TestQABdPinCatchesForeignBinary(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	foreign := filepath.Join(stubs, "bd")
 	bpStubBD(t, foreign, "1.2.2")
@@ -494,6 +500,7 @@ func TestQABdPinCatchesForeignBinary(t *testing.T) {
 // every directory a test owns is under a temp root. The claim is the BINARY
 // line, which is exactly why the two layers are reported separately.
 func TestQABdPinResolvesARelativeCommAgainstTheProcessCwdNotTheRepo(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	dir := filepath.Join(t.TempDir(), "vendor")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -518,6 +525,7 @@ func TestQABdPinResolvesARelativeCommAgainstTheProcessCwdNotTheRepo(t *testing.T
 // it — the ranger-base-9x1 shape, only invoked relatively. `vendor/` exists,
 // `vendor/bd` does not.
 func TestQABdPinStillCallsARelativeCommOrphanWhenItsBinaryIsGone(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	dir := filepath.Join(t.TempDir(), "vendor")
 	if err := os.MkdirAll(dir, 0o755); err != nil {
@@ -538,6 +546,7 @@ func TestQABdPinStillCallsARelativeCommOrphanWhenItsBinaryIsGone(t *testing.T) {
 // The binary layer must read ok — the cwd line is EPHEMERAL only because the
 // pinned binary's directory is under $HOME and $HOME is a t.TempDir here.
 func TestQABdPinAcceptsThePinnedBinaryInvokedByARelativePath(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	bpStubPS(t, stubs, []bpProc{bpDaemonAt("4550", "./bd", "./bd", mtime.Add(time.Hour), filepath.Join(home, ".local", "bin"))})
 	out, code := bpRun(t, root, home, stubs, "")
@@ -551,6 +560,7 @@ func TestQABdPinAcceptsThePinnedBinaryInvokedByARelativePath(t *testing.T) {
 // relative path is not the absolute pinned binary. Never ok, and never a
 // confident ORPHAN.
 func TestQABdPinRelativeCommWithNoCwdIsNotOkAndNotOrphan(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	bpStubPS(t, stubs, []bpProc{bpDaemonAt("4551", "./bd", "./bd", mtime.Add(time.Hour), "")})
 	fixture := filepath.Join(stubs, "ps.fixture")
@@ -575,6 +585,7 @@ func TestQABdPinRelativeCommWithNoCwdIsNotOkAndNotOrphan(t *testing.T) {
 // rollback wrote (08-16 23:54). Path checks alone say ok; the age check does
 // not.
 func TestQABdPinCatchesDaemonOlderThanItsOwnBinary(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	pinned := filepath.Join(home, ".local", "bin", "bd")
 	bpStubPS(t, stubs, []bpProc{bpDaemon("31368", pinned, pinned, mtime.Add(-3*24*time.Hour))})
@@ -599,6 +610,7 @@ func TestQABdPinCatchesDaemonOlderThanItsOwnBinary(t *testing.T) {
 // Stubbing stat is what makes this a pin on BOTH hosts. The live bug was
 // visible only under `make test-linux`; here darwin runs the GNU case too.
 func TestQABdPinReadsBinaryMtimeWhicheverStatIsInstalled(t *testing.T) {
+	t.Parallel()
 	for _, flavor := range []string{"gnu", "bsd"} {
 		t.Run(flavor+"/stale", func(t *testing.T) {
 			root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
@@ -646,6 +658,7 @@ func TestQABdPinReadsBinaryMtimeWhicheverStatIsInstalled(t *testing.T) {
 // ranger-base-tdwy exists to prevent, and it must not be reachable by a probe
 // coming back wrong.
 func TestQABdPinCallsAnUnreadableMtimeUnverifiedNotOk(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	pinned := filepath.Join(home, ".local", "bin", "bd")
 	bpStubStat(t, stubs, "broken", pinned, mtime)
@@ -662,6 +675,7 @@ func TestQABdPinCallsAnUnreadableMtimeUnverifiedNotOk(t *testing.T) {
 // Not a daemon: `bd list` and anything whose argv[1] is not `daemon` must not
 // be flagged, or the check cries wolf on every bd call the fleet makes.
 func TestQABdPinIgnoresNonDaemonBdProcesses(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	pinned := filepath.Join(home, ".local", "bin", "bd")
 	bpStubPS(t, stubs, []bpProc{
@@ -703,6 +717,7 @@ func bpDaemonAt(pid, argv0, comm string, started time.Time, cwd string) bpProc {
 // exists, since a missing directory routes those same pins to LEAKED (the
 // other wrong answer), and that it is not derived from here.
 func TestQABdPinFixtureCwdIsNotReadOffTheCheckout(t *testing.T) {
+	t.Parallel()
 	info, err := os.Stat(bpRealCwd)
 	if err != nil || !info.IsDir() {
 		t.Fatalf("bpRealCwd %q must be an existing directory on this host: %v", bpRealCwd, err)
@@ -729,6 +744,7 @@ func TestQABdPinFixtureCwdIsNotReadOffTheCheckout(t *testing.T) {
 // is fine, the version is fine, and every command-layer row is green — the
 // directory is what is gone.
 func TestQABdPinFlagsDaemonWhoseWorkingDirectoryIsGone(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	pinned := filepath.Join(home, ".local", "bin", "bd")
 	gone := filepath.Join(t.TempDir(), "deleted-session", ".beads") // never created
@@ -753,6 +769,7 @@ func TestQABdPinFlagsDaemonWhoseWorkingDirectoryIsGone(t *testing.T) {
 // so the database behind it is already unreachable in every sense that
 // matters. Flag it while the reap is still cheap.
 func TestQABdPinFlagsDaemonInAThrowawayDirectory(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	pinned := filepath.Join(home, ".local", "bin", "bd")
 	tmp := filepath.Join(t.TempDir(), ".beads") // t.TempDir is /tmp or /var/folders
@@ -774,6 +791,7 @@ func TestQABdPinFlagsDaemonInAThrowawayDirectory(t *testing.T) {
 // that flags two others, and the reap the report prints must name those two
 // and only those two. `bd daemon stop-all` would take all three.
 func TestQABdPinSparesTheCanonicalDaemonAndNamesOnlyTheLeaked(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	pinned := filepath.Join(home, ".local", "bin", "bd")
 	young := mtime.Add(time.Hour)
@@ -815,6 +833,7 @@ func TestQABdPinSparesTheCanonicalDaemonAndNamesOnlyTheLeaked(t *testing.T) {
 // command-layer verdict all over again, and a reap prescribed off a failed
 // read is worse.
 func TestQABdPinCwdUnreadableIsUnverifiedNotOk(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	pinned := filepath.Join(home, ".local", "bin", "bd")
 	bpStubPS(t, stubs, []bpProc{bpDaemonAt("41000", pinned, pinned, mtime.Add(time.Hour), "")})
@@ -844,6 +863,7 @@ func TestQABdPinCwdUnreadableIsUnverifiedNotOk(t *testing.T) {
 }
 
 func TestQABdPinFailsOnVersionDrift(t *testing.T) {
+	t.Parallel()
 	root := bpRoot(t)
 	mtime := time.Now().Add(-7 * 24 * time.Hour)
 	home := bpHome(t, "1.2.2", mtime)
@@ -863,6 +883,7 @@ func TestQABdPinFailsOnVersionDrift(t *testing.T) {
 // PATH and reports the pinned version" is not the claim — "THE pinned bd is
 // what resolves" is.
 func TestQABdPinFailsWhenSomethingIsLinkedInFrontOfThePin(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, _ := bpFixture(t, "unlinked", nil)
 	shadow := t.TempDir()
 	bpStubBD(t, filepath.Join(shadow, "bd"), bpPinnedVer)
@@ -894,6 +915,7 @@ func bpStubGateShim(t *testing.T, dir, target string) {
 // pin was intact. A shim whose own exec line targets the pinned binary must
 // read GATED, not FAIL, and must not fail the run.
 func TestQABdPinTreatsAGateShimExecingThePinnedBinaryAsGated(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, _ := bpFixture(t, "unlinked", nil)
 	shadow := t.TempDir()
 	bpStubGateShim(t, shadow, filepath.Join(home, ".local", "bin", "bd"))
@@ -913,6 +935,7 @@ func TestQABdPinTreatsAGateShimExecingThePinnedBinaryAsGated(t *testing.T) {
 // shim is present: a shim left stale by a render that predates a pin bump
 // still points at the wrong binary, and that must still FAIL.
 func TestQABdPinFailsWhenAGateShimExecsSomethingElse(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, _ := bpFixture(t, "unlinked", nil)
 	shadow := t.TempDir()
 	wrong := filepath.Join(t.TempDir(), "bd")
@@ -927,6 +950,7 @@ func TestQABdPinFailsWhenAGateShimExecsSomethingElse(t *testing.T) {
 }
 
 func TestQABdPinFailsWhenTheKegIsLinked(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3: the keg row degrades to a non-failing note by design")
 	}
@@ -943,6 +967,7 @@ func TestQABdPinFailsWhenTheKegIsLinked(t *testing.T) {
 // brew pin is the belt and is the operator's hand, not this lane's: pinned
 // passes, and unlinked-but-unpinned passes while saying so.
 func TestQABdPinAcceptsPinnedAndAdvisesWhenOnlyUnlinked(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -971,6 +996,7 @@ func TestQABdPinAcceptsPinnedAndAdvisesWhenOnlyUnlinked(t *testing.T) {
 // so a failing run must hand the operator the exact next step instead of
 // implying the script took one.
 func TestQABdPinNeverActsAndSaysSo(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, mtime := bpFixture(t, "unlinked", nil)
 	bpStubPS(t, stubs, []bpProc{bpDaemon("31368", "/opt/homebrew/bin/bd", "", mtime)})
 	out, code := bpRun(t, root, home, stubs, "")
@@ -1021,6 +1047,7 @@ func TestQABdPinNeverActsAndSaysSo(t *testing.T) {
 }
 
 func TestQABdPinExits2WhenItCannotCheck(t *testing.T) {
+	t.Parallel()
 	root := bpRoot(t)
 	stubs := t.TempDir()
 	bpStubBrew(t, stubs, "unlinked")
@@ -1054,6 +1081,7 @@ func TestQABdPinExits2WhenItCannotCheck(t *testing.T) {
 // itself to Homebrew's InfluxDB. Reasoning and measurement in
 // brewguard_qa_test.go's head comment.
 func TestQABdPinScriptDoesNotLetBrewAutoUpdate(t *testing.T) {
+	t.Parallel()
 	bgAssertBrewReadsAreGuarded(t, "scripts/verify-bd-pin.sh")
 }
 
@@ -1190,6 +1218,7 @@ func bpRowFor(t *testing.T, out string) string {
 
 // Each shape, read by the live script.
 func TestQABdPinReadsEveryShimShapePosseRenders(t *testing.T) {
+	t.Parallel()
 	for _, sh := range bpShimShapes {
 		t.Run(sh.name, func(t *testing.T) {
 			root, home, stubs, _ := bpFixture(t, "unlinked", nil)
@@ -1294,6 +1323,7 @@ func TestQABdPinNamesTheDeferredShimPosseRendersWithNoBdOnPath(t *testing.T) {
 // the generic shape, and said it for bd too until bd stopped being rendered
 // that way, at which point it was saying it about nothing on the box.
 func TestQABdPinFailsWhenTheBdShimsAssignmentNamesSomethingElse(t *testing.T) {
+	t.Parallel()
 	root, home, stubs, _ := bpFixture(t, "unlinked", nil)
 	wrong := filepath.Join(t.TempDir(), "bd")
 	bpStubBD(t, wrong, bpPinnedVer) // the SAME version: only the path is wrong

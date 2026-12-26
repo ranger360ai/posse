@@ -108,6 +108,7 @@ func releaseWorkflow(t *testing.T) string {
 }
 
 func TestReleaseWorkflowNeverExpandsAnExpressionIntoAShell(t *testing.T) {
+	t.Parallel()
 	blocks := ghRunBlocks(releaseWorkflow(t))
 
 	// The positive witness. An assertion of pure absence is satisfied by
@@ -162,6 +163,7 @@ func TestReleaseWorkflowNeverExpandsAnExpressionIntoAShell(t *testing.T) {
 // The values still have to REACH the shell, or "no ${{ } in a run block" is
 // satisfied by deleting the feature.
 func TestReleaseWorkflowPassesTheTagThroughEnv(t *testing.T) {
+	t.Parallel()
 	body := releaseWorkflow(t)
 	for _, want := range []string{
 		"INPUT_TAG: ${{ inputs.tag }}",
@@ -227,6 +229,7 @@ func runResolveTag(t *testing.T, script, inputTag string) (exit int, out string,
 }
 
 func TestReleaseTagGuardRefusesEveryNonVersionString(t *testing.T) {
+	t.Parallel()
 	script := resolveTagScript(t)
 
 	for _, bad := range releaseBadTags {
@@ -279,6 +282,7 @@ func TestReleaseTagGuardRefusesEveryNonVersionString(t *testing.T) {
 }
 
 func TestReleaseTagGuardStillAcceptsARealVersion(t *testing.T) {
+	t.Parallel()
 	script := resolveTagScript(t)
 	for _, good := range []string{"v0.3.0", "v1", "v1.2", "v10.20.30"} {
 		_, out, ghOut := runResolveTag(t, script, good)

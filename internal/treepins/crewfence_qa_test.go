@@ -89,6 +89,7 @@ func crewFenceDeny(t *testing.T) []string {
 }
 
 func TestCrewFenceCarriesEveryADR0015BdRule(t *testing.T) {
+	t.Parallel()
 	var want []string
 	for _, r := range adr0015RequiredRules(t) {
 		if strings.HasPrefix(r, "Bash(bd ") {

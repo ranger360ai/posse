@@ -116,6 +116,7 @@ func quoted(s string) string {
 }
 
 func TestTapFormulaMapsEachDigestToItsOwnArchitecture(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	const version = "0.3.0"
 	checksums := writeChecksums(t, dir, version, "")
@@ -180,6 +181,7 @@ func assetOf(sha, version string) string {
 }
 
 func TestTapFormulaRefusesAChecksumsFileMissingAnArchitecture(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	const version = "0.3.0"
 	// The build that produced three tarballs instead of four. A formula
@@ -227,6 +229,7 @@ func TestTapFormulaRefusesAChecksumsFileMissingAnArchitecture(t *testing.T) {
 // brews too (`Downloadable#version` in 6.0.13 returns it before it ever
 // consults the url), which is why the stanza is the fix and not a mitigation.
 func TestTapFormulaPinsTheVersionSoBrewNeedNotScanIt(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	// Two versions, because a generator that hard-coded one string would
 	// satisfy any single-version assertion — and a stanza naming the wrong

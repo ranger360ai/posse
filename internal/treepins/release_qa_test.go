@@ -24,6 +24,7 @@ import (
 )
 
 func TestReleaseWorkflowChecksOutTheTagItBuilds(t *testing.T) {
+	t.Parallel()
 	contents, err := os.ReadFile(".github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -49,6 +50,7 @@ func TestReleaseWorkflowChecksOutTheTagItBuilds(t *testing.T) {
 }
 
 func TestTestLinuxScriptIsTheReleaseGateOnLinux(t *testing.T) {
+	t.Parallel()
 	script, err := os.ReadFile("scripts/test-linux.sh")
 	if err != nil {
 		t.Fatal(err)
@@ -95,6 +97,7 @@ func TestTestLinuxScriptIsTheReleaseGateOnLinux(t *testing.T) {
 }
 
 func TestTestLinuxScriptInvokesTheReleaseGateViaDocker(t *testing.T) {
+	t.Parallel()
 	runArgs, exit := tlDocker(t, nil)
 	if exit != 0 {
 		t.Fatalf("default run exit %d, want 0", exit)
@@ -136,6 +139,7 @@ func TestTestLinuxScriptInvokesTheReleaseGateViaDocker(t *testing.T) {
 // and ships the tag, and precondition 3 is an ad-hoc docker one-liner with
 // a hardcoded uid 1000 rather than make test-linux.
 func TestReleaseRunbookDoesNotStillClaimDispatchDiverges(t *testing.T) {
+	t.Parallel()
 	contents, err := os.ReadFile("docs/runbooks/release.md")
 	if err != nil {
 		t.Fatal(err)
@@ -158,6 +162,7 @@ func TestReleaseRunbookDoesNotStillClaimDispatchDiverges(t *testing.T) {
 // emulates amd64 instead of testing the host arch NOTES.md says it tests.
 // Always passing --platform, defaulting to the host, stops the tag poison.
 func TestTestLinuxDefaultRunPinsPlatformSoAnAmd64OverrideCannotPoisonTheTag(t *testing.T) {
+	t.Parallel()
 	runArgs, exit := tlDocker(t, nil)
 	if exit != 0 {
 		t.Fatalf("exit %d", exit)
@@ -186,6 +191,7 @@ func TestTestLinuxDefaultRunPinsPlatformSoAnAmd64OverrideCannotPoisonTheTag(t *t
 // git names, because that pointer is baked into the .git file — and :ro,
 // which is the property that must not move.
 func TestTestLinuxMountsGitDirsLivingOutsideTheWorktree(t *testing.T) {
+	t.Parallel()
 	const common = "/elsewhere/posse/.git"
 	const linked = common + "/worktrees/session"
 
@@ -358,6 +364,7 @@ esac
 // checkout as well as in a session worktree, and no fake git is needed
 // because nothing here resolves for real.
 func TestTestLinuxDiesUpFrontOnAnUnresolvableGitdir(t *testing.T) {
+	t.Parallel()
 	const ghost = "/nowhere/does/not/exist/.git/worktrees/ghost"
 
 	scratch := t.TempDir()

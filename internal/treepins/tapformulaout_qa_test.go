@@ -160,6 +160,7 @@ func plantTapOutFixture(t *testing.T, scratch string) tapOutFixture {
 const tapOutEditedBody = "# my notes\nclass Posse < Formula\nend\n"
 
 func TestTapFormulaOutGuardRefusesWhatItDidNotWrite(t *testing.T) {
+	t.Parallel()
 	script := tapOutScript(t, nil)
 	dir := t.TempDir()
 	checksums := writeChecksums(t, dir, tapOutVersion, "")
@@ -225,6 +226,7 @@ func TestTapFormulaOutGuardRefusesWhatItDidNotWrite(t *testing.T) {
 // The accept side. Without it, "refuses everything" would pass every case
 // above and the script would be useless rather than safe.
 func TestTapFormulaOutGuardStillWritesItsOwnFormula(t *testing.T) {
+	t.Parallel()
 	script := tapOutScript(t, nil)
 	dir := t.TempDir()
 	checksums := writeChecksums(t, dir, tapOutVersion, "")
@@ -301,6 +303,7 @@ func firstLine(s string) string {
 // canaries, the script with the guard cut out. If this does not clobber them,
 // the refusals above prove nothing about the guard.
 func TestTapFormulaOutGuardControlArmClobbersTheCanary(t *testing.T) {
+	t.Parallel()
 	var excised bool
 	script := tapOutScript(t, func(text string) string {
 		open := strings.Index(text, tapOutGuardOpen)

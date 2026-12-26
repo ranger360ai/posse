@@ -110,6 +110,7 @@ INSERT INTO dependencies VALUES ('c','a','blocks'), ('d','e','blocks');
 `
 
 func TestQABdDepSafetyGateFailsOnAnyPair(t *testing.T) {
+	t.Parallel()
 	const script = "scripts/verify-bd-dep-safety.sh"
 
 	out, code := prunRun(t, script, prunSeed(t, prunPair), nil, "--gate")
@@ -143,6 +144,7 @@ func TestQABdDepSafetyGateFailsOnAnyPair(t *testing.T) {
 // error there — a checker that errors instead of answering is a checker that
 // gets ignored.
 func TestQABdDepSafetyReadsAWALDBWithNoShm(t *testing.T) {
+	t.Parallel()
 	root := prunSeed(t, prunPair)
 	db := filepath.Join(root, ".beads", "beads.db")
 	if out, err := exec.Command("sqlite3", db, "PRAGMA journal_mode=WAL; INSERT INTO dependencies VALUES ('x','y','blocks');").CombinedOutput(); err != nil {
@@ -172,6 +174,7 @@ func TestQABdDepSafetyReadsAWALDBWithNoShm(t *testing.T) {
 }
 
 func TestQAPruneRelatesToIsDryUnlessApplyIsTyped(t *testing.T) {
+	t.Parallel()
 	const script = "scripts/prune-bd-relates-to.sh"
 	root := prunSeed(t, prunPair)
 	db := filepath.Join(root, ".beads", "beads.db")
@@ -209,6 +212,7 @@ func TestQAPruneRelatesToIsDryUnlessApplyIsTyped(t *testing.T) {
 // the same landmine but not this script's to guess at, so it refuses loudly
 // rather than reporting a prune it did not do.
 func TestQAPruneRelatesToRefusesAForeignPairAndABadFlag(t *testing.T) {
+	t.Parallel()
 	const script = "scripts/prune-bd-relates-to.sh"
 
 	out, code := prunRun(t, script, prunSeed(t, "INSERT INTO dependencies VALUES ('a','b','blocks'), ('b','a','blocks');"), nil)
@@ -362,6 +366,7 @@ func prunRelatesRows(t *testing.T, root string) string {
 // assertion below about "the repo we stood in" is also an assertion about the
 // store the environment named (ranger-base-7ebv6, from ranger-base-751ha).
 func TestQAPruneRelatesToAppliesFromTheStoresOwnRepo(t *testing.T) {
+	t.Parallel()
 	const script = "scripts/prune-bd-relates-to.sh"
 	store := prunRepo(t, prunPair)
 	// A DIFFERENT repo to stand in, with its own store and its own rows. If
@@ -454,6 +459,7 @@ func TestQAPruneRelatesToAppliesFromTheStoresOwnRepo(t *testing.T) {
 // write, and the dry run over the same store still prints its plan — the two
 // safe failure directions are opposite here, and both are the point.
 func TestQAPruneRelatesToRefusesToApplyWithoutAnOwningRepo(t *testing.T) {
+	t.Parallel()
 	const script = "scripts/prune-bd-relates-to.sh"
 
 	// 1. The parent is no git work tree. prunSeed, not prunRepo.
@@ -516,6 +522,7 @@ func TestQAPruneRelatesToRefusesToApplyWithoutAnOwningRepo(t *testing.T) {
 }
 
 func TestQAPruneRelatesToMakefileWiring(t *testing.T) {
+	t.Parallel()
 	mk, err := os.ReadFile("Makefile")
 	if err != nil {
 		t.Fatal(err)

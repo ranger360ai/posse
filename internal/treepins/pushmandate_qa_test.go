@@ -287,6 +287,7 @@ func isASCIIUpper(b byte) bool  { return b >= 'A' && b <= 'Z' }
 // TestPushMandateCheckerDiscriminates is the control: without it the pins
 // below would pass on any text at all, the mandate included.
 func TestPushMandateCheckerDiscriminates(t *testing.T) {
+	t.Parallel()
 	if got := readerDirectedPushOrders(bdPlantedAgentsMd); len(got) < 5 {
 		t.Errorf("checker does not recognize the file bd actually plants: found only %v", got)
 	}
@@ -517,6 +518,7 @@ func mentionsPushFirstMatchOnly(line string) bool {
 // carry that substring is a pin nothing a seat types will reach, which is
 // n7hsa's finding one level in.
 func TestPushMandateScannerMutantsDieInTheirOwnGroup(t *testing.T) {
+	t.Parallel()
 	for _, m := range []struct {
 		name     string
 		group    string
@@ -591,6 +593,7 @@ func TestPushMandateScannerMutantsDieInTheirOwnGroup(t *testing.T) {
 // NINTH mandate line is not a reason to red this tree — but the floor is the
 // count, so a widening that silences any one of the eight is.
 func TestPushMandateScannerReadsTheFileBdPlants(t *testing.T) {
+	t.Parallel()
 	got := pushMentionFaults(bdPlantedAgentsMd)
 	if len(got) < 8 {
 		t.Errorf("the line scanner finds %d faults in the file bd 0.49.1 plants, want at least 8 — a widening has silenced one of the mandate's own lines:\n%s", len(got), strings.Join(got, "\n"))
@@ -626,6 +629,7 @@ func TestPushMandateScannerReadsTheFileBdPlants(t *testing.T) {
 // other test in the run is lost with it and the reader meant to name one line
 // of AGENTS.md names nothing (ranger-base-ietka's class).
 func TestPushMandateScannerFoldIsByteLengthPreserving(t *testing.T) {
+	t.Parallel()
 	var wider, narrower []rune
 	for r := rune(0); r <= 0x10FFFF; r++ {
 		if !utf8.ValidRune(r) {
@@ -672,6 +676,7 @@ func TestPushMandateScannerFoldIsByteLengthPreserving(t *testing.T) {
 // actually hands this crew. A `bd init` in the checkout, a second
 // `bd onboard`, or a bd upgrade can put the mandate back; this is what says so.
 func TestRepoAgentsMdCarriesNoPushMandate(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile("AGENTS.md")
 	if err != nil {
 		t.Fatalf("read AGENTS.md: %v", err)
@@ -712,6 +717,7 @@ func installSection9(t *testing.T) string {
 }
 
 func TestInstallSection9ReconcilesThePlantedAgentsMd(t *testing.T) {
+	t.Parallel()
 	sec := installSection9(t)
 
 	// The conflict, stated with the evidence that it is not theoretical.
@@ -816,6 +822,7 @@ func runSection9Recipe(t *testing.T, agents string) string {
 // runs rather than reads: the recipe, verbatim, against the file bd 0.49.1
 // actually writes.
 func TestInstallSection9RecipeCutsTheMandateOutOfWhatBdPlants(t *testing.T) {
+	t.Parallel()
 	got := runSection9Recipe(t, bdPlantedAgentsMd)
 
 	if left := readerDirectedPushOrders(got); len(left) > 0 {
@@ -840,6 +847,7 @@ func TestInstallSection9RecipeCutsTheMandateOutOfWhatBdPlants(t *testing.T) {
 // the mandate is no longer the last section. A cut that runs to EOF would
 // take the queue instructions with it.
 func TestInstallSection9RecipeStopsAtTheNextHeading(t *testing.T) {
+	t.Parallel()
 	const onboard = "## Issue Tracking\n\nThis project uses **bd (beads)** for issue tracking.\n" +
 		"\n**Quick reference:**\n- `bd ready` - Find unblocked work\n\nFor full workflow details: `bd prime`\n"
 	got := runSection9Recipe(t, bdPlantedAgentsMd+onboard)
@@ -858,6 +866,7 @@ func TestInstallSection9RecipeStopsAtTheNextHeading(t *testing.T) {
 // hatch ("If grep found nothing, skip it and just append") — an older bd, or
 // a second run of the recipe, must not corrupt the file.
 func TestInstallSection9RecipeIsSafeWithNothingToCut(t *testing.T) {
+	t.Parallel()
 	const plain = "# Agent Instructions\n\n## Quick Reference\n\n- `bd ready`\n\n## House Rules\n\nKeep it short.\n"
 	got := runSection9Recipe(t, plain)
 
@@ -883,6 +892,7 @@ func TestInstallSection9RecipeIsSafeWithNothingToCut(t *testing.T) {
 // AGENTS.md — cut nothing and appended a second copy instead of replacing
 // the first. Fixed by folding case in the awk match.
 func TestInstallSection9RecipeReplacesRatherThanDuplicatesOnASecondRun(t *testing.T) {
+	t.Parallel()
 	once := runSection9Recipe(t, bdPlantedAgentsMd)
 	if n := strings.Count(once, "## Landing the plane"); n != 1 {
 		t.Fatalf("first pass over what bd init plants left %d Landing sections, want 1:\n%s", n, once)

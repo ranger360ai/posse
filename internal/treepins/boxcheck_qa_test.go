@@ -156,6 +156,7 @@ func bcIn(m map[string]string, k string) bool {
 // excluded with a reason; nothing is in both, and nothing claimed is absent
 // from the Makefile.
 func TestQABoxCheckCensusCoversEveryVerifyTarget(t *testing.T) {
+	t.Parallel()
 	targets := bcMakefileTargets(t)
 	roster, excluded, _ := bcCensus(t)
 
@@ -201,6 +202,7 @@ func TestQABoxCheckCensusCoversEveryVerifyTarget(t *testing.T) {
 // EXCLUDED with a plausible sentence — these eight assert this machine and the
 // reason each one exists is that its condition REGENERATES.
 func TestQABoxCheckRostersTheLiveBoxChecks(t *testing.T) {
+	t.Parallel()
 	roster, excluded, _ := bcCensus(t)
 	for _, want := range []string{
 		"verify-grok-pin",           // the runtime rolls itself forward
@@ -228,6 +230,7 @@ func TestQABoxCheckRostersTheLiveBoxChecks(t *testing.T) {
 // Two exclusions that are not housekeeping, and would be real defects if
 // someone "tidied" them onto the roster.
 func TestQABoxCheckExcludesTheTwoThatMustNotBeScheduled(t *testing.T) {
+	t.Parallel()
 	roster, excluded, _ := bcCensus(t)
 
 	// It SPENDS A REAL TURN on the runtime under test (Makefile: RHQ_LIVE_
@@ -259,6 +262,7 @@ func TestQABoxCheckExcludesTheTwoThatMustNotBeScheduled(t *testing.T) {
 // the first red, or score "nothing measured" as a pass — which is the exact
 // silence the bead is about, rebuilt inside its own fix.
 func TestQABoxCheckSelfTestStillFires(t *testing.T) {
+	t.Parallel()
 	abs, err := filepath.Abs(bcScript)
 	if err != nil {
 		t.Fatal(err)
@@ -303,6 +307,7 @@ func TestQABoxCheckSelfTestStillFires(t *testing.T) {
 // The wiring. A script nobody is told to run is the same parked check in a new
 // location, which is the sentence credentialpaths_qa_test.go already carries.
 func TestQABoxCheckIsWiredIntoTheMakefile(t *testing.T) {
+	t.Parallel()
 	mk, err := os.ReadFile("Makefile")
 	if err != nil {
 		t.Fatal(err)
@@ -334,6 +339,7 @@ func TestQABoxCheckIsWiredIntoTheMakefile(t *testing.T) {
 // verify-gate-freshness refuses to become (its comment: an --install flag here
 // would be that tree, one flag away).
 func TestQABoxCheckRemediatesNothing(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile(bcScript)
 	if err != nil {
 		t.Fatal(err)
@@ -455,6 +461,7 @@ func bcVerifyScripts(t *testing.T) []string {
 // it has no target. Two-way: an UNTARGETED row for a script that does not
 // exist, or that a recipe does run, is a stale sentence nobody will delete.
 func TestQABoxCheckCensusCoversEveryVerifyScript(t *testing.T) {
+	t.Parallel()
 	scripts := bcVerifyScripts(t)
 	// Reader sanity before the arms trust it, in both directions: a walk that
 	// found nothing and a recipe scan that matched nothing each make every
@@ -507,6 +514,7 @@ func TestQABoxCheckCensusCoversEveryVerifyScript(t *testing.T) {
 // than a check that does not run — and neither is visible until the clock
 // fires, because the runner is the only other thing that resolves these.
 func TestQABoxCheckRosterProgramsAreAShapeTheRunnerResolves(t *testing.T) {
+	t.Parallel()
 	roster, _, _ := bcCensus(t)
 	bare := 0
 	for tgt, cmd := range roster {
@@ -633,6 +641,7 @@ func TestQAMakefilePrereqsAreTokensNotBytes(t *testing.T) {
 // same silence back in one spelling over, and took three of these four rows
 // dark in a single edit (ranger-base-hna69).
 func TestQABoxCheckExclusionsThatCiteMakeTestAreTrue(t *testing.T) {
+	t.Parallel()
 	_, excluded, _ := bcCensus(t)
 
 	mk, err := os.ReadFile("Makefile")
@@ -666,6 +675,7 @@ func TestQABoxCheckExclusionsThatCiteMakeTestAreTrue(t *testing.T) {
 // The failure this catches is running the wrong invocation under the target's
 // name — a check that reports on something other than what `make <target>` does.
 func TestQABoxCheckRosterCommandsAreTheirTargetsRecipe(t *testing.T) {
+	t.Parallel()
 	roster, _, _ := bcCensus(t)
 
 	mk, err := os.ReadFile("Makefile")

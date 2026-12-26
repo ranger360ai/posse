@@ -428,6 +428,7 @@ func gpRowFailed(out, label string) bool {
 }
 
 func TestQAGrokPinDeclarationAndMakefile(t *testing.T) {
+	t.Parallel()
 	pin, err := os.ReadFile("etc/grok/version-pin.toml")
 	if err != nil {
 		t.Fatal(err)
@@ -503,6 +504,7 @@ func TestQAGrokPinDeclarationAndMakefile(t *testing.T) {
 }
 
 func TestQAGrokPinScriptHappyCompactJSON(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", gpCompactOK)
@@ -519,6 +521,7 @@ func TestQAGrokPinScriptHappyCompactJSON(t *testing.T) {
 }
 
 func TestQAGrokPinScriptFailsWhenAutoUpdateIsOn(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", gpCompactOK)
@@ -533,6 +536,7 @@ func TestQAGrokPinScriptFailsWhenAutoUpdateIsOn(t *testing.T) {
 }
 
 func TestQAGrokPinScriptFailsWhenMaximumVersionDrifts(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", gpCompactOK)
@@ -547,6 +551,7 @@ func TestQAGrokPinScriptFailsWhenMaximumVersionDrifts(t *testing.T) {
 }
 
 func TestQAGrokPinScriptFailsWhenBinaryDrifts(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.70", gpCompactOK)
@@ -560,6 +565,7 @@ func TestQAGrokPinScriptFailsWhenBinaryDrifts(t *testing.T) {
 }
 
 func TestQAGrokPinScriptFailsWhenGrokReportsAutoUpdateTrue(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", `{"currentVersion":"1.0.52","latestVersion":"1.0.52","updateAvailable":false,"autoUpdate":true,"error":null}`)
@@ -581,6 +587,7 @@ func TestQAGrokPinScriptFailsWhenGrokReportsAutoUpdateTrue(t *testing.T) {
 // clamped field reds here with "nothing to re-audit" over a tap three
 // releases ahead.
 func TestQAGrokPinScriptPrintsReauditWhenUpstreamMoves(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", gpCompactOK)
@@ -649,6 +656,7 @@ func gpStubGrokNoVersion(t *testing.T, binDir, checkJSON string) {
 // read the paragraph — and a box that moved DOWNWARD is not, which is what
 // arm 3 holds the arm to.
 func TestQAGrokPinReAuditTextSaysWhetherTheBoxItselfHasMoved(t *testing.T) {
+	t.Parallel()
 	const past = "1.1.0"
 	// `moved` is the payload a HEALTHY pinned box answers — latestVersion at
 	// the soft ceiling, because grok clamps it there (ranger-base-7qey3). The
@@ -864,6 +872,7 @@ func TestQAGrokPinReAuditTextSaysWhetherTheBoxItselfHasMoved(t *testing.T) {
 }
 
 func TestQAGrokPinScriptMissingGrokOrConfigExits2(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	out, code := gpRun(t, root, gpCfg(t, gpGoodCfg), "")
 	if code != 2 {
@@ -902,6 +911,7 @@ func TestQAGrokPinScriptMissingGrokOrConfigExits2(t *testing.T) {
 // routing it asked for. Asserting the diagnostic alone would not catch that;
 // the negatives below are the arm.
 func TestQAGrokPinScriptMissingPinFileExits2RatherThanReportingDrift(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", gpCompactOK)
@@ -938,6 +948,7 @@ const gpPrettyFalse = `{
 }`
 
 func TestQAGrokPinPrettyJSONAutoUpdateIsNotTreatedAsOffline(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	pretty := `{
@@ -960,6 +971,7 @@ func TestQAGrokPinPrettyJSONAutoUpdateIsNotTreatedAsOffline(t *testing.T) {
 // The other half of ocfh: a spaced/pretty `false` is a real answer, not silence.
 // Reading it as offline would be a false PASS the day the field flips.
 func TestQAGrokPinPrettyJSONAutoUpdateFalseIsRead(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", gpPrettyFalse)
@@ -987,6 +999,7 @@ func TestQAGrokPinPrettyJSONAutoUpdateFalseIsRead(t *testing.T) {
 // payload style, opposite verdict, so neither can be satisfied by a script
 // that simply cannot parse pretty JSON.
 func TestQAGrokPinPrettyJSONLatestVersionAtTheCeilingIsRead(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", `{
@@ -1024,6 +1037,7 @@ func TestQAGrokPinPrettyJSONLatestVersionAtTheCeilingIsRead(t *testing.T) {
 //
 // Both shapes, because the extractor is the same one the arm above exercises.
 func TestQAGrokPinLatestVersionAboveTheSoftCeilingFails(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, json string }{
 		{"compact", `{"currentVersion":"1.0.52","latestVersion":"1.1.0","updateAvailable":true,"autoUpdate":false,"error":null}`},
 		{"pretty", `{
@@ -1055,6 +1069,7 @@ func TestQAGrokPinLatestVersionAboveTheSoftCeilingFails(t *testing.T) {
 // Only an EMPTY payload is offline — that arm still exists and still exits 0,
 // so the fail-closed arm below cannot creep over a genuinely absent network.
 func TestQAGrokPinEmptyCheckOutputIsStillOffline(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", "")
@@ -1070,6 +1085,7 @@ func TestQAGrokPinEmptyCheckOutputIsStillOffline(t *testing.T) {
 // grok answered and we could not read it. That is not silence, and passing on
 // it is exactly the ocfh failure one rename away — FAIL instead.
 func TestQAGrokPinUnreadableAnswerFailsInsteadOfPassing(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct{ name, json string }{
 		{"no autoUpdate field", `{"currentVersion":"1.0.52","error":"network unreachable"}`},
 		{"autoUpdate as a string", `{"autoUpdate": "true", "latestVersion": "1.0.52"}`},
@@ -1108,6 +1124,7 @@ func TestQAGrokPinUnreadableAnswerFailsInsteadOfPassing(t *testing.T) {
 // ceiling and the live config has none. That is a silent un-gate — the fleet
 // keeps starting — so it must read as FAIL, not as an absent/skipped row.
 func TestQAGrokPinFailsWhenRequiredMaximumVersionIsUnset(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", gpCompactOK)
@@ -1125,6 +1142,7 @@ func TestQAGrokPinFailsWhenRequiredMaximumVersionIsUnset(t *testing.T) {
 }
 
 func TestQAGrokPinFailsWhenRequiredMaximumVersionDrifts(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", gpCompactOK)
@@ -1149,6 +1167,7 @@ func TestQAGrokPinFailsWhenRequiredMaximumVersionDrifts(t *testing.T) {
 // The second arm deliberately writes required_ FIRST, so a `head -1` over an
 // unanchored match would capture the wrong value.
 func TestQAGrokPinReadsTheTwoCeilingsIndependently(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name, cfg, wantFail, wantOK string
 	}{
@@ -1207,6 +1226,7 @@ func TestQAGrokPinReadsTheTwoCeilingsIndependently(t *testing.T) {
 // to fail. The last two are the section-blindness arms: the right value in the
 // wrong table, and the right value one table short.
 func TestQAGrokPinReadsTheProgramStatusKeySectionAware(t *testing.T) {
+	t.Parallel()
 	const ceilings = "[cli]\nauto_update = false\nmaximum_version = \"1.0.52\"\nrequired_maximum_version = \"1.0.52\"\n"
 	// pre goes BEFORE the [cli] table and tail after it, which matters for
 	// exactly one arm: a dotted key is "at the root" only while no table
@@ -1269,6 +1289,7 @@ func TestQAGrokPinReadsTheProgramStatusKeySectionAware(t *testing.T) {
 // exactly `on` (D12), so a pin file edited to declare `auto` would otherwise
 // agree with itself and the gate would pass a box that reports nothing.
 func TestQAGrokPinRefusesAPinThatDeclaresAValuePosseWouldNotAdmit(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", gpCompactOK)
@@ -1312,6 +1333,7 @@ func TestQAGrokPinRefusesAPinThatDeclaresAValuePosseWouldNotAdmit(t *testing.T) 
 // Every row differs from the control ONLY in the shape of latestVersion, so a
 // green row cannot be some other check failing.
 func TestQAGrokPinUnreadableLatestVersionFailsInsteadOfSilence(t *testing.T) {
+	t.Parallel()
 	// The control: identical but for a readable, quoted version AT the soft
 	// ceiling. Without it the rows below would be satisfied by a script that
 	// failed every payload, including the healthy one — and since
@@ -1362,6 +1384,7 @@ func TestQAGrokPinUnreadableLatestVersionFailsInsteadOfSilence(t *testing.T) {
 // the case it was explicitly carved out of, and `make verify-grok-pin` starts
 // failing on a plane.
 func TestQAGrokPinEmptyPayloadIsOfflineForLatestVersionToo(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, "1.0.52", "")
@@ -1396,6 +1419,7 @@ func TestQAGrokPinEmptyPayloadIsOfflineForLatestVersionToo(t *testing.T) {
 // ok`, exit 0, the true answer masked by a later false one. Each case below is
 // asserted in both shapes and must give the same verdict.
 func TestQAGrokPinFirstOccurrenceWinsInBothShapes(t *testing.T) {
+	t.Parallel()
 	pretty := func(compact string) string {
 		return strings.NewReplacer(",", ",\n  ", "{", "{\n  ", "}", "\n}").Replace(compact)
 	}
@@ -1463,6 +1487,7 @@ func TestQAGrokPinFirstOccurrenceWinsInBothShapes(t *testing.T) {
 // alone is green over the bug it exists to catch. Both are asserted; the first
 // is the one that discriminates.
 func TestQAGrokPinProseLineIsNotAnAutoUpdateAnswer(t *testing.T) {
+	t.Parallel()
 	const jsonLine = `{"autoUpdate":true,"latestVersion":"1.0.52"}`
 	const prose = `warning: config key "autoUpdate": false ignored`
 	for _, tc := range []struct{ name, json string }{
@@ -1499,6 +1524,7 @@ func TestQAGrokPinProseLineIsNotAnAutoUpdateAnswer(t *testing.T) {
 // `9.9.9` negative is what tells the two apart. Before, both readings printed
 // UPSTREAM MOVED and only the printed number differed.
 func TestQAGrokPinProseLineIsNotTheVersionGrokAnswered(t *testing.T) {
+	t.Parallel()
 	const jsonLine = `{"latestVersion":"1.1.0","autoUpdate":false}`
 	const prose = `note: "latestVersion": "9.9.9" is not a stable release`
 	for _, tc := range []struct{ name, json string }{
@@ -1547,6 +1573,7 @@ func TestQAGrokPinProseLineIsNotTheVersionGrokAnswered(t *testing.T) {
 // so a cask upgraded while a managed install stayed first on PATH reported an
 // intact pin over a box whose next relink would move it.
 func TestQAGrokPinFailsWhenInstalledCaskVersionDrifts(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, gpPinnedVer, gpCompactOK)
@@ -1574,6 +1601,7 @@ func TestQAGrokPinFailsWhenInstalledCaskVersionDrifts(t *testing.T) {
 // follows (ranger-base-s8b4g): a reader that answers nothing must never be
 // indistinguishable from an answer.
 func TestQAGrokPinFailsWhenCaskIsNotInstalled(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, gpPinnedVer, gpCompactOK)
@@ -1591,6 +1619,7 @@ func TestQAGrokPinFailsWhenCaskIsNotInstalled(t *testing.T) {
 // silent un-gate the pin_state row exists to make loud, exactly as an unset
 // required_maximum_version is.
 func TestQAGrokPinFailsWhenTheCaskIsUnpinned(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, gpPinnedVer, gpCompactOK)
@@ -1612,6 +1641,7 @@ func TestQAGrokPinFailsWhenTheCaskIsUnpinned(t *testing.T) {
 // The grok guard fires FIRST, which is why this arm plants a grok: otherwise
 // it would be asserting the wrong diagnostic.
 func TestQAGrokPinMissingBrewExits2(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, gpPinnedVer, gpCompactOK)
@@ -1641,6 +1671,7 @@ func TestQAGrokPinMissingBrewExits2(t *testing.T) {
 // binary nobody uses — the shape verify-codex-pin.sh learned to tell apart
 // under ranger-base-g29az finding 3.
 func TestQAGrokPinFailsWhenTheRollbackTargetIsGone(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, gpPinnedVer, gpCompactOK)
@@ -1664,6 +1695,7 @@ func TestQAGrokPinFailsWhenTheRollbackTargetIsGone(t *testing.T) {
 }
 
 func TestQAGrokPinFailsWhenGrokDoesNotResolveIntoThePin(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, gpPinnedVer, gpCompactOK)
@@ -1692,6 +1724,7 @@ func TestQAGrokPinFailsWhenGrokDoesNotResolveIntoThePin(t *testing.T) {
 // because the declaration is hand-written and this is the way to get it wrong
 // that still looks right.
 func TestQAGrokPinFailsWhenCaskroomDirNamesNoVersion(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, gpPinnedVer, gpCompactOK)
@@ -1735,6 +1768,7 @@ func TestQAGrokPinFailsWhenCaskroomDirNamesNoVersion(t *testing.T) {
 // the script discard a header it had already read -- see the sibling test
 // below, which is the arm that was missing (ranger-base-zf8pf).
 func TestQAGrokPinUnreadableTapVersionFailsInsteadOfSilence(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		brew gpBrew
@@ -1776,6 +1810,7 @@ func TestQAGrokPinUnreadableTapVersionFailsInsteadOfSilence(t *testing.T) {
 // was red on a cage artifact from the majority of seats -- and nothing here
 // could see it, because the fixture made every non-zero exit silent.
 func TestQAGrokPinNonZeroBrewWithAReadableHeaderStillReadsTheTap(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, gpPinnedVer, gpCompactOK)
@@ -1805,6 +1840,7 @@ func TestQAGrokPinNonZeroBrewWithAReadableHeaderStillReadsTheTap(t *testing.T) {
 // do" from "did not read it". Without this arm every tap assertion above
 // would be satisfied by a script that failed or skipped the read outright.
 func TestQAGrokPinTapAtThePinIsNotAMove(t *testing.T) {
+	t.Parallel()
 	root := gpRoot(t)
 	bin := t.TempDir()
 	gpStubGrok(t, bin, gpPinnedVer, gpCompactOK)
@@ -1830,5 +1866,6 @@ func TestQAGrokPinTapAtThePinIsNotAMove(t *testing.T) {
 // re-download is — are in brewguard_qa_test.go's head comment, stated once for
 // all three pin gates.
 func TestQAGrokPinScriptDoesNotLetBrewAutoUpdate(t *testing.T) {
+	t.Parallel()
 	bgAssertBrewReadsAreGuarded(t, "scripts/verify-grok-pin.sh")
 }

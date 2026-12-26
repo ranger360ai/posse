@@ -94,6 +94,7 @@ func bdsRoot(t *testing.T) string {
 }
 
 func TestQABdDepSafetyNamesThePairAndTheUnsafeTargets(t *testing.T) {
+	t.Parallel()
 	out, code := bdsRun(t, bdsRoot(t), nil)
 	if code != 0 {
 		t.Fatalf("audit mode must exit 0, got %d\n%s", code, out)
@@ -113,6 +114,7 @@ func TestQABdDepSafetyNamesThePairAndTheUnsafeTargets(t *testing.T) {
 }
 
 func TestQABdDepSafetyGatesASingleTarget(t *testing.T) {
+	t.Parallel()
 	root := bdsRoot(t)
 	for _, tc := range []struct {
 		id   string
@@ -138,6 +140,7 @@ func TestQABdDepSafetyGatesASingleTarget(t *testing.T) {
 // The fleet's .beads is a one-hop redirect (the worktrees all point at the
 // instance repo), so discovery has to follow it or the audit reads nothing.
 func TestQABdDepSafetyFollowsTheBeadsRedirect(t *testing.T) {
+	t.Parallel()
 	root := t.TempDir()
 	real := filepath.Join(t.TempDir(), ".beads")
 	if err := os.MkdirAll(real, 0o755); err != nil {
@@ -157,6 +160,7 @@ func TestQABdDepSafetyFollowsTheBeadsRedirect(t *testing.T) {
 }
 
 func TestQABdDepSafetyBeadsDBOverrideAndMissingDB(t *testing.T) {
+	t.Parallel()
 	root := bdsRoot(t)
 	db := filepath.Join(root, ".beads", "beads.db")
 
@@ -177,6 +181,7 @@ func TestQABdDepSafetyBeadsDBOverrideAndMissingDB(t *testing.T) {
 }
 
 func TestQABdDepSafetyMakefileWiringAndMode(t *testing.T) {
+	t.Parallel()
 	mk, err := os.ReadFile("Makefile")
 	if err != nil {
 		t.Fatal(err)

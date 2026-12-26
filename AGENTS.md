@@ -604,8 +604,22 @@ stall that day, and every one of them a typing habit.
   docs/notes.d/ranger-base-fuwuv.md prices it on a tree nothing has compiled,
   which is the shape a replay actually pays.
 
-  **`make tree-check` is all of them, 83-92s warm over three runs with the
-  complement door on the line** (MEASURED 2026-11-14, ranger-base-3cpcg:
+  **`make tree-check` is all of them, 49-52s warm over three runs since
+  internal/treepins went parallel** (MEASURED 2026-12-26, ranger-base-a3ntx:
+  52s, 52s then 49s in that order, at a one-minute load average of 7.32, 9.24
+  and 8.94 over a five-minute 8.00, 8.53 and 8.65, with BOTH suite slots free
+  throughout. `make treepins-check` is 32.7-35.3s of it, against the
+  67.7-85.3s the entry below reads — and that entry was taken at a one-minute
+  7.01-12.53 with neither slot held, so this is the one pairing in this chain
+  that is like-for-like on both variables the chain says track. The class did
+  not move: no pin was added, removed or re-doored. What moved is the
+  PACKAGE — 386 of internal/treepins' tests gained `t.Parallel`, which is
+  this bead, so the door now pays a parallel package where it used to pay a
+  serial one. That makes this the first entry in the chain whose wall moved
+  for a reason that is neither the class nor the box, and the one to price
+  the command from today). Before that sweep it read **83-92s warm over
+  three runs with the complement door on the line** (MEASURED 2026-11-14,
+  ranger-base-3cpcg:
   91.5s, 83.1s then 91.0s in that order, at a one-minute load average of
   12.53, 11.76 and 7.01 with NEITHER suite slot held by anyone throughout and
   one warm-up discarded — against 42.4s, 43.0s and 42.0s for the door list it

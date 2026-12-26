@@ -319,6 +319,7 @@ func TestBdWriteSourcesNameEveryJudgeTheBdShimExecs(t *testing.T) {
 // more, and `git log -- <nothing>` says so to nobody. The same arm all three
 // siblings carry, against a fourth list.
 func TestBdWriteSourcesAllExist(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)

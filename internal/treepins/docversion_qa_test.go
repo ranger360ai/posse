@@ -30,6 +30,7 @@ import (
 var docVersionToken = regexp.MustCompile("`(v?)([0-9]+\\.[0-9]+\\.[0-9]+)((?:\\+<sha>[^`]*)?)`")
 
 func TestReaderDocsPromiseThisSourcesVersion(t *testing.T) {
+	t.Parallel()
 	// A count, not just an absence: a regex that stopped matching would
 	// otherwise pass this test by measuring nothing, and the failure it is
 	// here to catch is exactly a version claim going unnoticed.

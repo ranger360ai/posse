@@ -44,6 +44,7 @@ import (
 
 // Arm 1: the G12 loop's own reading.
 func TestQAG12ReadsTheHookWallOnIdentityAlone(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile(filepath.Join("internal", "posse", "govern.go"))
 	if err != nil {
 		t.Fatal(err)
@@ -66,6 +67,7 @@ func TestQAG12ReadsTheHookWallOnIdentityAlone(t *testing.T) {
 // record at the place the choice is made. A number nobody can find is a
 // number the next hand will not weigh.
 func TestQATheIdentityOnlyAskCarriesItsMeasurement(t *testing.T) {
+	t.Parallel()
 	src, err := os.ReadFile(filepath.Join("internal", "posse", "gates.go"))
 	if err != nil {
 		t.Fatal(err)

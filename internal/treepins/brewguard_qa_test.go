@@ -336,6 +336,7 @@ func bgAssertBrewReadsAreGuarded(t *testing.T, script string) {
 // guard set while the other is missing, which is what the whole tree looked
 // like between ranger-base-et7bs and ranger-base-esz16.
 func TestQATheBrewGuardReaderCanStillSayNo(t *testing.T) {
+	t.Parallel()
 	const (
 		guard     = "export HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1"
 		autoOnly  = "export HOMEBREW_NO_AUTO_UPDATE=1 HOMEBREW_NO_ENV_HINTS=1"
@@ -480,6 +481,7 @@ func bgFmtExports(m map[string]int) string {
 // audit, and a row deleted is a guard that silently stops being asserted
 // while all three arms stay green.
 func TestQABrewGuardListIsTheTwoMeasuredSettings(t *testing.T) {
+	t.Parallel()
 	want := []string{"HOMEBREW_NO_ANALYTICS=1", "HOMEBREW_NO_AUTO_UPDATE=1"}
 	if len(bgGuards) != len(want) {
 		t.Fatalf("bgGuards has %d entries, want %d — a guard was added or removed without updating this file's head comment, which is the only place the reason for each one is written (%v)", len(bgGuards), len(want), bgGuards)
@@ -500,6 +502,7 @@ func TestQABrewGuardListIsTheTwoMeasuredSettings(t *testing.T) {
 // So a negative depth is refused outright rather than clamped to zero. The
 // fixture is the cheapest real shape — a brace in a string, with no opener.
 func TestQATheBrewGuardReaderRefusesAStructureItCannotPlace(t *testing.T) {
+	t.Parallel()
 	f := filepath.Join(t.TempDir(), "fixture.sh")
 	body := "#!/usr/bin/env bash\necho \"}\"\n" +
 		"export HOMEBREW_NO_ANALYTICS=1 HOMEBREW_NO_AUTO_UPDATE=1\nv=$(brew --prefix)\n"
@@ -582,6 +585,7 @@ var bgExempt = map[string]string{
 // that scripts/ must stay flat is a layout ruling this pin has no business
 // making, and it would red on the first legitimate scripts/lib/.
 func TestQAEveryBrewNamingScriptIsRosteredOrExempt(t *testing.T) {
+	t.Parallel()
 	var files []string
 	if err := filepath.WalkDir("scripts", func(path string, d os.DirEntry, err error) error {
 		if err != nil {
@@ -653,6 +657,7 @@ func TestQAEveryBrewNamingScriptIsRosteredOrExempt(t *testing.T) {
 // macos-install-probe.sh is held, and where a fifth brew caller is held the
 // moment the census above makes someone add it.
 func TestQAEveryRosteredBrewCallerGuardsItsReads(t *testing.T) {
+	t.Parallel()
 	for _, script := range bgRoster {
 		t.Run(filepath.Base(script), func(t *testing.T) {
 			bgAssertBrewReadsAreGuarded(t, script)
@@ -712,6 +717,7 @@ var bgNoDynamic = map[string]string{
 // The guards, measured where they have to be true: inside brew's own
 // environment. This is the pin bgRead can only approximate.
 func TestQABrewGuardsReachTheBrewChild(t *testing.T) {
+	t.Parallel()
 	// Two-way against bgRoster first, so neither list can go stale while the
 	// arms below stay green.
 	dyn := map[string]bool{}

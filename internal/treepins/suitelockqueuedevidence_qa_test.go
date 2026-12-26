@@ -79,6 +79,7 @@ var (
 
 // Arm 1: no arm reads a marker's absence off a clock.
 func TestQANoSuiteLockArmReadsAMarkerAbsenceBeforeTheHolderAnswers(t *testing.T) {
+	t.Parallel()
 	lines, off := slSelfTestBody(t)
 
 	answered := map[string]bool{}

@@ -157,6 +157,7 @@ func lcsIsParity(e ast.Expr) bool {
 // count `posse gates` and the promote epilogue print cannot silently omit a
 // check — the silence ranger-base-atvd4 was filed for.
 func TestLaunchCheckSourcesNameEveryParityDeciderAndRuntimeDeclarer(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
@@ -183,6 +184,7 @@ func TestLaunchCheckSourcesNameEveryParityDeciderAndRuntimeDeclarer(t *testing.T
 // more, and `git log -- <nothing>` says so to nobody. Same arm the wall list
 // carries, for the same reason and against a second list.
 func TestLaunchCheckSourcesAllExist(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)
@@ -204,6 +206,7 @@ func TestLaunchCheckSourcesAllExist(t *testing.T) {
 // operator while it is. A launch check the derivation cannot see belongs in
 // a widened clause, named here, not in a hand-appended path.
 func TestLaunchCheckSourcesHoldNothingTheDerivationCannotSee(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)

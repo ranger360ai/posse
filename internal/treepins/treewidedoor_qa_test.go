@@ -1597,7 +1597,26 @@ package treepins
 // the door variables and an exclusion is not a membership.
 //
 // and `make tree-check` is all of them — one hundred and sixty-seven pins
-// and fourteen doors, 71.3-77.7s over three warm runs at one hundred and
+// and fourteen doors,
+// 49-52s over three warm runs since this package went parallel (MEASURED
+// 2026-12-26, ranger-base-a3ntx: 52s, 52s then 49s in that order, at a
+// one-minute load average of 7.32, 9.24 and 8.94 over a five-minute 8.00,
+// 8.53 and 8.65, with BOTH suite slots free throughout; `make
+// treepins-check` reported 35.3s, 34.5s and 32.7s inside the three. The
+// CLASS did not move — no pin was added, removed or re-doored in that bead
+// — and neither did the box: the 2026-11-14 entry further down read
+// 83-92s at a one-minute 7.01-12.53 with neither slot held, which is this
+// load band and this slot state, so the pairing is like-for-like on both
+// variables this chain says track. What moved is the PACKAGE. 386 of
+// internal/treepins' eligible tests gained `t.Parallel` under
+// ranger-base-a3ntx, so the complement door now pays a parallel package
+// where it used to pay a serial one: 32.7-35.3s against 67.7-85.3s, which
+// is 35 of the 36 seconds the whole command lost. That makes this the only
+// entry in the chain whose wall moved for a reason that is neither the
+// class nor the box, and the reason the entries below read high. The
+// derivation above is untouched, which is as it should be: a sweep over
+// `t.Parallel` is invisible to every count on this page),
+// and 71.3-77.7s over three warm runs at one hundred and
 // twenty-six of them (MEASURED 2026-11-08, ranger-base-72oz4: 75.5s, 77.7s
 // then 71.3s in that order, at a one-minute load average of 7.54, 6.35 and
 // 8.42 over a five-minute 11.15, 10.04 and 9.71, with NO suite slot held for

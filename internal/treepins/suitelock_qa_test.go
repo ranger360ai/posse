@@ -173,6 +173,7 @@ var suiteLockArms = []string{
 // verify-suite-lock` is still what runs it. Without this the queue has no
 // re-measuring command a reader can find.
 func TestQAMakeTestRunsTheSuiteLockSelfTest(t *testing.T) {
+	t.Parallel()
 	makefile, err := os.ReadFile("Makefile")
 	if err != nil {
 		t.Fatal(err)

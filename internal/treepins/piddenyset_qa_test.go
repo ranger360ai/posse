@@ -71,6 +71,7 @@ func pdsRun(t *testing.T, args ...string) (string, int) {
 }
 
 func TestPIDDenySetSelfTestPasses(t *testing.T) {
+	t.Parallel()
 	out, code := pdsRun(t, "--self-test")
 	if code != 0 {
 		t.Fatalf("--self-test failed (code %d):\n%s", code, out)
@@ -96,6 +97,7 @@ func TestPIDDenySetSelfTestPasses(t *testing.T) {
 // shipped half drifting; the promoted half lives outside this repo and is
 // `scripts/verify-pid-deny-set.sh ~/.config/posse`, run by hand or at promote.
 func TestShippedPIDsCarryTheADR0015Fence(t *testing.T) {
+	t.Parallel()
 	out, code := pdsRun(t, "examples")
 	if code != 0 {
 		t.Fatalf("examples/agents does not carry the ADR 0015 §3 fence (code %d):\n%s", code, out)
@@ -119,6 +121,7 @@ func TestShippedPIDsCarryTheADR0015Fence(t *testing.T) {
 // broad rows on a PID mean that persona cannot commit or add a worktree at all
 // (ranger-base-c7ek), and posse closes beads by committing.
 func TestShippedPIDsCarryTheNarrowedHookRows(t *testing.T) {
+	t.Parallel()
 	want := []string{
 		"\n  - Bash(bd hook install:*)\n",
 		"\n  - Bash(bd hook uninstall:*)\n",
@@ -161,6 +164,7 @@ func TestShippedPIDsCarryTheNarrowedHookRows(t *testing.T) {
 // away. The fixture is a real shipped PID so the arm cannot pass by agreeing
 // with a fixture written from the same list the script checks.
 func TestPIDDenySetNamesTheOneMissingRule(t *testing.T) {
+	t.Parallel()
 	const dropped = "  - Bash(bd admin:*)"
 	src, err := os.ReadFile(filepath.Join("examples", "agents", "devops.md"))
 	if err != nil {
@@ -189,6 +193,7 @@ func TestPIDDenySetNamesTheOneMissingRule(t *testing.T) {
 
 // Nothing measured is not a pass.
 func TestPIDDenySetExitsTwoWhenNothingWasRead(t *testing.T) {
+	t.Parallel()
 	empty := t.TempDir()
 	if err := os.MkdirAll(filepath.Join(empty, "agents"), 0o755); err != nil {
 		t.Fatal(err)
@@ -223,6 +228,7 @@ func TestPIDDenySetExitsTwoWhenNothingWasRead(t *testing.T) {
 // arm needs no live fleet and cannot go green because the box happens to be
 // quiet.
 func TestLiveFenceReaderIsReachableAndNamesBothDirections(t *testing.T) {
+	t.Parallel()
 	home := t.TempDir()
 	agents := filepath.Join(home, "agents")
 	if err := os.MkdirAll(agents, 0o755); err != nil {
@@ -294,6 +300,7 @@ func TestLiveFenceReaderIsReachableAndNamesBothDirections(t *testing.T) {
 // be a suite no persona could turn green. The repair is filed for the
 // operator; when it lands, this arm gains the clean assertion.
 func TestSettingsFenceReaderAgreesWithAnIndependentParse(t *testing.T) {
+	t.Parallel()
 	body, err := os.ReadFile(filepath.Join(".claude", "settings.json"))
 	if err != nil {
 		t.Fatal(err)

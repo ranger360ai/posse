@@ -355,6 +355,7 @@ func adrUnresolved(idx map[string][]string, cites []adrCite) []adrCite {
 // Every Go file the ADRs name must be in the tree, or be declared historical
 // or another repo's under ADR 0051.
 func TestADRCitedGoFilesResolveOrAreDeclared(t *testing.T) {
+	t.Parallel()
 	cites := adrCitations(t)
 	idx := adrGoFileIndex(t)
 
@@ -399,6 +400,7 @@ func TestADRCitedGoFilesResolveOrAreDeclared(t *testing.T) {
 // The rig, shown able to fail. Without this arm a resolver that answered true
 // unconditionally would pass the arm above forever.
 func TestADRCitationCheckCanFail(t *testing.T) {
+	t.Parallel()
 	idx := adrGoFileIndex(t)
 	const adr = "0015-constitution-promotion.md"
 	cite := func(text string) adrCite { return adrCite{adr: adr, line: 341, text: text} }
@@ -447,6 +449,7 @@ func TestADRCitationCheckCanFail(t *testing.T) {
 // the reason twelve non-defects are no longer an allowlist, so what it does
 // NOT exempt is the whole of its safety.
 func TestADRCitationDeclarationsExemptOnlyWhatTheyDeclare(t *testing.T) {
+	t.Parallel()
 	idx := adrGoFileIndex(t)
 	const adr = "0016-herdr-event-hints.md"
 
@@ -520,6 +523,7 @@ func TestADRCitationDeclarationsExemptOnlyWhatTheyDeclare(t *testing.T) {
 // names none and is not floored, because a supplement is not required to
 // cite anything.
 func TestADRCitationCorpusReadsTheExecutableSupplements(t *testing.T) {
+	t.Parallel()
 	cites := adrCitations(t)
 
 	from := map[string]int{}
@@ -578,6 +582,7 @@ func TestADRCitationCorpusReadsTheExecutableSupplements(t *testing.T) {
 // thirteen leftovers ranger-base-tq0gx measured were the old regex reading
 // through a separator, and one real citation sits at the end of a sentence.
 func TestADRCitationTokenizerReadsTheRecordsAsWritten(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		line string
@@ -617,6 +622,7 @@ func TestADRCitationTokenizerReadsTheRecordsAsWritten(t *testing.T) {
 // The declaration shapes, over the lines the records carry — including the
 // wrap, which is the one trap ADR 0051's "on ONE line" exists to close.
 func TestADRCitationDeclarationShapes(t *testing.T) {
+	t.Parallel()
 	for _, tc := range []struct {
 		name string
 		line string
@@ -663,6 +669,7 @@ func TestADRCitationDeclarationShapes(t *testing.T) {
 // still say it. ADR 0040 puts citation convention in 0051; if that section
 // goes, this file is enforcing a convention nothing declares.
 func TestADR0051CarriesTheSourceFileCitationConvention(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("docs", "adr", "0051-landed-is-a-bead-id.md"))
 	if err != nil {
 		t.Fatalf("read ADR 0051: %v", err)
@@ -728,6 +735,7 @@ func adrForeignRepoDeclared(body, repo string) bool {
 // Without the second arm a predicate that refused everything would satisfy
 // the first, and the record would be unmaintainable in the other direction.
 func TestADR0051ForeignRepoCheckReadsTheForeignPathSentence(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("docs", "adr", "0051-landed-is-a-bead-id.md"))
 	if err != nil {
 		t.Fatalf("read ADR 0051: %v", err)
@@ -765,6 +773,7 @@ func TestADR0051ForeignRepoCheckReadsTheForeignPathSentence(t *testing.T) {
 // The named regression. 0015 §3 does not only name a file — it says what that
 // file does. Both halves are claims, so both are pinned.
 func TestADR0015NamesTheHookCommitPinAndItDoesWhatItSays(t *testing.T) {
+	t.Parallel()
 	b, err := os.ReadFile(filepath.Join("docs", "adr", "0015-constitution-promotion.md"))
 	if err != nil {
 		t.Fatalf("read ADR 0015: %v", err)

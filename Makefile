@@ -392,13 +392,26 @@ test-race:
 # every run and nothing acting on the warning. The answer is NOT to make that
 # warning fatal — an elapsed-seconds red belongs to the box, which is the
 # charter test-times.sh argues for itself and this does not overturn. It is to
-# fail on the DETERMINISTIC half: a test that lands in internal/posse, could
-# take t.Parallel, and does not. That is the decay that made the package one
-# 1483-second binary; it reads the same files every time and never depends on
-# the machine's mood. ~1s, no suite, no go test. The tool prints the tests and
-# the two ways to satisfy it.
+# fail on the DETERMINISTIC half: a test that lands in one of the two big test
+# binaries, could take t.Parallel, and does not. That is the decay that made
+# internal/posse one 1483-second binary; it reads the same files every time and
+# never depends on the machine's mood. ~2s, no suite, no go test. The tool
+# prints the tests and the two ways to satisfy it.
+#
+# BOTH packages, since ranger-base-a3ntx. For four months this named
+# internal/posse alone, so the gate built for this decay had never read the
+# package that was repeating it: 396 of internal/treepins' 524 eligible tests
+# carried no t.Parallel when ranger-base-ir5rx measured it, and nothing had
+# said so. internal/treepins is the one other package in this tree that is a
+# single long test binary (~300s before that sweep, against the 25m per-package
+# timeout), which is the whole of what qualifies a package for a line here —
+# this is a two-line list and not a `./...`, because the tool's third filter
+# (the shared filesystem) has its roots in internal/posse's helpers and a
+# package it has not been read against gets a verdict from filters 1 and 2
+# alone.
 verify-parallel:
 	@$(GOBIN) run ./cmd/testparallel ./internal/posse check
+	@$(GOBIN) run ./cmd/testparallel ./internal/treepins check
 
 # Prove the reporter still reports: that the budget column is read from the
 # command rather than kept here, that a timeout panic is called a timeout and

@@ -28,6 +28,7 @@ func repoRoot() (string, error) {
 }
 
 func TestTreePinsRunFromModuleRoot(t *testing.T) {
+	t.Parallel()
 	root, err := repoRoot()
 	if err != nil {
 		t.Fatal(err)

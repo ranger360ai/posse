@@ -121,6 +121,7 @@ func denied(t *testing.T, r gateResult) string {
 }
 
 func TestQABdArgvGateResolvesTheVerb(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -322,6 +323,7 @@ func TestQABdArgvGateResolvesTheVerb(t *testing.T) {
 }
 
 func TestQABdArgvGateFailsClosedOnlyForBd(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -513,6 +515,7 @@ func TestQABdArgvGateFailsClosedOnlyForBd(t *testing.T) {
 // must genuinely refuse it — so a fixture that stopped discriminating fails
 // instead of passing quietly.
 func TestQABdArgvGateFastPathIsLooserThanTheParser(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -607,6 +610,7 @@ func TestQABdArgvGateFastPathIsLooserThanTheParser(t *testing.T) {
 // written as a prefix or substring test fails here rather than passing by
 // being indiscriminate.
 func TestQABdArgvGateRefusesEveryDeniedOptInBothSpellings(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -754,6 +758,7 @@ func parserGate(t *testing.T, command string) gateResult {
 // one is refused today, so a green run of this test can only mean the newline
 // case was fixed, not that the fallback started refusing everything.
 func TestQABdArgvGateFallbackSeesBdPastTheFirstLine(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -837,6 +842,7 @@ func TestQABdArgvGateFallbackSeesBdPastTheFirstLine(t *testing.T) {
 //	                            difference, and it is what the `expands` arm
 //	                            keys on.
 func TestQABdArgvGateReadsAHeredocBodyAsData(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -975,6 +981,7 @@ func TestQABdArgvGateReadsAHeredocBodyAsData(t *testing.T) {
 // reporter looking for one. Naming the segment and its index turns the same
 // refusal into a bug report: segment 2 of 3, and here is its text.
 func TestQABdArgvGateRefusalNamesWhatMatchedAndWhere(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -1059,6 +1066,7 @@ func TestQABdArgvGateRefusalNamesWhatMatchedAndWhere(t *testing.T) {
 // or "the mutant let it through" below is an artifact of a broken copy rather
 // than a measurement of the arm.
 func TestQABdArgvGateEveryFallbackArmDecidesSomething(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -1198,6 +1206,7 @@ func TestQABdArgvGateEveryFallbackArmDecidesSomething(t *testing.T) {
 // the allow-list, and pointing a dirty close there would be advice about the
 // wrong thing entirely (`close` is on it).
 func TestQABdArgvGateRefusesACloseFromADirtySessionTree(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -1382,6 +1391,7 @@ func newCloseGateTrees(t *testing.T) closeGateTrees {
 // it is replaced: an anchor that has been rewritten out matches nothing, and
 // a mutation that changed nothing is a green that measured nothing.
 func TestQABdArgvGateCloseArmDiscriminatesPerArm(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -1484,6 +1494,7 @@ func TestQABdArgvGateCloseArmDiscriminatesPerArm(t *testing.T) {
 // `rev-parse --path-format=absolute --git-dir --git-common-dir` (one format
 // from any cwd, git 2.31+) or os.path.realpath on both answers.
 func TestQABdArgvGateCloseArmIsSilentBelowAMainCheckout(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}
@@ -1533,6 +1544,7 @@ func TestQABdArgvGateCloseArmIsSilentBelowAMainCheckout(t *testing.T) {
 // structure. Delete the Skip when command_word stops resolving `then`/`do`/
 // `else` as a command word.
 func TestQABdArgvGateReadsBdInsideACompoundCommand(t *testing.T) {
+	t.Parallel()
 	if _, err := exec.LookPath("python3"); err != nil {
 		t.Skip("no python3")
 	}

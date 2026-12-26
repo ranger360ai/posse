@@ -55,6 +55,7 @@ func readTreeFile(t *testing.T, path string) string {
 // `make build` stamps it, through the symbol the Go side names, from git's own
 // answer, and only when that answer is a single word.
 func TestQATheDevBuildStampsTheBuildSource(t *testing.T) {
+	t.Parallel()
 	body := readTreeFile(t, "Makefile")
 	want := "-X " + posse.BuildSourceSymbol + "=$(BUILD_SOURCE)"
 	if !strings.Contains(body, want) {
@@ -80,6 +81,7 @@ func TestQATheDevBuildStampsTheBuildSource(t *testing.T) {
 // built and the install the bead was filed against — stamps the SOURCE
 // checkout and not the throwaway worktree it compiles in.
 func TestQATheCleanBuildStampsTheSourceCheckoutAndNotItsTempWorktree(t *testing.T) {
+	t.Parallel()
 	body := readTreeFile(t, "scripts/clean-build.sh")
 	want := "-X " + posse.BuildSourceSymbol + "=$source_repo"
 	if !strings.Contains(body, want) {
@@ -131,6 +133,7 @@ func TestQATheCleanBuildStampsTheSourceCheckoutAndNotItsTempWorktree(t *testing.
 // somebody is already reading, while the flag quietly going missing is the
 // direction that ships.
 func TestQANoShippedOrCagedBuildLineStampsTheBuildSource(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{
 		"scripts/release-artifacts.sh", // the four cross-compiled tarballs and the tap
 		"internal/posse/cagestale.go",  // the cage's inner binary, built for a container

@@ -238,6 +238,7 @@ func arCredScan(fset *token.FileSet, files []arFile) (hits []arCredHit, scanned 
 }
 
 func TestOneCredentialAcquirerAndNoOther(t *testing.T) {
+	t.Parallel()
 	fset, files := arParse(t, ".", arRoots)
 	if len(files) < arFileFloor {
 		t.Fatalf("parsed only %d non-test .go files under %v — the walk measured nothing, so an absence here is not evidence", len(files), arRoots)
@@ -373,6 +374,7 @@ func main() {}
 }
 
 func TestCredentialAcquirerCensusCatchesEachShape(t *testing.T) {
+	t.Parallel()
 	// Control first: the rig can come back clean, so a finding below is the
 	// plant and not the rig's opinion of ordinary source.
 	root := arFixture(t, arCredCleanFixture)
@@ -664,6 +666,7 @@ var arShadowAllowed = []arShadowAllow{
 }
 
 func TestNoNewShadowPredicate(t *testing.T) {
+	t.Parallel()
 	fset, files := arParse(t, ".", arRoots)
 	if len(files) < arFileFloor {
 		t.Fatalf("parsed only %d non-test .go files under %v — the walk measured nothing", len(files), arRoots)
@@ -720,6 +723,7 @@ func arShadowGrade(sites []arShadowSite, allow []arShadowAllow) (unregistered []
 // must be as loud as a site nobody pardoned. Otherwise a register decays into
 // a list of sentences about code that left, and the next reader trusts it.
 func TestCredentialRegisterIsLoudBothWays(t *testing.T) {
+	t.Parallel()
 	root := arFixture(t, arCredCleanFixture)
 	fset, files := arParse(t, root, arRoots)
 	hits, _ := arCredScan(fset, files)
@@ -779,6 +783,7 @@ func main() {}
 }
 
 func TestShadowPredicateCensusCatchesEachShape(t *testing.T) {
+	t.Parallel()
 	root := arFixture(t, arShadowCleanFixture)
 	fset, files := arParse(t, root, arRoots)
 	names := arRuntimeNames(files)
@@ -1400,6 +1405,7 @@ func arCloseCallerGrade(sites []arCallSite, allow []arCloseCallerAllow) (unregis
 }
 
 func TestNoBdCloseVerbReachableFromDispatch(t *testing.T) {
+	t.Parallel()
 	fset, files := arParse(t, ".", arRoots)
 	if len(files) < arFileFloor {
 		t.Fatalf("parsed only %d non-test .go files under %v — the walk measured nothing", len(files), arRoots)
@@ -1613,6 +1619,7 @@ func arDispatchGrade(t *testing.T, root string) arDispatchResult {
 }
 
 func TestDispatchCloseCensusCatchesEachShape(t *testing.T) {
+	t.Parallel()
 	// Control. The rig must read the fixture the way it reads the tree: one
 	// close verb, one operator call site, the other verbs reachable, the
 	// close verb not.
@@ -1794,6 +1801,7 @@ func arPaneSymbol(name string) bool {
 }
 
 func TestPaneModeReadingDecidesNothing(t *testing.T) {
+	t.Parallel()
 	fset, files := arParse(t, ".", arRoots)
 	if len(files) < arFileFloor {
 		t.Fatalf("parsed only %d non-test .go files under %v — the walk measured nothing, so an absence here is not evidence", len(files), arRoots)

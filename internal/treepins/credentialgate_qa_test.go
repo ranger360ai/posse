@@ -124,6 +124,7 @@ func cgScan(t *testing.T, root string, dirs ...string) (findings []string, scann
 // The claim: everything that touches a credential store is compiled, so the
 // operator's `make install` really is the gate NOTES.md says it is.
 func TestNoShippedScriptAcquiresACredential(t *testing.T) {
+	t.Parallel()
 	// ranger-base-zgek: `docs` joined this list. docs/adr/*.probe.sh are
 	// shipped, executable and carry a shebang — runnable by the same
 	// definition as anything under scripts/, and they were outside the walk.
@@ -152,6 +153,7 @@ func TestNoShippedScriptAcquiresACredential(t *testing.T) {
 // named for. Without this, all three could be typo'd dead and the scan would
 // stay green forever.
 func TestCredentialGateScannerCatchesEachShape(t *testing.T) {
+	t.Parallel()
 	dir := t.TempDir()
 	plant := filepath.Join(dir, "scripts")
 	if err := os.MkdirAll(plant, 0o755); err != nil {
@@ -205,6 +207,7 @@ func TestCredentialGateScannerCatchesEachShape(t *testing.T) {
 // names the file. `exec.Command` + the item flag on one line is the read
 // itself; a comment that merely mentions it (gates.go's header does) is not.
 func TestKeychainReadIsExecdFromExactlyOneFile(t *testing.T) {
+	t.Parallel()
 	const seam = "internal/posse/credential.go"
 	var hits []string
 	var goFiles int

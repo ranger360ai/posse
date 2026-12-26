@@ -32,6 +32,7 @@ import (
 // shipped recipes rather than off a rig: `make install && make link-plugin`
 // creates `posse` and `plugin/bin/posse` and no `rhq` inode anywhere.
 func TestBuildWritesNoRhqInode(t *testing.T) {
+	t.Parallel()
 	makefile, err := os.ReadFile("Makefile")
 	if err != nil {
 		t.Fatal(err)
@@ -64,6 +65,7 @@ func TestBuildWritesNoRhqInode(t *testing.T) {
 // writing that name the arm can only fire on a pre-retirement plugin dir, and
 // arming a fleet loop off a stale link is worse than failing loudly.
 func TestAutostartDoesNotArmThroughTheAlias(t *testing.T) {
+	t.Parallel()
 	sh, err := os.ReadFile("plugin/autostart.sh")
 	if err != nil {
 		t.Fatal(err)
@@ -81,6 +83,7 @@ func TestAutostartDoesNotArmThroughTheAlias(t *testing.T) {
 // only as strong as what it rejects, and the shapes below are the ones that
 // actually shipped before ranger-base-igup.
 func TestRhqRetirementPinsRejectTheHistoricalShapes(t *testing.T) {
+	t.Parallel()
 	t.Run("install target's alias line", func(t *testing.T) {
 		before := []string{
 			"install -d $(BINDIR)",

@@ -180,6 +180,7 @@ func TestQASuiteLockStrictArmFailsWhenTheQueuedPathKillsTheWrapper(t *testing.T)
 
 // Arm 2: and the setup waits on the wrapper, not on a clock.
 func TestQASuiteLockStrictArmQueuesOnEvidenceAndNotOnAClock(t *testing.T) {
+	t.Parallel()
 	lines, off := slSelfTestBody(t)
 
 	fork := -1

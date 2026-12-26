@@ -159,6 +159,7 @@ func isPkWordByte(c rune) bool {
 // everything — which is how the defect it guards got four months of green
 // arms in the first place.
 func TestThePatternKillDetectorFlagsTheLinesItIsFor(t *testing.T) {
+	t.Parallel()
 	// The four must-flag lines are verbatim from the pre-fix scripts, at
 	// ec0beaa: two from verify-govern-honesty.sh's reaper and two from
 	// macos-install-probe.sh.
@@ -274,6 +275,7 @@ const pkShebangFloor = 1
 // `2>/dev/null`, with the arm above it reporting whatever the un-reaped
 // process makes true.
 func TestNoShippedShellScriptCallsAPatternKill(t *testing.T) {
+	t.Parallel()
 	corpus, byShebang := pkTrackedShellPrograms(t, true)
 
 	var hits []string
@@ -819,6 +821,7 @@ func pkAudit(name, text string) (complaints []string, launches, kills int, exemp
 // verify-govern-honesty.sh's start_loop and kill_loop, spelled the way the
 // finding that filed this arm measured it.
 func TestThePkAuditFlagsTheShapesItIsFor(t *testing.T) {
+	t.Parallel()
 	// One complaint per rule, each one the real defect.
 	for _, c := range []struct {
 		name string
@@ -1046,6 +1049,7 @@ func TestThePkAuditFlagsTheShapesItIsFor(t *testing.T) {
 // half TestTheGroupReaperEndsWhatThePatternKillCouldNot cannot reach: that arm
 // proves the SHAPE reaps, this one proves the two scripts still have it.
 func TestTheReapingScriptsKeepTheirGroupShape(t *testing.T) {
+	t.Parallel()
 	// Named rather than globbed. Every script that launches a job it later
 	// reaps by pid is one of these two, and that is asserted below rather
 	// than assumed: a third one appearing is a change this pin should be

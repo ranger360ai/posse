@@ -87,6 +87,7 @@ short body
 }
 
 func TestReleaseNotesEmitsTheVersionsOwnSectionAndStopsAtTheNext(t *testing.T) {
+	t.Parallel()
 	ch := fixtureChangelog(t)
 	for _, tc := range []struct{ version, want string }{
 		{"v0.4.10", "ten body\nten line two"},
@@ -107,6 +108,7 @@ func TestReleaseNotesEmitsTheVersionsOwnSectionAndStopsAtTheNext(t *testing.T) {
 }
 
 func TestReleaseNotesFallsBackToUnreleasedOnlyWhenNotRequired(t *testing.T) {
+	t.Parallel()
 	ch := fixtureChangelog(t)
 
 	// Lenient: the workflow's call. A version with no section of its own ships
@@ -141,6 +143,7 @@ func TestReleaseNotesFallsBackToUnreleasedOnlyWhenNotRequired(t *testing.T) {
 // is the worst case, and it still exits 0 — while SAYING something, because an
 // assertion of pure absence is satisfied by a script that measured nothing.
 func TestReleaseNotesNeverFailsTheCallThatRunsAfterTheTag(t *testing.T) {
+	t.Parallel()
 	path := filepath.Join(t.TempDir(), "CHANGELOG.md")
 	if err := os.WriteFile(path, []byte("# CHANGELOG\n\nno sections at all\n"), 0o644); err != nil {
 		t.Fatal(err)
@@ -171,6 +174,7 @@ func TestReleaseNotesNeverFailsTheCallThatRunsAfterTheTag(t *testing.T) {
 // version must still be accepted, or "refuses everything" passes by refusing
 // everything.
 func TestReleaseNotesRefusesAVersionThatIsNotOne(t *testing.T) {
+	t.Parallel()
 	ch := fixtureChangelog(t)
 	for _, bad := range []string{
 		`v1.0$(id)`, "v1;id", "v1`id`", "v1 0.4", "0.4.0", "main", "v0.4.*", "../etc/passwd",
@@ -190,6 +194,7 @@ func TestReleaseNotesRefusesAVersionThatIsNotOne(t *testing.T) {
 // The release's notes have to actually OPEN with the section. This is the
 // wiring, in the file CI runs.
 func TestReleaseWorkflowOpensTheNotesWithTheChangelogSection(t *testing.T) {
+	t.Parallel()
 	body, err := os.ReadFile(".github/workflows/release.yml")
 	if err != nil {
 		t.Fatal(err)
@@ -223,6 +228,7 @@ func TestReleaseWorkflowOpensTheNotesWithTheChangelogSection(t *testing.T) {
 }
 
 func TestReleaseRunbookCarriesTheChangelogPrecondition(t *testing.T) {
+	t.Parallel()
 	body, err := os.ReadFile("docs/runbooks/release.md")
 	if err != nil {
 		t.Fatal(err)
@@ -290,6 +296,7 @@ func newestChangelogVersion(t *testing.T) string {
 // that cutting the release performs, and goes red if the entry is deleted,
 // moved out of a section, or left somewhere the reader cannot reach.
 func TestChangelogDisclosesTheEndpointPinVulnerabilityWhereAReleaseWillCarryIt(t *testing.T) {
+	t.Parallel()
 	headings := changelogHeadings(t)
 	if len(headings) < 2 {
 		t.Fatalf("CHANGELOG.md has %d sections (%v) — the scan, not the changelog, is what is broken", len(headings), headings)
@@ -408,6 +415,7 @@ func runDraftStep(t *testing.T, cwd string, env ...string) (argv []string, stdou
 }
 
 func TestReleaseDraftStepHandsGhTheChangelogSection(t *testing.T) {
+	t.Parallel()
 	repo, err := os.Getwd()
 	if err != nil {
 		t.Fatal(err)

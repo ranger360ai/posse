@@ -282,6 +282,7 @@ const (
 )
 
 func TestLiveBdImportPrefixAllowListDoesNotReachTheCreate(t *testing.T) {
+	t.Parallel()
 	// The claim this pin is named for, and the only 0.49.1 claim that still
 	// holds on 0.50.3. An ALLOWED foreign prefix clears the batch gate and is
 	// refused at the create — allowed_prefixes never reaches that check.

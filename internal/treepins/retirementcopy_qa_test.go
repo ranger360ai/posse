@@ -35,6 +35,7 @@ const retirementAnchor = "**Upgrading an instance that has the generics?**"
 var staleRetirementRule = regexp.MustCompile(`(?i)\bthe shipped example\b|\bthis (binary|release)'s example\b`)
 
 func TestUpgradeParagraphNamesEveryExamplePosseShipped(t *testing.T) {
+	t.Parallel()
 	doc := readRepoFile(t, "INSTALL.md")
 	i := strings.Index(doc, retirementAnchor)
 	if i < 0 {
@@ -67,6 +68,7 @@ The audience for this paragraph IS the home seeded by an older posse (ranger-bas
 }
 
 func TestRetirementJudgesBothCopiesAgainstTheShippedTable(t *testing.T) {
+	t.Parallel()
 	src := readRepoFile(t, "internal/posse/init.go")
 	i := strings.Index(src, "func (a *App) retireExamplePIDs(")
 	if i < 0 {

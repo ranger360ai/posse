@@ -85,6 +85,7 @@ func pidInFlagValue(cmd string) bool {
 var catWrapper = regexp.MustCompile(`["']?\$\(\s*cat\s+$`)
 
 func TestPIDPlaceholderChecksDiscriminate(t *testing.T) {
+	t.Parallel()
 	// Without this the pin below could pass on any string at all.
 	ok := []string{
 		`claude --append-system-prompt "$(cat {file})" --add-dir {memory}`,
@@ -112,6 +113,7 @@ func TestPIDPlaceholderChecksDiscriminate(t *testing.T) {
 var cmdTemplate = regexp.MustCompile("(?m)^\\s*(?:Command|const DefaultAgentCommand =)\\s*:?\\s*(`.*)$")
 
 func TestBuiltinTemplatesPassThePIDInAFlagValue(t *testing.T) {
+	t.Parallel()
 	for _, path := range []string{"internal/posse/runtime.go", "internal/posse/agents.go"} {
 		b, err := os.ReadFile(path)
 		if err != nil {
@@ -152,6 +154,7 @@ func installSection8(t *testing.T) string {
 }
 
 func TestInstallSection8CarriesThePIDFlagRule(t *testing.T) {
+	t.Parallel()
 	sec := installSection8(t)
 
 	// The rule itself, and why it exists.
@@ -187,6 +190,7 @@ func TestInstallSection8CarriesThePIDFlagRule(t *testing.T) {
 // the one thing that can hand them a green light on a flag that binds
 // nothing. Pin that it still ships a control arm and still names the escape.
 func TestInstallSection8ProbeRecipeCarriesAControl(t *testing.T) {
+	t.Parallel()
 	sec := installSection8(t)
 
 	probe := strings.Index(sec, "Probe your CLI before trusting it")
