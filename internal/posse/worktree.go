@@ -1902,18 +1902,38 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		o.Reason = why
 		return o, nil
 	} else if len(hit) > 0 {
-		// Already on the base under other shas is not a landing to refuse:
-		// there is nothing left to land, and printing a refusal every pass
-		// over work that is already on main is ranger-base-g2xf's shape with
-		// a different sentence.
-		if head, ok := workHead(t); ok {
-			if eq := equivalentOnBase(t.Repo, t.Base, head); len(eq) > 0 {
-				o.Equivalent, o.Unmeasured = equivNotes(eq), unmeasuredNote(eq, t.Base)
-				o.Merged, o.Reason = true, ""
-				return o, nil
-			}
+		if alreadyOnBase(t, &o) {
+			return o, nil
 		}
 		o.Reason = constitutionLandRefusal(a, t, hit)
+		return o, nil
+	}
+	// AND THE SAME BELT OVER WHAT THE BRANCH SAYS, not only over which paths
+	// it touches (ranger-base-ydtaz, from the incident on ranger-base-w8f5j).
+	// Every gate above this one asks about the SHAPE of a landing and none of
+	// them reads a line of it, so a seat commit carrying a credential literal
+	// fast-forwarded onto main with every one of them green — and from main
+	// the next push puts it on a public remote, where rotation is the only
+	// fix. credentialland.go has the measurements, the reuse and the reason
+	// this is not in ADR 0087's check: that check does not run on the
+	// unreplayed fast-forward arm, which is the arm the incident landed
+	// through and 50 of main's last 300 commits with it.
+	//
+	// Reported, never repaired, and for the constitution gate's reason one
+	// step sharper: the launcher cannot tell a planted fixture from a live
+	// credential, the two remedies are opposite — land it by hand, or rotate
+	// it and rewrite the branch — and only a human who has read the line can
+	// choose. Asked AFTER the constitution gate so a branch holding both
+	// keeps the refusal it has always had, and before every fast-forward
+	// below, which is both arms.
+	if what, file, line, err := credentialOnBranch(t); err != nil {
+		o.Reason = credentialDiffRefusal(t, err)
+		return o, nil
+	} else if what != "" {
+		if alreadyOnBase(t, &o) {
+			return o, nil
+		}
+		o.Reason = credentialLandRefusal(t, what, file, line)
 		return o, nil
 	}
 	// A GENERATED FILE IS REPRODUCED, NEVER REPLAYED (ranger-base-7h8k4). The
@@ -2207,6 +2227,33 @@ func constitutionOnBranch(t *SessionTree) ([]string, string) {
 	return ConstitutionTouched(ConstitutionClassIn(t.Repo), paths), ""
 }
 
+// alreadyOnBase is the escape both content gates above take before they
+// refuse: work already on the base under OTHER shas is not a landing to
+// refuse, because there is nothing left to land, and printing a refusal
+// every pass over work that is already on main is ranger-base-g2xf's shape
+// with a different sentence. true means the outcome has been answered —
+// merged, with the equivalence notes on it — and the caller returns.
+//
+// ONE COPY, not one per gate (ranger-base-ydtaz): the constitution gate had
+// it inline and the credential gate beside it needs exactly the same six
+// lines, and two spellings of "this is already landed" is two places for one
+// of them to stop taking the escape while the other still does — which from
+// the outside looks like a gate that refuses some work forever and not like
+// a gate missing a clause.
+func alreadyOnBase(t *SessionTree, o *MergeOutcome) bool {
+	head, ok := workHead(t)
+	if !ok {
+		return false
+	}
+	eq := equivalentOnBase(t.Repo, t.Base, head)
+	if len(eq) == 0 {
+		return false
+	}
+	o.Equivalent, o.Unmeasured = equivNotes(eq), unmeasuredNote(eq, t.Base)
+	o.Merged, o.Reason = true, ""
+	return true
+}
+
 // constitutionLandRefusal is the sentence the sweep prints and the operator
 // acts on: the paths, the rule, and the commands that finish the job by hand
 // — none of which the launcher will run for them.
@@ -2265,6 +2312,59 @@ func constitutionLandRefusal(a *App, t *SessionTree, hit []string) string {
 		strings.Join(hit, ", "),
 		AbbrevHome(t.Repo), t.Base, t.Branch,
 		AbbrevHome(t.Repo), t.Branch, then)
+}
+
+// credentialDiffRefusal is the credential gate's other sentence: git would
+// not produce the diff, so what the branch adds was never read. Nothing lands
+// on an unread diff — constitutionOnBranch's rule one gate up, and the
+// credential class is the last one to make an exception for.
+//
+// The BRANCH is named and not the tip's sha, which is where this parts
+// company with the constitution gate's wording: this sentence is reached when
+// git refused the diff, so a sha read beside it is a sha nothing confirmed,
+// and the recipe in the sibling sentence acts on `base...branch` anyway.
+func credentialDiffRefusal(t *SessionTree, err error) string {
+	return fmt.Sprintf("git could not diff %s...%s in %s (%v) — what %s adds was never read, and nothing lands on an unread diff (ranger-base-ydtaz)",
+		t.Base, t.Branch, AbbrevHome(t.Repo), err, t.Branch)
+}
+
+// credentialLandRefusal is the sentence a landing refused for a credential
+// shape embeds in its merge-back bead (ranger-base-ydtaz; credentialland.go
+// has the gate, the reuse and the measurements). Produced HERE, like every
+// other merge refusal in this package, because mergereasonfloor_qa_test.go
+// derives the class of refusals by parsing this one file and fails closed on
+// a sentence written anywhere else.
+//
+// IT NAMES THE SHAPE AND NEVER THE BYTES. This string is embedded verbatim
+// in a bead by noteMergeBlocked and printed by every pass until the branch
+// moves, and the bytes it is about are suspected of being a credential — a
+// refusal that quoted them would have published the thing it refused into a
+// terminal, a log, the launcher's output and the bead graph. The shape's
+// description, the file and the line are what an operator opens; there is no
+// length and no digest beside them, because every further field is a
+// derivative of the value travelling the same route to save a reader one
+// `log -p`.
+//
+// AND IT PRESCRIBES BOTH REMEDIES, which is the one place this parts company
+// with constitutionLandRefusal's single recipe. The launcher cannot tell a
+// planted fixture from a live credential — 3 of main's last 600 commits are
+// the first kind (credentialland.go) and the incident was the second — and
+// the two answers are opposite: take it out of the branch and let the sweep
+// land it, or read it, decide it is a fixture, and fast-forward by hand. A
+// recipe that offered only one of those would be wrong half the time it is
+// read.
+//
+// It reports what this attempt DID — landed nothing, changed nothing — and
+// never that the branch still holds every commit (ranger-base-m3195/eq3ba):
+// the sentence is read out of a bead some unbounded time later, by which
+// point the branch may have been retired out from under it.
+func credentialLandRefusal(t *SessionTree, what, file string, line int) string {
+	return fmt.Sprintf("it adds %s %s, and a fast-forward would put that on %s — from where the next push puts it beyond recall, because rotation is the only fix for a credential that has left this box (ranger-base-ydtaz). Nothing was landed and nothing here was changed; the shape is named above and the bytes deliberately are not. To finish it: `git -C %s log -p %s...%s` to read the line, then EITHER take it out of %s and let the next pass land it, OR — if it is a planted fixture and not a credential — `git -C %s merge --ff-only %s`",
+		what, credentialAt(file, line),
+		t.Base,
+		AbbrevHome(t.Repo), t.Base, t.Branch,
+		t.Branch,
+		AbbrevHome(t.Repo), t.Branch)
 }
 
 // landCheckRefusal is the sentence a landing refused by the repo's own check

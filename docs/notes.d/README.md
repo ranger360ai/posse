@@ -8,6 +8,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 
 ## 2026-12
 
+- [ranger-base-ydtaz](ranger-base-ydtaz.md) — ranger-base-ydtaz — the landing gates read which paths a branch touches and never a line of what it says — 2026-12-26
 - [ranger-base-stb15](ranger-base-stb15.md) — A coverage check that states its own coverage — 2026-12-14
 - [ranger-base-9asz6](ranger-base-9asz6.md) — Two routes to a hooks dir, both of them scoped to a repo posse was told about — 2026-12-14
 

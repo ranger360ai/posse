@@ -1039,6 +1039,39 @@ func mergeBlockedCases() []mergeBlockedCase {
 				return why
 			},
 		},
+		{
+			// The belt over what the branch SAYS (ranger-base-ydtaz): a
+			// branch whose added lines carry a credential shape does not
+			// become main's. credentialland_qa_test.go is the gate's own
+			// arm; this row is the wording's, and what it adds is that the
+			// sentence promises the seat nothing about the branch.
+			name: "the branch adds a credential shape",
+			arm:  "beyond recall",
+			reason: func(t *testing.T) string {
+				a, _, tr := credLandTree(t)
+				commitIn(t, tr.Path, "note.md", credLandLine()+"\n", "s-1: a note")
+				return mergeBlockedReason(t, a, tr)
+			},
+		},
+		{
+			// credentialOnBranch's error arm, driven by calling it for the
+			// reason the constitution twin above gives: every way to break
+			// that one diff also breaks a gate above it, and the sentence is
+			// the same sentence.
+			name: "git would not produce the credential diff",
+			arm:  "adds was never read, and nothing lands",
+			reason: func(t *testing.T) string {
+				_, _, tr := credLandTree(t)
+				commitIn(t, tr.Path, "note.md", "the work\n", "s-1: the work")
+				broken := *tr
+				broken.Base = "no-such-base"
+				what, _, _, err := credentialOnBranch(&broken)
+				if err == nil {
+					t.Fatalf("fixture: the diff answered (what=%q), so this arm was not reached", what)
+				}
+				return credentialDiffRefusal(&broken, err)
+			},
+		},
 	}
 }
 
