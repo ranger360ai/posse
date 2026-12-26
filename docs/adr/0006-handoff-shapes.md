@@ -1,6 +1,6 @@
 # ADR 0006 — Handoffs carry explicit acceptance; verification stays batched
 
-*Status: accepted; simplified 2026-09-05 by operator ruling · inferred-intent removal landed 2026-09-06 (ranger-base-0ezn7) · escape doctrine amended 2026-09-06 by operator ruling (§1, §6; ranger-base-0f2zy) · pin write-freeze added 2026-09-10 by operator ruling (§7; ranger-base-7dh59) · verify-chain depth bound added 2026-11-09 (§3; ranger-base-ewnas) · the bound made reachable at any batch size 2026-11-09 (§3; ranger-base-rffxq) · owner: architect.*
+*Status: accepted; simplified 2026-09-05 by operator ruling · inferred-intent removal landed 2026-09-06 (ranger-base-0ezn7) · escape doctrine amended 2026-09-06 by operator ruling (§1, §6; ranger-base-0f2zy) · pin write-freeze added 2026-09-10 by operator ruling (§7; ranger-base-7dh59) · verify-chain depth bound added 2026-11-09 (§3; ranger-base-ewnas) · the bound made reachable at any batch size 2026-11-09 (§3; ranger-base-rffxq) · a prose-only close skips its verify, by operator ruling, 2026-12-26 (§3a; ranger-base-8ne4i) · owner: architect.*
 
 ## Context
 
@@ -85,6 +85,52 @@ of reads; giving up makes the count a floor, named on stderr, and a floor
 never escalates. No new write, field, edge or prose contract is added; the
 count is still read from the graph. If the bound is ever withdrawn, deleting
 the grouping undoes this.
+
+**3a. A close that shipped only prose files no verify bead, and every close
+says which rule decided it** (added 2026-12-26, operator ruling 2026-11-24,
+ranger-base-8ne4i: deterministic, printed, no model — Jev stays parked under
+ADR 0066 D4). Operator config `verify_skip:` is `off` (the default: today's
+rule exactly) or `prose`. Under `prose`, a candidate that survived the ci-red
+and rejection exemptions is SKIPPED only when all four hold, read in this
+order; the first that fails files the bead as today:
+
+1. **No always-verify label**: neither `security` nor `vuln-private`. A
+   vuln-private close's notes are exactly where a public tree leaks an open
+   hole (AGENTS.md), so prose is not safe there.
+2. **The close has its own commit**: git answers, and at least one commit on
+   the repo's checked-out branch has a subject that begins with the close's
+   id, the house's provenance spelling. No own commit (work landed in another
+   repository, or nothing landed) files.
+3. **Every commit that names it touches only prose**: every commit
+   `gitCommitsFor` reads (subject or body, at most `verifyCommitLimit`, and
+   one more than that files) touches only `docs/notes.d/**` and
+   `docs/adr/*.md`, with `.beads/` ignored and merges read against their
+   first parent. Another bead's commit that cites this id and touches code
+   makes it file: the rule errs toward filing, as §3's exemptions do.
+4. **No strand**: no `branch.<b>.posseBead` record for the id names a tip
+   that has NOT reached its base (§5's landing block, read positively).
+
+A skip is a handled candidate, so the watermark passes it. Its record is a
+comment on the close, `verify skipped: prose-only (<n> commits; ADR 0006
+§3a)`, plus the same line on stdout. That comment is read back (ADR 0073),
+and a write that did not land leaves the close pending for the next pass,
+never silently skipped. Each filed section gains one line, `verify rule:
+<reason>`, naming the first condition above that failed (`skip off`, `label
+security`, `no own commit`, `touches <first path>`, `trail over 10`, `strand
+<branch>`, `git could not say`). So every close says which rule fired, and
+that line is not a dedupe marker.
+
+Tests are not in the skip set, and no other markdown is either: a PID under
+`examples/agents/` is markdown whose deny list a process reads, and
+`AGENTS.md` and the runbooks are standing orders. Both were measured
+(Consequences). The ruling's third case, a verify of a verify, needs no rule
+of its own: a later-round close that shipped only prose skips like any
+other, and one that touched tests or code files. `verify_chain_max` stays as
+the backstop, unchanged. There is no suite-green clause. No per-close suite
+record exists, and the closer's own reading is the claim a verify checks.
+ADR 0088's landed check runs every door after every landing and files the
+red, and the doors are what read notes and ADR text. Turning it off is
+`verify_skip: off`. Deleting it is one predicate and one line per section.
 
 **4. Acceptance is explicit.** `closerDoneWhen` label/type-to-intent
 selection is REPLACED (landed 2026-09-06, ranger-base-0ezn7), and not by an
@@ -268,6 +314,65 @@ one close a week on a queue of this size, and that an operator answer is
 cheaper than the round it replaces. Read it as the count of `verify chain
 stopped:` question beads and how many were answered by filing one more
 verify bead by hand — if most were, the bound is one too low.
+
+MEASURED 2026-12-26 (ranger-base-8ne4i), the price of §3a, from
+`scripts/verify-skip-census.py`, which reads the store's database read-only
+and `main`'s log and prints ids and counts only. The window is the fortnight
+the ruling described, 2026-11-10 .. 11-24: 575 verify-labelled closes, 565
+of them answered by a verify bead. "A finding" means a live findings bead
+filed from that verify bead. The script attributes it to a close when the
+bead names the close, which over-counts in batches, so each attribution to a
+close the rule skips was then READ BY HAND for whether the finding escaped
+that close.
+
+- **The ruling's example (prose plus tests, `*.md` anywhere) skips 103 of
+  575 (17.9%).** The bundle attribution names 55 of the 101 verified. Read
+  by hand, **19 are confirmed escapes from the skipped close, 18 uncertain
+  and 18 not.** So the false-skip rate is 19% at least, and up to 37%. On the
+  same unread measure the skipped closes' 54% sits near the code class's 64%.
+  The findings are what this tree's tests are: pins with no witness, a pin
+  green with its fix removed, a census that reads part of its class. In this
+  tree a test-only close is a pin delivery, and pins are what a verifier
+  kills mutants against.
+- **Skipping a verify of a verify when it is test-only is the worst arm.**
+  Of those 103 closes, 45 were at round 1 or more, and 12 of the 19
+  confirmed escapes are among them (27%, against 7 of 58 at round 0). Fix
+  closes are where escapes concentrate.
+- **§3a as shipped skips 6 of 575 (1.0%), and 11 of 908 (1.2%) over
+  2026-10-27 .. 12-26.** In the ruling's window two of its six carry a
+  bundle attribution, and both findings escaped another close in the batch
+  (read by hand). **Zero confirmed false skips.** It buys little, and it is
+  the class the evidence clears.
+- **Where the verify load is**, in the ruling's window: 256 closes touch
+  non-test code, 131 carry `security`/`vuln-private`, 125 have no own commit
+  on this repo's `main` (work in other repositories, ops, decisions), and 55
+  touch tests. The large test-and-doc share the ruling saw is real, but it is
+  test-bearing, and that is the half that finds things.
+- **No path rule would have stopped the three chains that hit the bound.**
+  Two of the three lineages (k4vov, jw8bt) changed non-test code at every
+  round. The third (mqole) ran through test-only closes, which the example
+  rule would have cut, but the measurement above says those are the closes
+  that find things. The bound is the control for a drifting chain, and §3a
+  leaves it alone.
+- **The literal last fortnight (2026-12-12 .. 12-26) prices nothing.** It
+  has 103 closes, 95 of them with no own commit on `main` (two posse commits
+  landed in that window), no skippable close at all, and only two verify
+  beads closed, so there is no follow-through to read yet.
+
+ASSUMED: the hand reading is one reader's, and the 18 uncertain rows are
+uncertain because a batch bundle names its sources without saying which one
+a finding escaped. The census re-runs the counts; the hand reading is not
+re-runnable, and that is its limit.
+
+Rejected for §3a: the example rule's test arm (measured above: at least 19%
+confirmed false skips); skipping a test-only verify of a verify (27%);
+`*.md` anywhere as prose (PIDs and standing orders are markdown that
+something reads); a glob list in config (the measurement covers one set, and
+a glob knob is an unpriced rule per instance, so widening is a new census
+and a new row here); a label such as `docs` as the signal (the closer picks
+it, and a label alone never suppresses a control, as at ci-red); the
+closer's suite reading as a condition (prose, and the very claim being
+checked); a model judge (ADR 0066 D4, by ruling).
 
 Rejected: doing nothing (guessed policy); removing batching (known queue
 failure); bounding the depth in the VERIFIER's PID instead — a
