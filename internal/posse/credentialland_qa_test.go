@@ -34,6 +34,13 @@ package posse
 //   - and (8) is this change's own sources, which carry no line this gate
 //     would refuse — so the commit that edits them is not refused by the
 //     thing they implement.
+//   - EVERY COMMIT (9-12, ranger-base-b2hcd): a fast-forward lands commits,
+//     not a net tree, so a line a later commit takes back out is still
+//     refused (9); the refusal's own remedy is a rewrite and following it
+//     lands clean, while the old "take it out" route is refused (10); a
+//     merge is read as what the merge itself adds and nothing its parents
+//     carried (11); and an octopus, which no diff git writes can read, is
+//     an unread diff (12).
 
 import (
 	"os"
@@ -280,7 +287,7 @@ func TestQACredentialLandRefusesWhenGitWillNotProduceTheDiff(t *testing.T) {
 	broken := *tr
 	broken.Base = "refs/heads/no-such-base"
 
-	what, _, _, err := credentialOnBranch(&broken, refSHA(broken.Repo, broken.Branch))
+	what, _, _, _, err := credentialOnBranch(&broken, refSHA(broken.Repo, broken.Branch))
 	if err == nil {
 		t.Fatalf("an unreadable diff read as an answer (what=%q) — a gate that reads its own silence as green is the one failure this class cannot have", what)
 	}
@@ -322,5 +329,215 @@ func TestQACredentialLandDoesNotTripOnItsOwnSources(t *testing.T) {
 		if what, n := firstCredShape(strings.Split(string(b), "\n")); what != "" {
 			t.Errorf("%s:%d reads as %s, so the landing that edits this file is refused by the gate the file implements — compose the fixture out of pieces instead of writing it", rel, n, what)
 		}
+	}
+}
+
+// credLandBaseHolds reports whether the value is anywhere in the history the
+// base's tip reaches — the place a fast-forward puts a branch's commits, and
+// the thing the next push publishes.
+func credLandBaseHolds(t *testing.T, repo, base string) bool {
+	t.Helper()
+	return strings.Contains(mustGit(t, repo, "log", "-p", base), credLandValue)
+}
+
+// 9. A LINE A LATER COMMIT TAKES BACK OUT IS STILL REFUSED
+// (ranger-base-b2hcd). The net diff of base...tip holds no such line, but the
+// fast-forward lands the commit that does, and `log -p` on the base reads it.
+// MEASURED 2026-12-26 before this fix, both arms: Merged=true, Reason="", the
+// value on the base. Overwriting the file and deleting it are the two ways a
+// seat takes a line back out; the refusal must name the commit that ADDED
+// it, because the file and line it names are that commit's and not the tip's.
+func TestQACredentialLandReadsEveryCommitAndNotTheNetDiff(t *testing.T) {
+	t.Parallel()
+	for name, takeOut := range map[string]func(t *testing.T, dir string){
+		"overwritten": func(t *testing.T, dir string) {
+			commitIn(t, dir, "note.md", "nothing to see\n", "s-1: take it back out")
+		},
+		"deleted": func(t *testing.T, dir string) {
+			mustGit(t, dir, "rm", "-q", "note.md")
+			mustGit(t, dir, "commit", "-q", "-m", "s-1: delete it", "--", "note.md")
+		},
+	} {
+		t.Run(name, func(t *testing.T) {
+			a, repo, tr := credLandTree(t)
+			commitIn(t, tr.Path, "note.md", credLandLine()+"\n", "s-1: a note")
+			carrying := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+			takeOut(t, tr.Path)
+
+			o, err := MergeSessionWork(a, tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o.Merged {
+				t.Fatalf("a commit carrying a credential shape landed because a later commit removed the line: %+v", o)
+			}
+			if credLandBaseHolds(t, repo, "main") {
+				t.Errorf("the value is reachable from main after a refused landing")
+			}
+			for _, want := range []string{short(carrying), "at note.md:1", "an assigned secret"} {
+				if !strings.Contains(o.Reason, want) {
+					t.Errorf("the reason must carry %q (the carrying commit, where, which shape), got:\n%s", want, o.Reason)
+				}
+			}
+		})
+	}
+}
+
+// 10. THE REFUSAL'S OWN REMEDY IS NOT THE BYPASS (ranger-base-b2hcd). The
+// first branch of the sentence said "take it out of <branch> and let the
+// next pass land it", and a seat that did that with a new commit landed the
+// carrying commit on the next pass. Now: the sentence says rotate and
+// REWRITE, the new-commit route is refused again, and the rewrite the
+// sentence prescribes lands with nothing of the value on the base.
+func TestQACredentialLandRefusalsRemedyIsARewriteAndItLands(t *testing.T) {
+	t.Parallel()
+	a, repo, tr := credLandTree(t)
+	base := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+	commitIn(t, tr.Path, "note.md", credLandLine()+"\n", "s-1: a note")
+
+	o1, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o1.Merged {
+		t.Fatalf("pass 1 must refuse: %+v", o1)
+	}
+	for _, want := range []string{"rotate", "rewrite " + tr.Branch, "every commit is read"} {
+		if !strings.Contains(o1.Reason, want) {
+			t.Errorf("the remedy must carry %q, got:\n%s", want, o1.Reason)
+		}
+	}
+	if strings.Contains(o1.Reason, "take it out of") {
+		t.Errorf("the remedy still prescribes taking the line out, which a new commit does without taking it off the branch:\n%s", o1.Reason)
+	}
+
+	// The old remedy, followed literally: a new commit removing the line.
+	commitIn(t, tr.Path, "note.md", "nothing to see\n", "s-1: take out the line the gate named")
+	o2, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o2.Merged || credLandBaseHolds(t, repo, "main") {
+		t.Fatalf("a new commit removing the line landed the commit carrying it: %+v", o2)
+	}
+
+	// The remedy as it reads now: rewrite the branch so no commit carries it.
+	mustGit(t, tr.Path, "reset", "-q", "--hard", base)
+	commitIn(t, tr.Path, "note.md", "the note, with the secret read from the environment\n", "s-1: a note")
+	o3, err := MergeSessionWork(a, tr)
+	if err != nil || !o3.Merged {
+		t.Fatalf("the rewritten branch must land: %+v %v", o3, err)
+	}
+	if credLandBaseHolds(t, repo, "main") {
+		t.Errorf("the value is reachable from main after the rewrite landed")
+	}
+}
+
+// credLandMerge makes a merge commit of `parents` on the session branch
+// whose tree is the first parent's plus each named path checked out of the
+// later parents, plus `extra` written on top — commit-tree, for the reason
+// ciMergeChain gives (no unqualified commit), and the only way to spell a
+// merge that adds lines of its own without a conflict to resolve.
+func credLandMerge(t *testing.T, dir string, take map[string]string, extra map[string]string, parents ...string) string {
+	t.Helper()
+	for path, from := range take {
+		mustGit(t, dir, "checkout", from, "--", path)
+	}
+	for path, body := range extra {
+		write(t, filepath.Join(dir, path), body)
+		mustGit(t, dir, "add", "--", path)
+	}
+	tree := strings.TrimSpace(mustGit(t, dir, "write-tree"))
+	args := []string{"commit-tree", tree, "-m", "s-1: merge"}
+	for _, p := range parents {
+		args = append(args, "-p", p)
+	}
+	m := strings.TrimSpace(mustGit(t, dir, args...))
+	mustGit(t, dir, "reset", "-q", "--hard", m)
+	return m
+}
+
+// credLandSide is a commit on its own branch off `from`, adding one file,
+// with the session tree's HEAD put back where it was.
+func credLandSide(t *testing.T, dir, from, path, body string) string {
+	t.Helper()
+	was := strings.TrimSpace(mustGit(t, dir, "rev-parse", "HEAD"))
+	mustGit(t, dir, "checkout", "-q", "--detach", from)
+	commitIn(t, dir, path, body, "s-1: side "+path)
+	side := strings.TrimSpace(mustGit(t, dir, "rev-parse", "HEAD"))
+	mustGit(t, dir, "checkout", "-q", "--detach", was)
+	return side
+}
+
+// 11. A MERGE IS READ AS WHAT THE MERGE ITSELF ADDS. A plain `log -p` shows
+// a merge no diff at all, so a line a merge introduces — a conflict
+// resolution, or an "evil" merge — would be read by nothing; and reading a
+// merge against its first parent would re-read every line of main a seat
+// merged in, refusing every branch that ever merged a planted fixture. Both
+// halves, in one arm, because each alone passes over the other mistake.
+func TestQACredentialLandReadsWhatAMergeItselfAdds(t *testing.T) {
+	t.Parallel()
+	t.Run("a line the merge adds is refused", func(t *testing.T) {
+		a, _, tr := credLandTree(t)
+		base := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+		commitIn(t, tr.Path, "a.md", "a\n", "s-1: a")
+		first := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+		side := credLandSide(t, tr.Path, base, "b.md", "b\n")
+		m := credLandMerge(t, tr.Path, map[string]string{"b.md": side},
+			map[string]string{"note.md": credLandLine() + "\n"}, first, side)
+		mustGit(t, tr.Path, "update-ref", "refs/heads/"+tr.Branch, m)
+
+		o, err := MergeSessionWork(a, tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.Merged {
+			t.Fatalf("a merge adding a credential shape of its own landed: %+v", o)
+		}
+		if !strings.Contains(o.Reason, short(m)) {
+			t.Errorf("the refusal must name the merge that adds the line, %s:\n%s", short(m), o.Reason)
+		}
+	})
+	t.Run("a fixture the base already holds, merged in, lands", func(t *testing.T) {
+		a, repo, tr := credLandTree(t)
+		commitIn(t, tr.Path, "a.md", "a\n", "s-1: a")
+		first := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+		// main moves on carrying a planted fixture, already read and landed.
+		commitIn(t, repo, "fixture.md", credLandLine()+"\n", "main: a planted fixture")
+		main := strings.TrimSpace(mustGit(t, repo, "rev-parse", "main"))
+		m := credLandMerge(t, tr.Path, map[string]string{"fixture.md": main}, nil, first, main)
+		mustGit(t, tr.Path, "update-ref", "refs/heads/"+tr.Branch, m)
+
+		o, err := MergeSessionWork(a, tr)
+		if err != nil || !o.Merged {
+			t.Fatalf("a branch that merged in main's own fixture must land — the fixture is the base's, not the branch's: %+v %v", o, err)
+		}
+	})
+}
+
+// 12. AN OCTOPUS MERGE IS AN UNREAD DIFF. remerge is documented for
+// two-parent merges, and git writes no diff of an octopus's own: whatever it
+// adds would be read by nothing, so nothing lands — the credential gate's
+// unread-diff sentence, not a green.
+func TestQACredentialLandRefusesAnOctopusAsUnread(t *testing.T) {
+	t.Parallel()
+	a, _, tr := credLandTree(t)
+	base := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+	commitIn(t, tr.Path, "a.md", "a\n", "s-1: a")
+	first := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+	s1 := credLandSide(t, tr.Path, base, "b.md", "b\n")
+	s2 := credLandSide(t, tr.Path, base, "c.md", "c\n")
+	m := credLandMerge(t, tr.Path, map[string]string{"b.md": s1, "c.md": s2}, nil, first, s1, s2)
+	mustGit(t, tr.Path, "update-ref", "refs/heads/"+tr.Branch, m)
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Merged {
+		t.Fatalf("an octopus merge landed through a gate that cannot read what it adds: %+v", o)
+	}
+	if !strings.Contains(o.Reason, "adds was never read") {
+		t.Errorf("the refusal must be the unread-diff sentence, got:\n%s", o.Reason)
 	}
 }

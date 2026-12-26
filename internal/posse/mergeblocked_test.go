@@ -1093,7 +1093,7 @@ func mergeBlockedCases() []mergeBlockedCase {
 				commitIn(t, tr.Path, "note.md", "the work\n", "s-1: the work")
 				broken := *tr
 				broken.Base = "no-such-base"
-				what, _, _, err := credentialOnBranch(&broken, refSHA(broken.Repo, broken.Branch))
+				what, _, _, _, err := credentialOnBranch(&broken, refSHA(broken.Repo, broken.Branch))
 				if err == nil {
 					t.Fatalf("fixture: the diff answered (what=%q), so this arm was not reached", what)
 				}

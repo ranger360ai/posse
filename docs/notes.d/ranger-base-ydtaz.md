@@ -143,3 +143,9 @@ draft of the unread-diff sentence.
 ## Not closed here
 
 - ranger-base-i4c9y
+
+## Closed later
+
+- ranger-base-b2hcd: this gate read the NET diff of `base...tip`, so a line a
+  later commit removed landed in the commit that added it. It reads every
+  commit now; see that fragment.

@@ -1964,14 +1964,14 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 	// choose. Asked AFTER the constitution gate so a branch holding both
 	// keeps the refusal it has always had, and before every fast-forward
 	// below, which is both arms.
-	if what, file, line, err := credentialOnBranch(t, tip); err != nil {
+	if what, file, line, commit, err := credentialOnBranch(t, tip); err != nil {
 		o.Reason = credentialDiffRefusal(t, err)
 		return o, nil
 	} else if what != "" {
 		if alreadyOnBase(t, tip, &o) {
 			return o, nil
 		}
-		o.Reason = credentialLandRefusal(t, what, file, line)
+		o.Reason = credentialLandRefusal(t, what, file, line, commit)
 		return o, nil
 	}
 	// AND THE DETERMINISTIC HALF BESIDE IT (ranger-base-xvwfh, from the same
@@ -2468,9 +2468,9 @@ func constitutionLandRefusal(a *App, t *SessionTree, hit []string) string {
 // The BRANCH is named and not the tip's sha, which is where this parts
 // company with the constitution gate's wording: this sentence is reached when
 // git refused the diff, so a sha read beside it is a sha nothing confirmed,
-// and the recipe in the sibling sentence acts on `base...branch` anyway.
+// and the recipe in the sibling sentence acts on `base..branch` anyway.
 func credentialDiffRefusal(t *SessionTree, err error) string {
-	return fmt.Sprintf("git could not diff %s...%s in %s (%v) — what %s adds was never read, and nothing lands on an unread diff (ranger-base-ydtaz)",
+	return fmt.Sprintf("git could not read the commits of %s..%s in %s (%v) — what %s adds was never read, and nothing lands on an unread diff (ranger-base-ydtaz)",
 		t.Base, t.Branch, AbbrevHome(t.Repo), err, t.Branch)
 }
 
@@ -2495,21 +2495,33 @@ func credentialDiffRefusal(t *SessionTree, err error) string {
 // with constitutionLandRefusal's single recipe. The launcher cannot tell a
 // planted fixture from a live credential — 3 of main's last 600 commits are
 // the first kind (credentialland.go) and the incident was the second — and
-// the two answers are opposite: take it out of the branch and let the sweep
-// land it, or read it, decide it is a fixture, and fast-forward by hand. A
-// recipe that offered only one of those would be wrong half the time it is
-// read.
+// the two answers are opposite: rotate it and rewrite the branch so no
+// commit carries it, or read it, decide it is a fixture, and fast-forward by
+// hand. A recipe that offered only one of those would be wrong half the time
+// it is read.
+//
+// REWRITE, AND NEVER "TAKE IT OUT" (ranger-base-b2hcd). The first branch
+// used to read "take it out of <branch> and let the next pass land it", and
+// a seat that did exactly that — a new commit removing the line, which is
+// what AGENTS.md's "correct a bad commit with a NEW one" asks for anywhere
+// else — still had the line in the commit it came in on, which the
+// fast-forward lands and `log -p` on the base reads. The gate reads every
+// commit now, so that route is refused rather than landed; the sentence
+// says so out loud, because a refusal whose remedy is refused again is a
+// loop that teaches nothing. The COMMIT is named for the same reason: the
+// file and line are that commit's, and the branch tip may no longer have
+// them.
 //
 // It reports what this attempt DID — landed nothing, changed nothing — and
 // never that the branch still holds every commit (ranger-base-m3195/eq3ba):
 // the sentence is read out of a bead some unbounded time later, by which
 // point the branch may have been retired out from under it.
-func credentialLandRefusal(t *SessionTree, what, file string, line int) string {
-	return fmt.Sprintf("it adds %s %s, and a fast-forward would put that on %s — from where the next push puts it beyond recall, because rotation is the only fix for a credential that has left this box (ranger-base-ydtaz). Nothing was landed and nothing here was changed; the shape is named above and the bytes deliberately are not. To finish it: `git -C %s log -p %s...%s` to read the line, then EITHER take it out of %s and let the next pass land it, OR — if it is a planted fixture and not a credential — `git -C %s merge --ff-only %s`",
-		what, credentialAt(file, line),
-		t.Base,
+func credentialLandRefusal(t *SessionTree, what, file string, line int, commit string) string {
+	return fmt.Sprintf("commit %s adds %s %s, and a fast-forward puts every commit of %s on %s, not only its tip — from where the next push puts it beyond recall, because rotation is the only fix for a credential that has left this box (ranger-base-ydtaz). Nothing was landed and nothing here was changed; the shape is named above and the bytes deliberately are not. To finish it: `git -C %s log -p %s..%s` to read the line, then EITHER — if it is a credential — rotate it and rewrite %s so that no commit on it carries the line (a later commit that deletes it leaves it in %s, and every commit is read: ranger-base-b2hcd), OR — if it is a planted fixture and not a credential — `git -C %s merge --ff-only %s`",
+		short(commit), what, credentialAt(file, line),
+		t.Branch, t.Base,
 		AbbrevHome(t.Repo), t.Base, t.Branch,
-		t.Branch,
+		t.Branch, short(commit),
 		AbbrevHome(t.Repo), t.Branch)
 }
 

@@ -65,7 +65,11 @@ package posse
 // launcher lock: 31ms over a five-commit range (MEASURED 2026-12-26, this
 // box, warm), against a median of 174 added lines per landing over main's
 // last 40 (min 2, p90 834, max 1186). Against ADR 0087's 13-16s for the land
-// check on the replay arm alone, it is not a cost this path can feel.
+// check on the replay arm alone, it is not a cost this path can feel. The
+// per-commit read that replaced the net diff (ranger-base-b2hcd) is the same
+// order: 23-80ms against 22-72ms for the net diff over main's last 5
+// commits, and 92-205ms against 45-101ms over its last 40 (MEASURED
+// 2026-12-26, this box, warm, five runs each at a load average of 6-15).
 //
 // RESIDUALS, STATED. (1) A credential inside a BINARY blob is not seen: git
 // prints `Binary files … differ` and no `+` line, so there is nothing for
@@ -75,12 +79,28 @@ package posse
 // checkout never pass through this path, and neither does anything a push of
 // main carries that main did not get from a landing. (4) The table is the
 // table: a credential in no shape it knows lands exactly as it did before.
+//
+// AND ONE THAT WAS NOT STATED AND IS CLOSED (ranger-base-b2hcd): this gate
+// first read the NET diff of base...tip, so a line one commit added and a
+// later commit removed was in no diff it read, while the fast-forward put
+// the carrying commit on the base for `log -p` and the next push to read —
+// and the refusal's own "take it out of the branch" was that route.
+// credentialOnBranch now reads every commit in the range, and the refusal
+// says that a credential is rotated and the branch rewritten. And (5), not
+// closed here and named by its id alone:
+//
+//   - ranger-base-ckfau
 
-import "fmt"
+import (
+	"fmt"
+	"strings"
+)
 
-// credentialOnBranch names the FIRST credential shape in the lines this
-// branch would add to the base, as the shape's description, the file and the
-// new line number — never the bytes.
+// credentialOnBranch names the FIRST credential shape in the lines any
+// commit of this branch adds — the commits a fast-forward would put on the
+// base, read one at a time — as the shape's description, the file, the line
+// number in that commit's tree and the commit that carries it; never the
+// bytes.
 //
 // The error is constitutionOnBranch's second return in the shape this file
 // can carry: a diff that cannot be READ is an obstacle, reported as such,
@@ -94,10 +114,40 @@ import "fmt"
 // there (credentialLandRefusal, credentialDiffRefusal) and the mechanism
 // lives here.
 //
-// The three-dot form, so a base that moved on carrying somebody else's
-// credential-shaped fixture is not this branch's to answer for — the same
-// reason constitutionOnBranch uses it, and the thing that keeps this gate
-// off every landing once one such line is on main.
+// EVERY COMMIT AND NOT THE NET DIFF (ranger-base-b2hcd). This read
+// `diff base...tip`, the tree the branch adds up to — but a fast-forward
+// does not land a tree, it lands COMMITS, and `git log -p` on the base reads
+// every one of them. So a line one commit added and a later commit took back
+// out was in no diff this gate read and on the base after a green landing;
+// and since the refusal's own first remedy was "take it out of the branch",
+// a seat that followed it with a new commit — AGENTS.md's own "correct a bad
+// commit with a NEW one" — emptied the net diff and the next pass landed the
+// carrying commit unread (MEASURED 2026-12-26 by holden's probe, both the
+// overwrite and the delete arm). The subject is the commit, so each one is
+// read: `log --patch base..tip`, with memoryDiff's flags, through the same
+// firstCredShapeInDiff reader, one commit's diff at a time so the hit can
+// name the commit that carries it.
+//
+// The two-dot RANGE, which selects the commit set the three-dot diff did:
+// commits on the tip that the base cannot reach. A base that moved on
+// carrying somebody else's credential-shaped fixture is not this branch's to
+// answer for — constitutionOnBranch's reason — and neither is a commit of
+// the base's that a seat merged into its branch, since that commit is
+// reachable from the base and outside the range.
+//
+// MERGES ARE READ AS WHAT THE MERGE ITSELF ADDS (`--diff-merges=remerge`):
+// the merge's tree against git's own re-merge of its parents. That is
+// exactly the lines a conflict resolution or an "evil" merge introduces, and
+// nothing either parent carried — which the range already reads, commit by
+// commit, or the base already holds. A plain `log -p` shows a merge NO diff,
+// and first-parent would re-read every line of main a seat merged in; one is
+// a hole and the other refuses every branch that ever merged a fixture.
+//
+// `--root` because a branch may carry a root commit and `log.showRoot` is a
+// setting; `--no-show-signature` because `log.showSignature` is another; the
+// format is the marker alone, so no commit message reaches the reader. Every
+// other flag is memoryDiff's, taken from memoryDiff itself so the hardened
+// set stays written once.
 //
 // THE TIP IS THE CALLER'S AND IT IS THE BRANCH'S (ranger-base-jkbol), for the
 // reason constitutionOnBranch's is and with the same measurement behind it:
@@ -115,16 +165,55 @@ import "fmt"
 // them for the same reason scanMemoryChanges passes it: a context line is a
 // line this branch did not add, and firstCredShapeInDiff's line counter only
 // advances on `+`.
-func credentialOnBranch(t *SessionTree, tip string) (what, file string, line int, err error) {
+func credentialOnBranch(t *SessionTree, tip string) (what, file string, line int, commit string, err error) {
 	if tip == "" {
-		return "", "", 0, nil
+		return "", "", 0, "", nil
 	}
-	out, err := gitRaw(t.Repo, memoryDiff("--unified=0", t.Base+"..."+tip)...)
+	out, err := gitRaw(t.Repo, credentialLog("--unified=0", t.Base+".."+tip)...)
 	if err != nil {
-		return "", "", 0, err
+		return "", "", 0, "", err
 	}
-	f, n, w := firstCredShapeInDiff(string(out))
-	return w, f, n, nil
+	if len(out) > 0 && !strings.HasPrefix(string(out), credLandCommitMark) {
+		// Whatever came before the first marker would be read by nothing.
+		return "", "", 0, "", fmt.Errorf("the log of %s..%s did not start on a commit marker", t.Base, tip)
+	}
+	// Each commit's diff starts on a marker line the format writes and no
+	// diff line can begin with: git prefixes every content line with one of
+	// ` `, `+`, `-`, and every header line it writes with a keyword of its
+	// own. Read oldest first (`--reverse`), so the commit named is the one
+	// that put the line there.
+	//
+	// The marker line carries the parents too, for the one commit shape
+	// remerge cannot read: git documents it for TWO-parent merges, and an
+	// octopus shows no diff of its own at all. An octopus on a session
+	// branch is something no seat has ever made, so it is not read some
+	// other way — it is an unread diff, and nothing lands on one.
+	for _, chunk := range strings.Split("\n"+string(out), "\n"+credLandCommitMark)[1:] {
+		head, body, _ := strings.Cut(chunk, "\n")
+		ids := strings.Fields(head)
+		if len(ids) == 0 {
+			return "", "", 0, "", fmt.Errorf("a commit marker with no commit id in the log of %s..%s", t.Base, tip)
+		}
+		if len(ids) > 3 {
+			return "", "", 0, "", fmt.Errorf("%s is a merge of %d parents, and no diff git writes reads what an octopus merge adds", ids[0], len(ids)-1)
+		}
+		if f, n, w := firstCredShapeInDiff(body); w != "" {
+			return w, f, n, ids[0], nil
+		}
+	}
+	return "", "", 0, "", nil
+}
+
+// credLandCommitMark heads each commit in credentialLog's output.
+const credLandCommitMark = "posse-credland-commit "
+
+// credentialLog is memoryDiff's hardened argv as a per-commit `log --patch`
+// (credentialOnBranch says why each flag it adds is there).
+func credentialLog(rest ...string) []string {
+	return append([]string{"log",
+		"--format=" + credLandCommitMark + "%H %P",
+		"--patch", "--reverse", "--root", "--diff-merges=remerge", "--no-show-signature",
+	}, memoryDiff(rest...)[1:]...)
 }
 
 // credentialAt spells the hit for a sentence: the shape, and where to open
