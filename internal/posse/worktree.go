@@ -1936,6 +1936,35 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		o.Reason = credentialLandRefusal(t, what, file, line)
 		return o, nil
 	}
+	// AND THE DETERMINISTIC HALF BESIDE IT (ranger-base-xvwfh, from the same
+	// incident). The gate above reads what a commit CONTAINS, against a table
+	// that is a table; this one reads what every stray commit lacks. 869413b5
+	// "add note" came out of a seat whose bead was being worked in a different
+	// repository, and its posse worktree should have landed nothing — the one
+	// question that would have held it back is the one this shop answers a
+	// thousand times a day and no gate asked: which bead is this commit for.
+	// beadland.go has the measurements (600 of main's last 600 pass), the
+	// record it reads and the three residuals.
+	//
+	// Reported, never repaired, like every gate in this chain. The launcher
+	// cannot tell a stray commit from a seat that simply forgot the id, the
+	// two remedies are opposite — drop it, or re-message it and land — and
+	// only somebody who has read the commit can choose.
+	//
+	// Asked AFTER the credential gate so a branch holding both keeps the
+	// sharper refusal, and above the arm split with it: a gate that reads
+	// commits runs above the split (ADR 0101 D3), and the incident landed
+	// through the unreplayed fast-forward.
+	if sha, n, err := beadlessOnBranch(t); err != nil {
+		o.Reason = beadlessLogRefusal(t, err)
+		return o, nil
+	} else if sha != "" {
+		if alreadyOnBase(t, &o) {
+			return o, nil
+		}
+		o.Reason = beadlessLandRefusal(t, sha, n)
+		return o, nil
+	}
 	// A GENERATED FILE IS REPRODUCED, NEVER REPLAYED (ranger-base-7h8k4). The
 	// fast-forward below is the whole of the landing for a branch the base has
 	// not moved under, and three such landings in one day put a fragment on
@@ -2361,6 +2390,60 @@ func credentialDiffRefusal(t *SessionTree, err error) string {
 func credentialLandRefusal(t *SessionTree, what, file string, line int) string {
 	return fmt.Sprintf("it adds %s %s, and a fast-forward would put that on %s — from where the next push puts it beyond recall, because rotation is the only fix for a credential that has left this box (ranger-base-ydtaz). Nothing was landed and nothing here was changed; the shape is named above and the bytes deliberately are not. To finish it: `git -C %s log -p %s...%s` to read the line, then EITHER take it out of %s and let the next pass land it, OR — if it is a planted fixture and not a credential — `git -C %s merge --ff-only %s`",
 		what, credentialAt(file, line),
+		t.Base,
+		AbbrevHome(t.Repo), t.Base, t.Branch,
+		t.Branch,
+		AbbrevHome(t.Repo), t.Branch)
+}
+
+// beadlessLogRefusal is the bead gate's other sentence: git would not
+// enumerate the range, so which beads the branch's commits name was never
+// read. Nothing lands on an unread range — constitutionOnBranch's rule three
+// gates up, and this gate is the one that catches the commit no content
+// check can describe.
+//
+// The BRANCH is named and not the tip's sha, credentialDiffRefusal's choice
+// and for its reason: this sentence is reached when git refused the read, so
+// a sha beside it is a sha nothing confirmed, and the recipe in the sibling
+// sentence acts on `base..branch` anyway.
+func beadlessLogRefusal(t *SessionTree, err error) string {
+	return fmt.Sprintf("git could not list %s..%s in %s (%v) — which bead %s's commits name was never read, and nothing lands on an unread range (ranger-base-xvwfh)",
+		t.Base, t.Branch, AbbrevHome(t.Repo), err, t.Branch)
+}
+
+// beadlessLandRefusal is the sentence a landing refused for a commit naming
+// no bead embeds in its merge-back bead (ranger-base-xvwfh; beadland.go has
+// the gate, the record it reads and the measurements). Produced HERE, like
+// every other merge refusal in this package, because
+// mergereasonfloor_qa_test.go derives the class of refusals by parsing this
+// one file and fails closed on a sentence written anywhere else.
+//
+// IT NAMES THE SHA AND NEVER THE SUBJECT, which is credentialLandRefusal's
+// rule carried to a gate whose subject is not itself a credential. This
+// string is embedded verbatim in a bead by noteMergeBlocked and printed by
+// every pass until the branch moves, and a commit that cited no bead is a
+// commit nothing has vetted — its subject may be the very line the gate
+// above refuses to echo, which is precisely what 869413b5's was. The sha is
+// what `git log -p` opens and it cannot carry a value. The count is beside
+// it because one stray commit and a branch of twenty are different readings
+// and the operator acts on them differently.
+//
+// AND IT PRESCRIBES BOTH REMEDIES, credentialLandRefusal's split for the
+// same reason one class over: the launcher cannot tell a commit that belongs
+// to another repository's work from a seat that simply forgot the id in its
+// message, and the two answers are opposite — take the commit out of the
+// branch, or re-message it and land. A recipe offering one of them would be
+// wrong half the time it is read. `--ff-only` is the hand landing for the
+// second, because a message is not worth a rewrite of a branch somebody may
+// still be sitting in.
+//
+// It reports what this attempt DID — landed nothing, changed nothing — and
+// never that the branch still holds every commit (ranger-base-m3195/eq3ba):
+// the sentence is read out of a bead some unbounded time later, by which
+// point the branch may have been retired out from under it.
+func beadlessLandRefusal(t *SessionTree, sha string, n int) string {
+	return fmt.Sprintf("%s — a fast-forward would put work on %s that nothing in the graph accounts for, which is how a seat working another repo landed a stray commit here (ranger-base-xvwfh). Nothing was landed and nothing here was changed; the sha is named above and the subject deliberately is not. To finish it: `git -C %s log -p %s..%s` to read it, then EITHER take the commit out of %s and let the next pass land it, OR — if it belongs here and only its message is short — `git -C %s merge --ff-only %s`",
+		beadlessWhat(sha, n),
 		t.Base,
 		AbbrevHome(t.Repo), t.Base, t.Branch,
 		t.Branch,

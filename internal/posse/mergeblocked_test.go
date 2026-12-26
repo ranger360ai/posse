@@ -1072,6 +1072,39 @@ func mergeBlockedCases() []mergeBlockedCase {
 				return credentialDiffRefusal(&broken, err)
 			},
 		},
+		{
+			// The deterministic half beside it (ranger-base-xvwfh): a
+			// branch carrying a commit that names no bead does not become
+			// main's. beadland_qa_test.go is the gate's own arm; this row is
+			// the wording's, and what it adds is that the sentence promises
+			// the seat nothing about the branch.
+			name: "a commit in the landing names no bead",
+			arm:  "nothing in the graph accounts for",
+			reason: func(t *testing.T) string {
+				a, _, tr := beadLandTree(t)
+				commitIn(t, tr.Path, "note.md", "a note\n", "add note")
+				return mergeBlockedReason(t, a, tr)
+			},
+		},
+		{
+			// beadlessOnBranch's error arm, driven by calling it for the
+			// reason the two twins above give: every way to break that one
+			// read also breaks a gate above it, and the sentence is the same
+			// sentence.
+			name: "git would not list the landing's commits",
+			arm:  "was never read, and nothing lands on an unread range",
+			reason: func(t *testing.T) string {
+				_, _, tr := beadLandTree(t)
+				commitIn(t, tr.Path, "work.md", "the work\n", beadLandID+": the fix")
+				broken := *tr
+				broken.Base = "no-such-base"
+				sha, n, err := beadlessOnBranch(&broken)
+				if err == nil {
+					t.Fatalf("fixture: the range answered (sha=%q n=%d), so this arm was not reached", sha, n)
+				}
+				return beadlessLogRefusal(&broken, err)
+			},
+		},
 	}
 }
 

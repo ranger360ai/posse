@@ -93,7 +93,17 @@ func TestLandGateAsksTheTipADetachedTreesWorkIsOn(t *testing.T) {
 					t.Fatal(err)
 				}
 			}
-			commitIn(t, tr.Path, "fix.txt", "the work\n", "s-1: the fix")
+			// The subject names this arm's bead when it has one, because a
+			// dispatched seat's commit does and because the bead gate
+			// refuses a landing carrying a commit that names none
+			// (ranger-base-xvwfh, beadland.go). An arm with no bead is the
+			// population that gate stands down for, so the subject there is
+			// the one it always had.
+			subject := "s-1: the fix"
+			if c.bead != "" {
+				subject = c.bead + ": the fix"
+			}
+			commitIn(t, tr.Path, "fix.txt", "the work\n", subject)
 			if c.bead != "" {
 				if err := recordBead(tr.Repo, tr.Branch, c.bead); err != nil {
 					t.Fatal(err)

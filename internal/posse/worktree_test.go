@@ -1554,7 +1554,10 @@ func TestLandSessionTreesFinishesWhatAKillDeferred(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	commitIn(t, tr.Path, "fix.txt", "the work\n", "s-1: the fix")
+	// The subject names the bead the branch is stamped for, because that is
+	// what a dispatched seat commits and because the bead gate refuses a
+	// landing carrying a commit that names none (ranger-base-xvwfh).
+	commitIn(t, tr.Path, "fix.txt", "the work\n", "a-1: the fix")
 	// The stamp a dispatched launch writes (worktree.go recordBead): --land
 	// reads it and reports rather than lands a tree no record accounts for
 	// (ranger-base-atxe), which is its own pin below.
@@ -1601,7 +1604,9 @@ func TestLandWillNotTakeWorkNoBeadRecordAccountsFor(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	commitIn(t, recorded.Path, "recorded.txt", "accounted for\n", "s-recorded: the fix")
+	// Naming the bead, for the reason the note in
+	// TestLandSessionTreesFinishesWhatAKillDeferred gives.
+	commitIn(t, recorded.Path, "recorded.txt", "accounted for\n", "a-1: the fix")
 	if err := recordBead(recorded.Repo, recorded.Branch, "a-1"); err != nil {
 		t.Fatal(err)
 	}

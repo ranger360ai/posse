@@ -183,6 +183,17 @@ stall that day, and every one of them a typing habit.
   refuse a commit but never opens its message file for write, so a
   trailer-less commit is a message that was written without one, never a
   route that ate one. Type it; do not rewrite history that lacks it.
+  **The id half is enforced at the LANDING now, not at the commit**
+  (ranger-base-xvwfh): the launcher refuses to fast-forward a branch carrying
+  a commit whose message cites no bead from your store, names the sha and
+  never the subject, and files the usual merge-back bead. It reads the whole
+  MESSAGE, so provenance in the body counts — MEASURED 2026-12-26, 600 of
+  main's last 600 commits pass and 596 would pass a subject-only rule. A seat
+  tree with no `branch.<b>.posseBead` record is not judged at all, so this
+  binds dispatched work and never the shared checkout. If it refuses you, the
+  remedy is in the refusal: drop the commit, or land the branch by hand once
+  somebody has read it. 869413b5 is why — a stray commit from a seat working
+  another repo, which every other landing gate passed green.
   **The `git log --grep <id>` promise is scoped the same way it is earned**
   (ADR 0022): it holds unconditionally in a session worktree; in the shared
   checkout it holds only for a file with one in-flight writer, and NOTES.md

@@ -892,7 +892,11 @@ func TestKillDefersTheLandingWhileALauncherRuns(t *testing.T) {
 		t.Fatal(err)
 	}
 	m, _ := b.readMeta("s1")
-	commitIn(t, m.Dir, "fix.txt", "the work\n", "s1: the fix")
+	// The subject names the bead the branch is about to be stamped for,
+	// because that is what a dispatched seat commits and because the bead
+	// gate refuses a landing carrying a commit that names none
+	// (ranger-base-xvwfh, beadland.go).
+	commitIn(t, m.Dir, "fix.txt", "the work\n", "a-1: the fix")
 	// What a dispatched launch stamps (herdrback.go), spelled here because
 	// CreateSession with a Bead also drags in the ADR 0015 promotion
 	// refusal, which this test is not about. Without it the catch-up below
@@ -960,7 +964,9 @@ func TestQADetachedRelaunchStillLandsTheSessionsWork(t *testing.T) {
 	if !ok || before.Branch == "" {
 		t.Fatalf("the session got no tree: %+v", before)
 	}
-	commitIn(t, before.Dir, "fix.txt", "the persona's work\n", "s-detached: the fix")
+	// Naming the bead for the reason the note in
+	// TestKillDefersTheLandingWhileALauncherRuns gives (ranger-base-xvwfh).
+	commitIn(t, before.Dir, "fix.txt", "the persona's work\n", "a-1: the fix")
 	if err := recordBead(before.Repo, before.Branch, "a-1"); err != nil {
 		t.Fatal(err) // see the note in TestKillDefersTheLandingWhileALauncherRuns
 	}
