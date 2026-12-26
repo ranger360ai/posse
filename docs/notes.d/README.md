@@ -18,6 +18,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-ir5rx](ranger-base-ir5rx.md) — internal/treepins' +80%: two tests, neither of them new (ranger-base-ir5rx) — 2026-12-26
 - [ranger-base-cm5ts](ranger-base-cm5ts.md) — The seventh delegated `posse upgrade`: the wall number reproduces, and the treepins step is confirmed to be the package (ranger-base-cm5ts) — 2026-12-26
 - [ranger-base-b2hcd](ranger-base-b2hcd.md) — ranger-base-b2hcd — the credential gate reads every commit, because a fast-forward lands every commit — 2026-12-26
+- [ranger-base-8jxnl](ranger-base-8jxnl.md) — The 61s arm: a wait for a line that was never coming (ranger-base-8jxnl) — 2026-12-26
 - [ranger-base-stb15](ranger-base-stb15.md) — A coverage check that states its own coverage — 2026-12-14
 - [ranger-base-9asz6](ranger-base-9asz6.md) — Two routes to a hooks dir, both of them scoped to a repo posse was told about — 2026-12-14
 

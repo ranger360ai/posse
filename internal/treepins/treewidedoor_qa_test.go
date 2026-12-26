@@ -4656,6 +4656,37 @@ const twdExcludedRouteSuite = "make test"
 // ended. Not a quiet-box reading, which is worth knowing before a row is read
 // as a budget rather than as a floor clearance.
 //
+// AND THE TWO ROWS CAME BACK DOWN (ranger-base-8jxnl, the bead the paragraph
+// above filed). Arm 22 of scripts/suite-lock.sh's self-test waited for the
+// queued announcement alone, so on a lock that hands out the slot — which is
+// what both mutants below make — the announce was never coming and the arm
+// spent the whole 60s fork backstop before failing. It waits for the announce
+// OR for the acquire's own marker now, and MEASURED 2026-12-26, same box, one
+// unfiltered warm queued run of the whole package (266.62s wall, 541 tests
+// reported, 14:08:09-14:15:36 EST):
+//
+//	TestQATheQueuedArmsFailOnEvidenceAndNotOnASlowFork  92.94 → 34.01
+//	TestQATheSuiteQueueSelfTestCanFail                  44.77 →  4.66
+//
+// 137.71s of this table became 38.67s, and those are the only two rows this
+// re-pricing moves.
+//
+// THE OTHER NINE ARE NOT RE-READ FROM THAT RUN, and the reason is this table's
+// own rule. It ran at a one-minute load average of 7.6-21.5 with BOTH slots
+// held by sibling suites for part of it, against the 5.7-7.2 of the reading
+// above, and the two race-arm rows — which compile internal/posse's three arms
+// and are the only CPU-bound members here — read 35.80s and 36.00s in it
+// against 3.61s and 3.47s, a 10x that is the box and not the code. Summed test
+// time was 419.9s against 336.6s for the same package. Moving a row on that
+// reading would write the load into the table, which is the mistake
+// ranger-base-lznlx made one layer up.
+//
+// The two rows above are safe to move on it because they are SLEEP-bound, and
+// the run says so itself: each read within 2% of its `-run` reading taken at a
+// different load an hour earlier (33.41s and 4.82s), while the race-arm pair
+// moves 4x between those same two shapes. A row whose quantity does not track
+// the box is one a contended run can still price.
+//
 // THE AMENDMENT EARNED ITS KEEP HERE. The two race-arm rows read 15.35s and
 // 15.25s under `-run` against 3.61s and 3.47s in the run above — a `-run`
 // reading is a different quantity and cannot move a row (D2 as amended,
@@ -4663,8 +4694,8 @@ const twdExcludedRouteSuite = "make test"
 // in the same pass that corrected the two that really moved.
 // TestQATheTreeWideDoorsReportRealDrift, still not here, reads 25.65s.
 var twdTreepinsExcluded = map[string]twdExcluded{
-	"TestQATheQueuedArmsFailOnEvidenceAndNotOnASlowFork":               {92.94, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
-	"TestQATheSuiteQueueSelfTestCanFail":                               {44.77, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQATheQueuedArmsFailOnEvidenceAndNotOnASlowFork":               {34.01, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQATheSuiteQueueSelfTestCanFail":                               {4.66, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
 	"TestQATheSelfTestsDiskArmsDoNotContradictEachOtherWhenAForkFails": {12.04, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
 	"TestQASuiteLockStrictArmFailsWhenTheQueuedPathKillsTheWrapper":    {11.81, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
 	"TestQATheSuiteQueueStillProvesItQueues":                           {9.46, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},

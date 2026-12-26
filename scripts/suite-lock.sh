@@ -2152,7 +2152,31 @@ STRICT
 		POSSE_SUITE_LOCK_DIR="$hd" POSSE_SUITE_SLOTS=1 POSSE_SUITE_LOCK_WAIT=1 POSSE_SUITE_LOCK_POLL=3 \
 			"$tmp/holder.sh" "$SUITE_LOCK_LIB" "$tmp/m33" "$tmp/hold33" go test -timeout 25m ./... &
 		h33=$!
-		if ! wait_log "$tmp/m33.log" 'waiting for suite lock' "$fork_s"; then
+		# WAIT FOR THE ANNOUNCE OR FOR THE ACQUIRE ITSELF, whichever lands
+		# first, which is exactly `wait_answer`'s question
+		# (ranger-base-8jxnl). A `wait_log` for the announce alone can only
+		# end two ways: the announce, or the whole backstop. On a lock that
+		# hands out the slot nothing ever queues, so the announce is never
+		# coming and this arm spent `fork_s` in full before printing the
+		# failure it could print at second one — MEASURED 2026-12-26, this
+		# box: with `_suite_lock_flock` stubbed to `return 0` (the mutation
+		# TestQATheSuiteQueueSelfTestCanFail plants) the whole self-test took
+		# 65s, every arm but this one reported by 4s, and 61 of those seconds
+		# were this line. internal/treepins runs two MUTATED copies of this
+		# script, so every seat paid it through `make test`.
+		#
+		# The marker is positive evidence of the same fact: the holder writes
+		# it only once `suite_lock_acquire` has RETURNED, so once it exists
+		# there is no announce left to be stale from and the arm is already
+		# decided. The clean path is untouched — on a real queue the announce
+		# reaches the log a whole poll interval before the acquire returns,
+		# strictly ordered inside the one process (holder.sh redirects the
+		# acquire's stderr to `$marker.log` and writes `$marker` after it), so
+		# `wait_answer` still returns on the announce and never on the marker.
+		# NOT a smaller backstop: `fork_s` is 60 for ranger-base-4psg2's
+		# reasons and this arm still gets all of it when the fork is merely
+		# slow.
+		if ! wait_answer "$tmp/m33" "$fork_s" || ! log_has "$tmp/m33.log" 'waiting for suite lock'; then
 			bad "$arm22" "the waiter never queued, so there is no announce to be stale from: $(tr '\n' '|' <"$tmp/m33.log" 2>/dev/null)"
 		else
 			# Inside the 3s sleep the announce just entered.
