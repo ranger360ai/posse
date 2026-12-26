@@ -41,6 +41,18 @@ package posse
 //     merge is read as what the merge itself adds and nothing its parents
 //     carried (11); and an octopus, which no diff git writes can read, is
 //     an unread diff (12).
+//   - THE RANGE AND ITS TRAVERSAL (13-15, ranger-base-lj4o3): three lines of
+//     credentialOnBranch's that 1-12 all stayed green without. The
+//     traversal walks second parents, so a commit reachable from the tip
+//     only through a merge's second parent is read (13); the range is
+//     two-dot and not symmetric, so a base that moved on carrying somebody
+//     else's fixture does not refuse every landing (14); and `--reverse` is
+//     what makes the commit the refusal names the one that put the line
+//     there (15). 13 and 14 are opposite failures of the same `log`
+//     invocation, which is why neither alone would have been enough. Two of
+//     the three are credentialLog's argv, which the push-time gate shares
+//     (pushcredential.go, ranger-base-i4c9y), so pinning them here pins the
+//     reader for both gates; the range in 14 is credentialOnBranch's own.
 
 import (
 	"os"
@@ -541,5 +553,109 @@ func TestQACredentialLandRefusesAnOctopusAsUnread(t *testing.T) {
 	}
 	if !strings.Contains(o.Reason, "adds was never read") {
 		t.Errorf("the refusal must be the unread-diff sentence, got:\n%s", o.Reason)
+	}
+}
+
+// 13. A COMMIT REACHABLE ONLY THROUGH A MERGE'S SECOND PARENT IS READ
+// (ranger-base-lj4o3). The range-traversal is what says second parents are
+// walked at all, and nothing above said so: with `--first-parent` on
+// credentialLog's argv every arm 1-12 stays green — `--diff-merges=remerge`
+// still governs the merge's OWN diff, which is why :138-145's first-parent
+// sentence does not cover this — while a side commit carrying a credential
+// shape lands, because the only path from the tip to it runs through the
+// merge's second parent and the merge itself adds nothing. That is
+// ranger-base-ydtaz's own defect class back, silently. The fast-forward
+// lands that commit, so the gate reads it.
+//
+// Arm 11 does not reach it: its first subtest puts the line in the MERGE and
+// its second puts it on a commit the base already holds.
+func TestQACredentialLandReadsACommitReachableOnlyThroughASecondParent(t *testing.T) {
+	t.Parallel()
+	a, repo, tr := credLandTree(t)
+	base := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+	commitIn(t, tr.Path, "a.md", "a\n", "s-1: a")
+	first := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+	// The side commit carries the line, and it is on no branch of the base.
+	side := credLandSide(t, tr.Path, base, "note.md", credLandLine()+"\n")
+	// A clean merge that adds nothing of its own: the remerge diff is empty,
+	// so the merge commit itself is not what the gate can refuse.
+	m := credLandMerge(t, tr.Path, map[string]string{"note.md": side}, nil, first, side)
+	mustGit(t, tr.Path, "update-ref", "refs/heads/"+tr.Branch, m)
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Merged {
+		t.Fatalf("a commit carrying a credential shape landed because it is reachable only through a merge's second parent: %+v", o)
+	}
+	if credLandBaseHolds(t, repo, "main") {
+		t.Errorf("the value is reachable from main after a refused landing")
+	}
+	for _, want := range []string{short(side), "at note.md:1", "an assigned secret"} {
+		if !strings.Contains(o.Reason, want) {
+			t.Errorf("the reason must carry %q (the side commit that carries it, where, which shape), got:\n%s", want, o.Reason)
+		}
+	}
+}
+
+// 14. A BASE THAT MOVED ON CARRYING SOMEBODY ELSE'S FIXTURE STILL LANDS
+// (ranger-base-lj4o3). :131-137 says the two-dot RANGE is what keeps this
+// gate off every landing once a credential-shaped fixture is on main, and no
+// arm reached the case: with `base...tip` — a symmetric difference — every
+// arm 1-12 stays green while a branch that adds nothing at all is refused
+// over a base that moved on, so every landing in the instance is blocked by
+// one fixture commit that is not any branch's to answer for. The opposite
+// failure to arm 13 and just as unreadable from the outside.
+//
+// Arm 4 does not reach it: it plants the fixture BEFORE the session tree
+// exists, so the fixture commit is reachable from the branch too and falls
+// out of a symmetric difference either way. Arm 11's second subtest merges
+// main in, which is the same thing.
+func TestQACredentialLandLandsOverABaseThatMovedOnCarryingAFixture(t *testing.T) {
+	t.Parallel()
+	a, repo, tr := credLandTree(t)
+	commitIn(t, tr.Path, "work.md", "ordinary\n", "s-1: ordinary work")
+	// main moves on AFTER the branch was cut, and the branch never merges it.
+	commitIn(t, repo, "fixture.md", credLandLine()+"\n", "main: a planted fixture")
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !o.Merged {
+		t.Errorf("a branch that adds no shape must land over a base that MOVED ON carrying one — this gate is refusing every landing over somebody else's fixture:\n%s", o.Reason)
+	}
+}
+
+// 15. THE REFUSAL NAMES THE COMMIT THAT PUT THE LINE THERE
+// (ranger-base-lj4o3). :183 claims `--reverse` buys exactly that, and no arm
+// had TWO carrying commits, so nothing could tell oldest-first from
+// newest-first: with `--reverse` dropped every arm 1-12 stays green while the
+// refusal names the NEWEST carrier and that commit's file:line — sending a
+// reader who has just been told to rotate and rewrite to the wrong commit.
+func TestQACredentialLandNamesTheOldestCarrier(t *testing.T) {
+	t.Parallel()
+	a, _, tr := credLandTree(t)
+	commitIn(t, tr.Path, "one.md", credLandLine()+"\n", "s-1: first carrier")
+	first := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+	commitIn(t, tr.Path, "two.md", credLandLine()+"\n", "s-1: second carrier")
+	second := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Merged {
+		t.Fatalf("two carrying commits landed: %+v", o)
+	}
+	if !strings.Contains(o.Reason, short(first)) {
+		t.Errorf("the refusal must name the OLDEST carrier %s (one.md), got:\n%s", short(first), o.Reason)
+	}
+	if strings.Contains(o.Reason, short(second)) {
+		t.Errorf("the refusal names the NEWEST carrier %s, so the commit it names is not the one that put the line there:\n%s", short(second), o.Reason)
+	}
+	if !strings.Contains(o.Reason, "at one.md:1") {
+		t.Errorf("the refusal must point at one.md:1, the oldest carrier's own file and line, got:\n%s", o.Reason)
 	}
 }
