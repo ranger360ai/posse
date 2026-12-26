@@ -4631,18 +4631,49 @@ const twdExcludedRouteSuite = "make test"
 // path, so it stays inside the door rather than being priced out of it; what
 // ADR 0098 bought was a door over the pins nobody names, not a cheaper
 // register.
+//
+// RE-PRICED 2026-12-26 (ranger-base-ir5rx), and the re-read is the finding.
+// Every row above was measured 2026-11-14 and nothing re-derives a row, so the
+// table sat five weeks and 2.9x stale through the exact window it should have
+// reported: **72.32s became 207.13s**, of the package's 336.6s of summed test
+// time, eleven tests of 543. Two rows are the whole of it —
+// TestQATheQueuedArmsFailOnEvidenceAndNotOnASlowFork 25.20 → 92.94 and
+// TestQATheSuiteQueueSelfTestCanFail 3.00 → 44.77, together 48.7% of the
+// package's 282.80s wall — because scripts/suite-lock.sh's self-test gained
+// five arms (18-22) between 65d90a5 and 6a68c965 and those two run MUTATED
+// copies of it, where the newest arm waits out its whole 60s fork backstop.
+// The cause is ranger-base-8jxnl and the seconds here should come back down
+// when it lands. ranger-base-jgq56 read the package at 300.1s and could not
+// say why; the arithmetic that hid it was this table's own, because
+// 67.7-85.3s of door plus 72s of priced-out tests says the package is 160s.
+//
+// Same run shape as the rows it replaces and the one D2 as amended demands:
+// one unfiltered, warm-cache, queued run of the whole package
+// (`scripts/test-times.sh go test ./internal/treepins -timeout 25m -count=1
+// -v`, 282.80s wall, 543 tests), on this box, 13:45:36-13:50:19 EST, at a
+// one-minute load average of 5.7-7.2 — queued 915s and then on slot 2, so a
+// sibling suite held the other slot at its start; both read free 58s after it
+// ended. Not a quiet-box reading, which is worth knowing before a row is read
+// as a budget rather than as a floor clearance.
+//
+// THE AMENDMENT EARNED ITS KEEP HERE. The two race-arm rows read 15.35s and
+// 15.25s under `-run` against 3.61s and 3.47s in the run above — a `-run`
+// reading is a different quantity and cannot move a row (D2 as amended,
+// ranger-base-a7sqc), and taken for one it would have inflated the pair by 4x
+// in the same pass that corrected the two that really moved.
+// TestQATheTreeWideDoorsReportRealDrift, still not here, reads 25.65s.
 var twdTreepinsExcluded = map[string]twdExcluded{
-	"TestQATheQueuedArmsFailOnEvidenceAndNotOnASlowFork":               {25.20, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
-	"TestQATheSelfTestsDiskArmsDoNotContradictEachOtherWhenAForkFails": {11.78, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
-	"TestQASuiteLockStrictArmFailsWhenTheQueuedPathKillsTheWrapper":    {6.11, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
-	"TestQATheWrapperStillExplainsAFullDiskAndABrokenStdBuild":         {5.98, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
-	"TestQASuiteLockSelfTestIgnoresAnAmbientPosseEnvironment":          {4.06, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
-	"TestQATheFilteredRunArmFailsOnEvidenceAndNotOnATimeout":           {4.03, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
-	"TestQATheSuiteQueueStillProvesItQueues":                           {4.01, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
-	"TestQATheSuiteQueueSelfTestCanFail":                               {3.00, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
-	"TestQAEveryRaceArmCandidateTestIsCompiledIntoSomeArm":             {2.91, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
-	"TestQATheRaceArmCensusRefusesTheWrongShapes":                      {2.85, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
-	"TestQABdArgvGateResolvesTheVerb":                                  {2.39, twdExcludedBoxD1, "2026-11-14", twdExcludedRouteSuite},
+	"TestQATheQueuedArmsFailOnEvidenceAndNotOnASlowFork":               {92.94, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQATheSuiteQueueSelfTestCanFail":                               {44.77, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQATheSelfTestsDiskArmsDoNotContradictEachOtherWhenAForkFails": {12.04, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQASuiteLockStrictArmFailsWhenTheQueuedPathKillsTheWrapper":    {11.81, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQATheSuiteQueueStillProvesItQueues":                           {9.46, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQATheFilteredRunArmFailsOnEvidenceAndNotOnATimeout":           {9.27, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQASuiteLockSelfTestIgnoresAnAmbientPosseEnvironment":          {9.08, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQATheWrapperStillExplainsAFullDiskAndABrokenStdBuild":         {6.42, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQABdArgvGateResolvesTheVerb":                                  {4.26, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQAEveryRaceArmCandidateTestIsCompiledIntoSomeArm":             {3.61, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
+	"TestQATheRaceArmCensusRefusesTheWrongShapes":                      {3.47, twdExcludedBoxD1, "2026-12-26", twdExcludedRouteSuite},
 }
 
 // twdComplementRuns reports whether the complement door runs every pin one
