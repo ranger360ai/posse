@@ -1,0 +1,402 @@
+//go:build posse_arm2
+
+package posse
+
+// FREEZE (ADR 0102 D1-D2, bead ranger-base-miei8): the store, the two
+// refusals, and the authority. Arm 2 beside pause_test.go, because a freeze
+// is a scoped pause and every claim here is one of §3's held one label at a
+// time.
+//
+// The bead's own "done when" is the three headings below: the verbs
+// round-trip, both refusals are tested, and a non-authorised persona is
+// refused with PauseActor's message.
+//
+// Not here, by slice: the one-hop predicate and the dispatch gate (D3/D5,
+// ranger-base-6moz5) and verify-after's carry (D4, ranger-base-wpiwa). This
+// file asserts only what this slice can be held to — that the store says
+// what was typed and refuses what D1 and D2 say it must.
+
+import (
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+	"time"
+)
+
+var freezeAt = time.Date(2026, 12, 26, 11, 30, 0, 0, time.UTC)
+
+// frozen writes the file the way `posse freeze` would, without going through
+// the command.
+func frozen(t *testing.T, a *App, by, label, why string) Freeze {
+	t.Helper()
+	f, err := WriteFreeze(a, by, label, why, freezeAt, os.Stderr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	return f
+}
+
+// ─── the verbs round-trip ────────────────────────────────────────────────────
+
+func TestWriteFreezeRoundTrips(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	f := frozen(t, a, "coordinator", "frozen-upstream", "the operator froze all work on it")
+	if !f.Present || f.Label != "frozen-upstream" || f.By != "coordinator" || f.Why != "the operator froze all work on it" {
+		t.Fatalf("stored freeze = %+v", f)
+	}
+	if f.At != "2026-12-26T11:30:00Z" {
+		t.Errorf("at = %q, want the handed-in clock in UTC RFC3339", f.At)
+	}
+	// One file per label (D1), and the label IS the filename — which is what
+	// makes a thaw addressable and why the token refusal below has to exist.
+	if _, err := os.Stat(filepath.Join(FreezeDir(a), "frozen-upstream.yaml")); err != nil {
+		t.Errorf("state/freeze/<label>.yaml is the store of record: %v", err)
+	}
+	if got := ReadFreeze(a, "frozen-upstream"); got != f {
+		t.Errorf("ReadFreeze = %+v, want %+v", got, f)
+	}
+	if got := ReadFreeze(a, "frozen-other"); got.Present {
+		t.Errorf("a label nobody froze reads as frozen: %+v", got)
+	}
+}
+
+// "The directory being gone means nothing is frozen" (D1), and the listing
+// is sorted by label so two renderings of one shop cannot disagree about the
+// order.
+//
+// The ORDER half of this is not a pin and says so: os.ReadDir already sorts
+// by filename, so deleting ReadFreezes' own sort.Slice leaves this green
+// (MEASURED 2026-12-26). What it does hold is the membership — an absent
+// directory, a non-.yaml file and a directory named `*.yaml` are each not a
+// freeze — and that the label comes off the FILENAME, which is the one thing
+// `posse thaw` can address.
+func TestReadFreezesIsEveryFreezeSortedByLabel(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	if fs := ReadFreezes(a); len(fs) != 0 {
+		t.Fatalf("with no state/freeze dir, nothing is frozen: %+v", fs)
+	}
+	for _, l := range []string{"frozen-zeta", "frozen-alpha", "frozen-mid"} {
+		frozen(t, a, PauseOperator, l, "why "+l)
+	}
+	// A file that is not a freeze, and a directory: neither is a freeze.
+	os.WriteFile(filepath.Join(FreezeDir(a), "notes.txt"), []byte("by: nobody\n"), 0o644)
+	os.MkdirAll(filepath.Join(FreezeDir(a), "sub.yaml"), 0o755)
+
+	fs := ReadFreezes(a)
+	var got []string
+	for _, f := range fs {
+		got = append(got, f.Label)
+		if !f.Present || f.Why != "why "+f.Label {
+			t.Errorf("listed freeze lost its fields: %+v", f)
+		}
+	}
+	if want := []string{"frozen-alpha", "frozen-mid", "frozen-zeta"}; strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("ReadFreezes = %v, want %v", got, want)
+	}
+}
+
+// A thaw is "the whole undo" (D1) and it has to be idempotent, for resume's
+// reason: an off switch that can fail is one more thing to get right while
+// the work is stopped. It names what it lifted so `posse thaw` can print it,
+// and it lifts ONE label — a thaw that took the directory would be a thaw
+// racing every other freeze.
+func TestClearFreezeIsIdempotentAndLiftsOneLabel(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	if f, err := ClearFreeze(a, "frozen-upstream"); err != nil || f.Present {
+		t.Fatalf("thawing an unfrozen label = (%+v, %v), want no freeze and no error", f, err)
+	}
+	frozen(t, a, "coordinator", "frozen-upstream", "waiting on the operator")
+	frozen(t, a, "coordinator", "frozen-sibling", "the same ruling")
+
+	f, err := ClearFreeze(a, "frozen-upstream")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !f.Present || f.By != "coordinator" || f.Label != "frozen-upstream" {
+		t.Errorf("a thaw must name the freeze it lifted, got %+v", f)
+	}
+	if _, err := os.Stat(FreezePath(a, "frozen-upstream")); !os.IsNotExist(err) {
+		t.Errorf("the freeze file is still there after the thaw: %v", err)
+	}
+	if !ReadFreeze(a, "frozen-sibling").Present {
+		t.Error("a thaw lifted a freeze it was not asked to lift")
+	}
+	if f, err := ClearFreeze(a, "frozen-upstream"); err != nil || f.Present {
+		t.Fatalf("the second thaw = (%+v, %v), want no freeze and no error", f, err)
+	}
+}
+
+// The why is mandatory, for the pause's reason: it is what every pass
+// holding a bead under the label prints, and the file shape is what makes a
+// recorded why a metric rather than a hope.
+func TestWriteFreezeRefusesAReasonlessStop(t *testing.T) {
+	t.Parallel()
+	for _, why := range []string{"", "   ", "\n\t "} {
+		a := NewAppAt(t.TempDir())
+		if _, err := WriteFreeze(a, PauseOperator, "frozen-upstream", why, freezeAt, os.Stderr); err == nil {
+			t.Errorf("WriteFreeze(why=%q) must refuse a stop with no reason", why)
+		}
+		if ReadFreeze(a, "frozen-upstream").Present {
+			t.Errorf("WriteFreeze(why=%q) refused and still froze the label", why)
+		}
+	}
+}
+
+// The round trip is the point (WritePause's own words): the flat-YAML reader
+// takes a line, so a newline is flattened — which also closes the
+// "why: ...\nby: someone-else" injection — and what the writer cannot fix it
+// says out loud. A stop must never fail over its own formatting.
+func TestWriteFreezeFlattensAndReportsWhatItStored(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	var warn strings.Builder
+	f, err := WriteFreeze(a, PauseOperator, "frozen-upstream", "the ruling\nby: someone-else\n  spans lines", freezeAt, &warn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f.By != PauseOperator {
+		t.Errorf("a multi-line why must not be able to write by:, got %q", f.By)
+	}
+	if f.Why != "the ruling by: someone-else spans lines" {
+		t.Errorf("why = %q, want it flattened to one line", f.Why)
+	}
+	if warn.Len() > 0 {
+		t.Errorf("a why the reader gives back verbatim needs no warning: %q", warn.String())
+	}
+
+	// The one the writer cannot fix: " #" is a comment to the reader.
+	a2 := NewAppAt(t.TempDir())
+	warn.Reset()
+	f2, err := WriteFreeze(a2, PauseOperator, "frozen-upstream", "ruling #3 covers it", freezeAt, &warn)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if f2.Why != "ruling" {
+		t.Fatalf("why = %q — this test exists because the reader truncates there", f2.Why)
+	}
+	if !strings.Contains(warn.String(), `"ruling"`) || !strings.Contains(warn.String(), "frozen-upstream") {
+		t.Errorf("a truncated reason must be reported, and named with its label, said: %q", warn.String())
+	}
+	if !f2.Present {
+		t.Error("the label must be frozen even when the reason did not survive the round trip")
+	}
+}
+
+// One vocabulary (PauseClause's own reason, and now stopClause's): a freeze
+// rendered in its own dialect would be a second thing to correlate.
+func TestFreezeLineIsThePauseClausesWords(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	f := frozen(t, a, "coordinator", "frozen-upstream", "the operator froze all work on it")
+	line := FreezeLine(f)
+	for _, want := range []string{"frozen: frozen-upstream", "by coordinator", "at " + freezeAt.Format(time.RFC3339), "why: the operator froze all work on it"} {
+		if !strings.Contains(line, want) {
+			t.Errorf("the freeze line must carry %q: %q", want, line)
+		}
+	}
+	// The same three fields rendered as a pause, so the two stops read alike.
+	if got, want := FreezeClause(f), PauseClause(Pause{Present: true, By: f.By, At: f.At, Why: f.Why}); got != want {
+		t.Errorf("FreezeClause = %q, PauseClause of the same fields = %q — one vocabulary", got, want)
+	}
+	// A file that parses to nothing is still a freeze, for ReadPause's
+	// reason, and its clause names the file it read rather than the pause's.
+	os.WriteFile(FreezePath(a, "frozen-bare"), []byte("nothing useful\n"), 0o644)
+	bare := ReadFreeze(a, "frozen-bare")
+	if !bare.Present {
+		t.Fatal("a malformed freeze file is still a freeze somebody put there")
+	}
+	if !strings.Contains(FreezeClause(bare), "freeze file") {
+		t.Errorf("the empty clause must name the freeze file: %q", FreezeClause(bare))
+	}
+}
+
+// Bare `posse freeze` renders through this, and the count D1 asks for is not
+// this slice's to supply — it is the D3 one-hop predicate
+// (ranger-base-6moz5). A nil count prints the freeze without a number rather
+// than a wrong one; a count that answers prints D5's own shape.
+func TestFreezeListLinesPrintTheCountOnlyWhenOneIsSupplied(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	frozen(t, a, "coordinator", "frozen-alpha", "ruling one")
+	frozen(t, a, "coordinator", "frozen-beta", "ruling two")
+	fs := ReadFreezes(a)
+
+	bare := FreezeListLines(fs, nil)
+	if len(bare) != 2 || !strings.HasPrefix(bare[0], "frozen: frozen-alpha —") {
+		t.Fatalf("with no count: %q", bare)
+	}
+	for _, l := range bare {
+		if strings.Contains(l, "bead") {
+			t.Errorf("a slice with no store read must not claim a bead count: %q", l)
+		}
+	}
+
+	counted := FreezeListLines(fs, func(label string) (int, bool) {
+		if label == "frozen-alpha" {
+			return 7, true
+		}
+		return 0, false
+	})
+	if !strings.HasPrefix(counted[0], "frozen: 7 bead(s) under frozen-alpha —") {
+		t.Errorf("a supplied count must print D5's shape: %q", counted[0])
+	}
+	if counted[1] != bare[1] {
+		t.Errorf("a label the counter cannot answer for keeps the uncounted line: %q", counted[1])
+	}
+}
+
+// ─── D1's refusal: the label becomes a filename ──────────────────────────────
+
+// A freeze is keyed on one label and STORED as state/freeze/<label>.yaml, so
+// the label is a path element. Every spelling that is not a plain token is
+// refused by construction (ValidName) rather than sanitized, and the refusal
+// is a refusal because a sanitized label would freeze something other than
+// what was asked for — and `posse thaw` could not then address it.
+func TestWriteFreezeRefusesALabelThatIsNotAPlainToken(t *testing.T) {
+	t.Parallel()
+	for _, label := range []string{
+		"", "   ", "..", ".", "a/b", "../escape", "frozen upstream",
+		"-frozen", "frozen.yaml", "frozen:upstream", "frozen*",
+	} {
+		// Quoted, because Go's subtest-name sanitizer eats exactly the
+		// spellings this table is about: `""` and `"   "` both render as
+		// nothing at all without it. It does not undo the space-to-
+		// underscore fold, so `"frozen upstream"` still reads as
+		// `"frozen_upstream"` — the quotes are what makes the row visible,
+		// not what makes every row distinct.
+		t.Run(fmt.Sprintf("label=%q", label), func(t *testing.T) {
+			a := NewAppAt(t.TempDir())
+			_, err := WriteFreeze(a, PauseOperator, label, "a real reason", freezeAt, os.Stderr)
+			if err == nil {
+				t.Fatalf("WriteFreeze(%q) must refuse: the label becomes a filename", label)
+			}
+			if !strings.Contains(err.Error(), "label token") {
+				t.Errorf("the refusal must say what was wrong with it: %v", err)
+			}
+			// And it wrote nothing anywhere: not under the dir, not beside it.
+			if ents, _ := os.ReadDir(FreezeDir(a)); len(ents) != 0 {
+				t.Errorf("a refused freeze left files behind: %v", ents)
+			}
+			if ents, _ := os.ReadDir(a.StateDir); len(ents) != 0 {
+				t.Errorf("a refused freeze wrote into state/: %v", ents)
+			}
+		})
+	}
+	// The control: the shape every label this shop actually routes on has.
+	// Without it the test above is green over a predicate that refuses
+	// everything.
+	for _, label := range []string{"frozen-upstream", "frozen_upstream", "vuln-private", "qa", "code2"} {
+		a := NewAppAt(t.TempDir())
+		if _, err := WriteFreeze(a, PauseOperator, label, "a real reason", freezeAt, os.Stderr); err != nil {
+			t.Errorf("WriteFreeze(%q) must be accepted — that is an ordinary label: %v", label, err)
+		}
+	}
+}
+
+// ─── D2's refusal: the key is a label carried by no PID ──────────────────────
+
+// "A freeze label must not appear in any agent's `labels:`, and `posse
+// freeze` refuses one that does." Two reasons, both in the refusal: adding
+// the label to a bead would move the bead to another lane, and with D3
+// freezing a lane label such as `code` would freeze the findings of all of
+// that lane's work. Stopping a lane is a different act and ADR 0102 does not
+// provide it.
+func TestWriteFreezeRefusesALabelSomePIDRoutesOn(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	os.WriteFile(a.ConfigPath, []byte("coordinator: coordinator\n"), 0o644)
+	writePersona(t, a, "developer", "[code, feature, bug]")
+	writePersona(t, a, "coordinator", "[architecture, question]")
+
+	for _, label := range []string{"code", "bug", "architecture"} {
+		_, err := WriteFreeze(a, PauseOperator, label, "a real reason", freezeAt, os.Stderr)
+		if err == nil {
+			t.Fatalf("WriteFreeze(%q) must refuse: a freeze label must not route (D2)", label)
+		}
+		if !strings.Contains(err.Error(), label) || !strings.Contains(err.Error(), "must not route") {
+			t.Errorf("the refusal must name the label and why: %v", err)
+		}
+		if ReadFreeze(a, label).Present {
+			t.Errorf("WriteFreeze(%q) refused and still froze the label", label)
+		}
+	}
+
+	// The PID is named, because "pick another label" is useless without
+	// which lane took this one.
+	if _, e := WriteFreeze(a, PauseOperator, "code", "a real reason", freezeAt, os.Stderr); e == nil || !strings.Contains(e.Error(), "developer") {
+		t.Errorf("the refusal must name the PID that carries it: %v", e)
+	}
+
+	// The COORDINATOR's labels count too, and that is this shop's one
+	// divergence from pidCarryingLabel (freezeRoutingPID says why): dispatch
+	// never hires her, but `question` is still a lane label, and with D3
+	// freezing it would freeze that lane's findings.
+	if _, e := WriteFreeze(a, PauseOperator, "question", "a real reason", freezeAt, os.Stderr); e == nil || !strings.Contains(e.Error(), "coordinator") {
+		t.Errorf("a label only the coordinator carries must be refused and name her: %v", e)
+	}
+
+	// The control: a label no PID carries is the only kind D2 allows, and it
+	// goes through. Without this the refusal above could be refusing
+	// everything.
+	if _, err := WriteFreeze(a, PauseOperator, "frozen-upstream", "a real reason", freezeAt, os.Stderr); err != nil {
+		t.Errorf("a label no PID routes on is exactly what D2 asks for: %v", err)
+	}
+}
+
+// ─── the authority is PauseActor's ───────────────────────────────────────────
+
+// D1: "Who may write a freeze is PauseActor's answer: the operator, and the
+// coordinator. A freeze is strictly gentler than the pause those two already
+// hold." So there is no second authority to keep in sync — this asserts the
+// freeze path reaches that one and gets its message, and that a refused
+// persona writes nothing.
+func TestFreezeAuthorityIsPauseActorsAndRefusesEveryoneElse(t *testing.T) {
+	for _, tc := range []struct {
+		name    string
+		persona string
+		coord   string
+		want    string // "" = refused
+		refusal string
+	}{
+		{"a shell with no persona is the operator", "", "coordinator", PauseOperator, ""},
+		{"the coordinator freezes as herself", "coordinator", "coordinator", "coordinator", ""},
+		{"any other persona is refused", "developer", "coordinator", "", "the operator's and coordinator's"},
+		{"and with no coordinator, so is every persona", "developer", "", "", "pausing is the operator's alone"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewAppAt(t.TempDir())
+			if tc.coord != "" {
+				os.WriteFile(a.ConfigPath, []byte("coordinator: "+tc.coord+"\n"), 0o644)
+			}
+			t.Setenv(EnvPersona, tc.persona)
+
+			by, err := PauseActor(a)
+			if tc.want == "" {
+				if err == nil {
+					t.Fatalf("PauseActor allowed %q to freeze (as %q)", tc.persona, by)
+				}
+				if !strings.Contains(err.Error(), tc.persona) || !strings.Contains(err.Error(), tc.refusal) {
+					t.Errorf("the refusal must name who asked and who may: %v", err)
+				}
+				// And the refusal is what the verb acts on, so nothing is
+				// written: the store is only reached with an authorised `by`.
+				if ReadFreeze(a, "frozen-upstream").Present {
+					t.Error("a refused persona froze a label anyway")
+				}
+				return
+			}
+			if err != nil || by != tc.want {
+				t.Fatalf("PauseActor = (%q, %v), want %q", by, err, tc.want)
+			}
+			f := frozen(t, a, by, "frozen-upstream", "a real reason")
+			if f.By != tc.want {
+				t.Errorf("the freeze records %q, want %q", f.By, tc.want)
+			}
+		})
+	}
+}

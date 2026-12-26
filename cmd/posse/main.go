@@ -1549,6 +1549,93 @@ func main() {
 		}
 		fmt.Fprintf(out, "resumed by %s · lifted a pause%s; the next pass dispatches\n", by, posse.PauseClause(p))
 
+	case "freeze":
+		// FREEZE (ADR 0102 D1-D2, bead ranger-base-miei8): a SCOPED pause.
+		// Pause stops the shop; a freeze stops the beads under one label and
+		// the beads filed one hop from them. Everything about the arm is
+		// `pause`'s, deliberately — same authority, same mandatory why, same
+		// "a second one keeps the first".
+		//
+		// Bare `posse freeze` lists what is in force. That is why the arity
+		// is settled by hand instead of `need(args, 2, ...)`: a verb whose
+		// no-argument form is a LISTING cannot have its no-argument form die
+		// with a usage line.
+		args, helpAsked := argLead(args)
+		if helpAsked {
+			// Unreachable while the catalog names `freeze` (catalogHelp runs
+			// ahead of the switch); kept for the reason need() keeps its own
+			// copy — the catalog is prose, and a verb that lost its entry
+			// would otherwise take '--help' as its label.
+			fmt.Fprintf(out, "usage: %s\n", freezeUsage)
+			break
+		}
+		if len(args) == 0 {
+			fs := posse.ReadFreezes(a)
+			if len(fs) == 0 {
+				fmt.Fprintln(out, "nothing frozen")
+				break
+			}
+			// No count: the open-bead count D1 asks for IS the D3 one-hop
+			// predicate (ranger-base-6moz5), and deriving it here would be
+			// that predicate written twice. See FreezeListLines.
+			for _, line := range posse.FreezeListLines(fs, nil) {
+				fmt.Fprintf(out, "%s\n", line)
+			}
+			fmt.Fprintf(out, "`posse thaw <label>` lifts one; a thaw leaves the labels on the beads\n")
+			break
+		}
+		if len(args) < 2 {
+			die(posse.Die("usage: %s", freezeUsage))
+		}
+		label := args[0]
+		by, err := posse.PauseActor(a)
+		if err != nil {
+			die(err)
+		}
+		// A second freeze on the same label keeps the first, for `pause`'s
+		// reason: overwriting would move `at:` forward and lose the reason
+		// the work actually stopped, and the intent is already in force.
+		if f := posse.ReadFreeze(a, label); f.Present {
+			fmt.Fprintf(out, "already %s — the standing freeze is kept (`posse thaw %s` first to change it)\n", posse.FreezeLine(f), label)
+			break
+		}
+		// The why is the rest of argv joined, as `pause` joins it: a stop is
+		// typed in a hurry and a shell quoting slip is not a reason for the
+		// shop to keep spending.
+		f, err := posse.WriteFreeze(a, by, label, strings.Join(args[1:], " "), time.Now(), os.Stderr)
+		if err != nil {
+			die(err)
+		}
+		fmt.Fprintf(out, "%s\n", posse.FreezeLine(f))
+		// NOT YET A STOP, and saying so is the whole point of ADR 0102: a
+		// freeze that looks set and is not is the incident the ADR was
+		// written for. This slice is the store and the verbs; the gate that
+		// reads it is D3/D5 (ranger-base-6moz5), and until that lands the
+		// file is a record. Whoever lands it replaces these two lines with
+		// what dispatch then actually does.
+		fmt.Fprintf(out, "recorded — but dispatch does not read a freeze yet (ADR 0102 D3/D5 is not landed), so this holds nothing on its own\n")
+		fmt.Fprintf(out, "`posse thaw %s` lifts it; a thaw leaves the labels on the beads\n", f.Label)
+
+	case "thaw":
+		// The other half, and the whole undo (D1). Idempotent for `resume`'s
+		// reason: an off switch that can fail is one more thing to get right
+		// while the work is stopped.
+		args = need(args, 1, "posse thaw <label>")
+		by, err := posse.PauseActor(a)
+		if err != nil {
+			die(err)
+		}
+		f, err := posse.ClearFreeze(a, args[0])
+		if err != nil {
+			die(err)
+		}
+		if !f.Present {
+			fmt.Fprintf(out, "not frozen: %s — nothing to thaw\n", args[0])
+			break
+		}
+		fmt.Fprintf(out, "thawed %s by %s · lifted a freeze%s\n", f.Label, by, posse.FreezeClause(f))
+		fmt.Fprintf(out, "the %s labels stay on the beads — they route nothing, and they show afterwards what was frozen\n", f.Label)
+
 	case "pulse":
 		// THE PULSE'S PRIMARY CHANNEL (ADR 0093 D1/D3, ranger-base-cgr1h).
 		// The coordinator arms this as a background command and its runtime
@@ -2904,6 +2991,13 @@ func main() {
 // unknown flag and gets this.
 const worktreesUsage = "posse worktrees [--dir <repo>] [--land [--force] | --retire]"
 
+// freezeUsage is the grammar `posse freeze` accepts. Both forms are one
+// verb on purpose (ADR 0102 D1): the listing is what the operator types to
+// ask "what am I holding", and giving it a sub-verb would make the question
+// longer than the act.
+const freezeUsage = `posse freeze                  (list the freezes in force)
+       posse freeze <label> "<why>"   (the why is mandatory: every pass holding a bead under it prints it)`
+
 func needBd() posse.Bd {
 	bd := posse.NewBd()
 	if !bd.Available() {
@@ -3842,6 +3936,33 @@ governance:
                                  heal; only a human pauses. The operator, and
                                  the coordinator; a second pause keeps the first
   posse resume                   lift it. Idempotent
+  posse freeze <label> "<why>"   a SCOPED pause: hold the beads under one
+                                 label instead of the whole shop (ADR 0102).
+                                 Writes state/freeze/<label>.yaml (by:, at:,
+                                 why: — mandatory, same shape as the pause).
+                                 NOT YET A STOP: the store and these two
+                                 verbs are landed, the gate that reads them
+                                 (D3/D5) is not, so a freeze set today holds
+                                 nothing on its own and the verb says so.
+                                 Once it lands, dispatch holds a bead that
+                                 carries <label>, and a bead filed
+                                 discovered-from one — one hop, never
+                                 transitive — so a verify finding inherits
+                                 the freeze without any seat copying a
+                                 label. REFUSED for a label that is not a
+                                 plain token (it becomes the filename) and for
+                                 a label any PID's labels: carries: a freeze
+                                 label must not route, and freezing a lane
+                                 label would freeze all of that lane's
+                                 findings. Stopping a lane is a different act
+                                 and this is not it. The operator, and the
+                                 coordinator; a second freeze on the same
+                                 label keeps the first
+  posse freeze                   list the freezes in force
+  posse thaw <label>             lift one, and the whole undo. Idempotent.
+                                 The labels stay on the beads: they route
+                                 nothing once no freeze names them, and they
+                                 show afterwards what was frozen
   posse systemd [--write] [--force]
                                  render this home's "dispatch --watch" loop as a
                                  systemd USER unit and print it (ADR 0080 D5). On a

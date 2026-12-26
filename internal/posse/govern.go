@@ -1133,18 +1133,28 @@ func ShopCheck(in GovInputs) (GovSet, []error) {
 // (pause.go). One vocabulary — a pause named two ways is a pause somebody
 // has to correlate.
 func PauseClause(p Pause) string {
+	return stopClause(p.By, p.At, p.Why, "(the pause file names neither pauser nor reason)")
+}
+
+// stopClause is that tail for any stop that carries a by/at/why — the pause
+// and, since ADR 0102, a freeze (FreezeClause, freeze.go). It is factored
+// rather than copied because the words are the thing being shared: a freeze
+// rendered in its own dialect would be a second vocabulary to correlate,
+// which is exactly what PauseClause's own comment exists to prevent. The
+// empty case is each store's own, since it has to name the file it read.
+func stopClause(by, at, why, empty string) string {
 	var parts []string
-	if p.By != "" {
-		parts = append(parts, "by "+p.By)
+	if by != "" {
+		parts = append(parts, "by "+by)
 	}
-	if p.At != "" {
-		parts = append(parts, "at "+p.At)
+	if at != "" {
+		parts = append(parts, "at "+at)
 	}
-	if p.Why != "" {
-		parts = append(parts, "why: "+p.Why)
+	if why != "" {
+		parts = append(parts, "why: "+why)
 	}
 	if len(parts) == 0 {
-		return " (the pause file names neither pauser nor reason)"
+		return " " + empty
 	}
 	return " — " + strings.Join(parts, ", ")
 }

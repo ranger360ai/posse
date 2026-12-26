@@ -1,0 +1,282 @@
+package posse
+
+// FREEZE — the store behind `posse freeze` / `posse thaw`, its two
+// refusals, and the lines both verbs print.
+//
+// Design: ADR 0102 D1-D2
+// (docs/adr/0102-a-freeze-is-a-scoped-pause-keyed-on-a-label-and-inherited-one-hop.md,
+// bead ranger-base-miei8, from ranger-base-3ye0z). A freeze is a SCOPED
+// pause: PAUSE stops the whole shop, a freeze stops the beads under one
+// label. So this file sits beside pause.go on purpose and borrows its whole
+// shape — the flat `by:`/`at:`/`why:` file, the mandatory why, the read-back
+// that reports what it actually stored, the idempotent clear that names
+// what it lifted, and PauseActor as the authority. A freeze is strictly
+// gentler than the pause those two already hold.
+//
+// What is NOT here, by slice:
+//
+//   - the one-hop predicate and the dispatch gate (D3, D5) — ranger-base-6moz5.
+//   - verify-after carrying the label onto the verify bead (D4) —
+//     ranger-base-wpiwa.
+//
+// And one thing D1 asks for that waits on the first of those: bare `posse
+// freeze` is specified to print "the count of open beads each one holds",
+// and that count IS the D3 predicate (a bead carries the label, or its
+// direct `discovered-from` parent does). Deriving it here would be that
+// predicate written a second time, to disagree with the first the week
+// after. This file has no store read at all — ranger-base-6moz5's pass,
+// which already pays the one `bd list --all --json` D5 prices, is where the
+// number comes from. FreezeListLines leaves the room for it.
+//
+// ONE FILE PER LABEL (D1): `posse thaw <label>` removes one file, so a thaw
+// cannot race a second freeze the way a rewritten list would, and the
+// directory being gone means nothing is frozen.
+
+import (
+	"fmt"
+	"io"
+	"os"
+	"path/filepath"
+	"sort"
+	"strings"
+	"time"
+)
+
+// FreezeDirName is the directory under state/ — one file per frozen label.
+const FreezeDirName = "freeze"
+
+// FreezeDir is state/freeze. Like PausePath this is a NEW store and not a
+// copy of another's: freeze intent is a new fact with a single writer.
+func FreezeDir(a *App) string { return filepath.Join(a.StateDir, FreezeDirName) }
+
+// FreezePath is state/freeze/<label>.yaml. The label is the filename, which
+// is the whole reason WriteFreeze refuses a label that is not a plain token.
+func FreezePath(a *App, label string) string {
+	return filepath.Join(FreezeDir(a), label+".yaml")
+}
+
+// Freeze is what one state/freeze/<label>.yaml says. Present=false is the
+// ordinary case, exactly as it is for Pause.
+type Freeze struct {
+	Present bool
+	Label   string
+	By      string
+	At      string
+	Why     string
+}
+
+// ValidFreezeLabel reports whether a label may key a freeze.
+//
+// It is ValidName's answer, and deliberately not a looser one: the label
+// becomes a path element (FreezePath), so `..`, `a/b` and an empty string
+// have to be out by construction rather than by a sanitizer somebody
+// remembers to call. ValidName already rules out every path-shaped spelling
+// and a leading '-' (rangerhq-qv5 — a name that reads as a flag everywhere
+// it is typed back), and every label this shop routes on (`code`,
+// `architecture`, `security`, `qa`, `vuln-private`, `question`, `risk`,
+// `debt`) satisfies it, so nothing an operator would actually type is
+// turned away.
+func ValidFreezeLabel(label string) bool { return ValidName(label) }
+
+// freezeRoutingPID answers which persona's `labels:` carries this label, and
+// what that persona's lane is, or ("", "") when none does.
+//
+// It is pidCarryingLabel's walk with the COORDINATOR left in, and that is
+// the one difference worth stating. pidCarryingLabel excludes her because
+// its question is "which lane does arming this share seat someone on", and
+// dispatch never hires that role. The question here is different and
+// stricter: D2 says a freeze label must not appear in any agent's `labels:`
+// at all. A label the coordinator carries for triage is still a lane label —
+// `code`, `question` — and with D3 freezing one would freeze the findings of
+// all that lane's work, which D2 names as the thing this ADR does not
+// provide. Refusing it costs nothing: a freeze label is a label nobody
+// routes on, which is the only kind D2 allows, so no real freeze is turned
+// away by reading one more PID.
+//
+// A PID that does not load carries no labels anywhere in dispatch (ADR 0033
+// §4 reads the roster through LoadAgent), so it carries none here either.
+func freezeRoutingPID(a *App, label string) (string, string) {
+	for _, name := range a.ListAgents() {
+		ag, err := a.LoadAgent(name)
+		if err != nil {
+			continue
+		}
+		if hasLabel(ag.Labels, label) {
+			return ag.Name, strings.Join(ag.Labels, ", ")
+		}
+	}
+	return "", ""
+}
+
+// WriteFreeze records the scoped stop and returns it AS STORED.
+//
+// Every clause of this mirrors WritePause for the reason stated at the head
+// of the file, including the round trip: the flat-YAML reader takes a line,
+// so a why carrying " #" (a comment, to it) or a newline would come back
+// shorter than what was typed. The writer flattens what it can — whitespace,
+// which also closes the "why: ...\nby: someone-else" injection — and SAYS SO
+// when the stored form still differs. A stop must never fail over its own
+// formatting, so that is a warning and never a refusal.
+//
+// The two things it DOES refuse are D1's and D2's, and both are refusals
+// rather than warnings because each would make the freeze mean something
+// other than what was asked for:
+//
+//  1. a label that is not a plain label token. It becomes a filename.
+//  2. a label some PID's `labels:` carries. A freeze label must not route:
+//     adding it to a bead would move the bead to another lane, and with D3
+//     freezing a lane label such as `code` would freeze the findings of all
+//     of that lane's work. Stopping a lane is a different act, and ADR 0102
+//     does not provide it.
+//
+// Order matters: the token check is first, because a label that cannot be a
+// filename cannot be compared to anything useful and the roster walk reads
+// every PID off disk.
+func WriteFreeze(a *App, by, label, why string, at time.Time, errw io.Writer) (Freeze, error) {
+	by, label, why = flatScalar(by), strings.TrimSpace(label), flatScalar(why)
+	if !ValidFreezeLabel(label) {
+		return Freeze{}, Die("refused: %q is not a label token — a freeze is keyed on one label and stored as %s, so it may hold letters, digits, '_' and '-' only, and may not start with '-' (ADR 0102 D1)",
+			label, AbbrevHome(FreezePath(a, "<label>")))
+	}
+	if why == "" {
+		return Freeze{}, Die(`posse freeze needs a reason: posse freeze <label> "<why>" — every pass that holds a bead under it prints it`)
+	}
+	if pid, lanes := freezeRoutingPID(a, label); pid != "" {
+		return Freeze{}, Die("refused: %s routes work — the %s PID carries it (labels: %s). A freeze label must not route (ADR 0102 D2): adding it to a bead would move the bead to another lane, and freezing a lane label would freeze the findings of all of that lane's work. Stopping a lane is a different act, and `posse freeze` is not it",
+			label, pid, lanes)
+	}
+	path := FreezePath(a, label)
+	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {
+		return Freeze{}, err
+	}
+	var b strings.Builder
+	fmt.Fprintf(&b, "by: %s\n", by)
+	fmt.Fprintf(&b, "at: %s\n", at.UTC().Format(time.RFC3339))
+	fmt.Fprintf(&b, "why: %s\n", why)
+	if err := os.WriteFile(path, []byte(b.String()), 0o644); err != nil {
+		return Freeze{}, err
+	}
+	f := ReadFreeze(a, label)
+	if f.Why != why && errw != nil {
+		fmt.Fprintf(errw, "warning: the reason is stored as %q — that is what %s gives back and what every pass holding a bead under %s will print\n",
+			f.Why, AbbrevHome(path), label)
+	}
+	return f, nil
+}
+
+// ReadFreeze reads one label's file. A file that exists but parses to
+// nothing is still a freeze, for ReadPause's own reason: the operator (or
+// the coordinator) put it there, and declining to see it because a field is
+// missing would be the surface deciding a malformed stop is no stop.
+func ReadFreeze(a *App, label string) Freeze {
+	return readFreezeFile(FreezePath(a, label), label)
+}
+
+func readFreezeFile(path, label string) Freeze {
+	if st, err := os.Stat(path); err != nil || st.IsDir() {
+		return Freeze{Label: label}
+	}
+	return Freeze{
+		Present: true,
+		Label:   label,
+		By:      YamlGet(path, "by"),
+		At:      YamlGet(path, "at"),
+		Why:     YamlGet(path, "why"),
+	}
+}
+
+// ReadFreezes is every freeze in force, sorted by label.
+//
+// The directory being absent is the ordinary case and not an error — "the
+// directory being gone means nothing is frozen" (D1) — and so is a directory
+// posse cannot read: this is the read half of a stop, and the gate that
+// consults it (D3) decides what an unreadable one means, not the store.
+//
+// It takes the label from the FILENAME rather than from anything inside the
+// file, so a freeze is named by the one thing `posse thaw` can address. A
+// `.yaml` whose stem is not a label token therefore still shows up: nothing
+// posse writes can produce one, but a hand-placed file IS a freeze somebody
+// put there, and a listing that hid it would hide the reason dispatch was
+// holding beads.
+//
+// The sort is explicit for ListAgents' own stated reason — this order is a
+// decision the code makes and can be read, not whatever os.ReadDir hands
+// back — and it is belt-and-braces today: os.ReadDir already returns its
+// entries sorted by filename, so REMOVING the sort changes no observable,
+// and no test here can tell the two apart (MEASURED 2026-12-26,
+// ranger-base-miei8: deleting the sort.Slice leaves
+// TestReadFreezesIsEveryFreezeSortedByLabel green). It stays because the
+// order is load-bearing for a reader — bare `posse freeze` and D5's
+// per-pass lines are two renderings of one set — and because `.yaml` is not
+// the only thing the stem could become.
+func ReadFreezes(a *App) []Freeze {
+	ents, err := os.ReadDir(FreezeDir(a))
+	if err != nil {
+		return nil
+	}
+	var out []Freeze
+	for _, e := range ents {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), ".yaml") {
+			continue
+		}
+		label := strings.TrimSuffix(e.Name(), ".yaml")
+		if f := readFreezeFile(filepath.Join(FreezeDir(a), e.Name()), label); f.Present {
+			out = append(out, f)
+		}
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Label < out[j].Label })
+	return out
+}
+
+// ClearFreeze lifts one label's freeze and returns what it lifted, so `posse
+// thaw` can name it. A file that is not there is not an error: a thaw is
+// idempotent, the way a stop's off switch has to be, and ADR 0102 D1 calls
+// it "the whole undo".
+//
+// It leaves the labels on the beads (Consequences): they do nothing once no
+// freeze names them, and they show afterwards what was frozen.
+func ClearFreeze(a *App, label string) (Freeze, error) {
+	f := ReadFreeze(a, label)
+	if !f.Present {
+		return f, nil
+	}
+	if err := os.Remove(FreezePath(a, label)); err != nil && !os.IsNotExist(err) {
+		return f, err
+	}
+	return f, nil
+}
+
+// FreezeClause is the "— by X, at Y, why: Z" tail every rendering of a
+// freeze shares, off the same builder PauseClause uses. One vocabulary: a
+// stop named two ways is a stop somebody has to correlate.
+func FreezeClause(f Freeze) string {
+	return stopClause(f.By, f.At, f.Why, "(the freeze file names neither freezer nor reason)")
+}
+
+// FreezeLine is the one line a freeze is named by wherever it is printed —
+// "frozen: <label> — by X, at Y, why: Z". D5's per-pass summary is this line
+// with the count in it, which is why FreezeListLines takes the count as an
+// argument rather than deriving one.
+func FreezeLine(f Freeze) string { return "frozen: " + f.Label + FreezeClause(f) }
+
+// FreezeListLines renders the freezes in force for bare `posse freeze`, one
+// line each, newest wording first and ADR 0102 D1's own shape.
+//
+// count is asked for rather than computed: the number D1 wants is the count
+// of open beads each freeze HOLDS, which is the D3 one-hop predicate
+// (ranger-base-6moz5) and not a property of this store. A nil count — all
+// this slice can honestly supply — prints the freeze without a number rather
+// than printing a wrong one.
+func FreezeListLines(fs []Freeze, count func(label string) (int, bool)) []string {
+	var out []string
+	for _, f := range fs {
+		line := FreezeLine(f)
+		if count != nil {
+			if n, ok := count(f.Label); ok {
+				line = fmt.Sprintf("frozen: %d bead(s) under %s%s", n, f.Label, FreezeClause(f))
+			}
+		}
+		out = append(out, line)
+	}
+	return out
+}

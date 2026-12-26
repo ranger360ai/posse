@@ -1,8 +1,9 @@
 # ADR 0102 — A freeze is a scoped pause, keyed on a label and inherited one hop
 
 *Status: accepted 2026-12-26 (ranger-base-3ye0z) · owner: architect · extends
-ADR 0029 §3 (PAUSE) with a scoped form; code not yet landed — the slices are
-the beads named under Lineage*
+ADR 0029 §3 (PAUSE) with a scoped form; D1-D2 landed 2026-12-26
+(ranger-base-miei8), D3-D5 not yet — the remaining slices are the beads named
+under Lineage*
 
 ## Context
 
@@ -46,6 +47,30 @@ A freeze is strictly gentler than the pause those two already hold. One file
 per label means a thaw cannot race a second freeze, and the directory being
 gone means nothing is frozen.
 
+*Realized 2026-12-26 (ranger-base-miei8), internal/posse/freeze.go and
+cmd/posse's two arms, with one clause of the listing deferred:* bare `posse
+freeze` lists the freezes in force and does NOT print "the count of open
+beads each one holds", because that count is D3's own one-hop predicate and
+deriving it here would be that predicate written a second time, to disagree
+with the first. `FreezeListLines` takes the count as a function and prints
+the freeze without a number when none is supplied; ranger-base-6moz5's pass,
+which already pays the one `bd list --all --json` D5 prices, is where the
+number comes from, and a test holds the listing to claiming no count until it
+does. Everything else of D1 is as written, borrowed clause for clause from
+pause.go so there is no second dialect: the flat `by:`/`at:`/`why:`, the
+mandatory why, the round-trip read-back that warns when the stored form
+differs from the typed one, the idempotent clear that names what it lifted,
+and `PauseActor` itself rather than a second authority. One addition the
+sentence implies but does not say: a second `posse freeze` on a label already
+frozen KEEPS the first and says so, which is `posse pause`'s own rule —
+overwriting would move `at:` forward and lose the reason the work actually
+stopped, and the intent is already in force. And until D3/D5 lands, both the
+verb and `posse help` SAY the freeze holds nothing on its own: a freeze that
+looks set and is not is the incident this ADR was written for, and a verb that
+shipped ahead of its gate without saying so would be that incident with
+posse's own name on it. A test holds the sentence, so whoever lands the gate
+replaces it rather than discovering it.
+
 **D2 — The key is a label carried by no PID.** It cannot be a repository. The
 173 in-scope beads share one store and one `Dir`, so posse holds no repo field
 to key on. A freeze label must not appear in any agent's `labels:`, and
@@ -53,6 +78,22 @@ to key on. A freeze label must not appear in any agent's `labels:`, and
 bead would move the bead to another lane. And with D3, freezing a lane label
 such as `code` would freeze the findings of all of that lane's work. Stopping
 a lane is a different act, and this ADR does not provide it.
+
+*Realized 2026-12-26 (ranger-base-miei8), and "any agent's" is read to
+include the COORDINATOR:* there was already a roster walk for almost this
+question — `pidCarryingLabel` (launchshare.go) — and it excludes her, because
+its question is "which lane does arming this share seat someone on" and
+dispatch never hires that role. That exclusion does not survive here: a label
+she carries for triage is still a lane label, and freezing `question` would
+freeze that lane's findings, which is the act the paragraph above says this
+ADR does not provide. So the walk is written out (`freezeRoutingPID`) with
+the divergence stated at its call site, and refusing one more PID costs
+nothing, since a freeze label is by construction a label nobody routes on.
+MEASURED: re-introducing the exclusion reds one test and nothing else. The
+other refusal is `ValidName`'s answer and deliberately not a looser one — the
+label becomes a path element, so `..`, `a/b`, `""` and a leading `-` are out
+by construction rather than by a sanitizer somebody remembers to call, and
+every label this shop routes on satisfies it.
 
 **D3 — A bead is frozen if it carries a frozen label, or its direct
 `discovered-from` parent does. One hop, never transitive.** A finding is filed
@@ -149,3 +190,4 @@ gate. The labels it leaves are ordinary labels. It holds no state hostage.
 | date | bead | change |
 |---|---|---|
 | 2026-12-26 | ranger-base-3ye0z | written; implementation beads cut as listed in that bead's closing comment |
+| 2026-12-26 | ranger-base-miei8 | D1-D2 implemented (`internal/posse/freeze.go`, `posse freeze` / `posse thaw`, `stopClause` factored out of `PauseClause`), with D1's open-bead count deferred to ranger-base-6moz5 and D2's "any agent" read to include the coordinator — see both Realized notes; docs/notes.d/ranger-base-miei8.md has the mutation check |
