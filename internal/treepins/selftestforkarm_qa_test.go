@@ -527,6 +527,77 @@ func sfScanLines(file string, lines []string, wholeFile bool) ([]sfHit, *sfHit) 
 	return hits, opener
 }
 
+// sfAssertWalkCoversCensus floors the corpus sfScanScripts walked, and it
+// floors it by CONTAINMENT against a second, independent reading of the same
+// subject rather than against a number anybody typed.
+//
+// WHY NOT A NUMBER (ranger-base-3stpf, the same class as ranger-base-h6fhy
+// one file over). The arm here used to read `if len(files) < 20`, under a
+// sentence about the scan "reading almost nothing". MEASURED 2026-12-26:
+// scripts/ tracks 48 `.sh` plus the three extensionless bash programs = 51
+// shell programs, so 20 was 39% of the census — the same fraction h6fhy's
+// 30-over-79 was. A path filter added inside the walk that drops the 20
+// `verify-*.sh` leaves 31 files and 48 matcher occurrences, so the walk
+// floor, the 30-occurrence floor and the byShebang floor are ALL green (85
+// occurrences unfiltered, 48 under the filter, and byShebang is 3 either way
+// — exactly as h6fhy found one file over). The 20 it drops are the scripts
+// read WHOLE-FILE rather than scoped to a self-test region, which is to say
+// the arms this pin is most about, and sfUnswept goes on claiming the shape
+// is enforced everywhere in scripts/ over files the scan has quietly stopped
+// reading.
+//
+// Re-typing the floor at 45 would be exact today and stale the next time
+// scripts/ grows, which is the history h6fhy's own comment records. The
+// census is read here instead, in a pass of its own OUTSIDE the WalkDir, so
+// that a filter added inside that closure moves one of the two readings and
+// not both — the reading the pin makes is the FILESYSTEM walk, and the census
+// it is floored against is `git ls-files`, which is why this is not a second
+// WalkDir: a second walk would share the predicate a filter lands in.
+//
+// Suffix only, by tsIsShell on the PATH alone. The extensionless half stays
+// the byShebang floor's job below, as it is in pkAssertCorpusCoversCensus:
+// the two arms are deliberately blind to different narrowings, and a corpus
+// narrowed back to the suffix test passes this one.
+func sfAssertWalkCoversCensus(t *testing.T, walked []string) {
+	t.Helper()
+	out, err := exec.Command("git", "ls-files", "-z", "--", "scripts").Output()
+	if err != nil {
+		t.Fatalf("git ls-files -- scripts: %v — the census this floor is derived from needs the checkout", err)
+	}
+	have := make(map[string]bool, len(walked))
+	for _, rel := range walked {
+		have[filepath.ToSlash(rel)] = true
+	}
+	var census, missing []string
+	for _, rel := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		if rel == "" || !tsIsShell(rel, nil) {
+			continue
+		}
+		census = append(census, rel)
+		if !have[strings.TrimPrefix(rel, "scripts/")] {
+			missing = append(missing, rel)
+		}
+	}
+	// NOT the narrowing guard — the containment arm below is. This catches
+	// only a `git ls-files` that answered nothing useful, which would leave
+	// the census empty and the containment arm vacuous. pkListingFloor is
+	// shared with patternkill_qa_test.go for that same reason and sits far
+	// below either census on purpose: nothing about it goes stale when the
+	// tree grows.
+	if len(census) < pkListingFloor {
+		t.Fatalf("scripts/ censuses %d shell program(s) by path suffix, want at least %d — the listing "+
+			"this floor is derived FROM has failed, so neither it nor the walk it floors is evidence of "+
+			"anything", len(census), pkListingFloor)
+	}
+	if len(missing) > 0 {
+		t.Fatalf("the scan read %d of the %d shell program(s) tracked under scripts/: %d tracked by git and "+
+			"scanned by nothing, which reads exactly like a clean result and is how a forked matcher goes "+
+			"invisible in a file the walk quietly stopped seeing, while sfUnswept still claims the shape is "+
+			"enforced everywhere in scripts/ (ranger-base-3stpf). Missing:\n\t%s",
+			len(census)-len(missing), len(census), len(missing), strings.Join(missing, "\n\t"))
+	}
+}
+
 // sfScanScripts scans every *.sh under scripts/, at ANY depth, and keys each
 // hit by its path relative to scripts/.
 //
@@ -567,9 +638,9 @@ func sfScanScripts(t *testing.T) []sfHit {
 	var files []string
 	bodies := map[string][]byte{}
 	byShebang := 0
-	// WalkDir walks in lexical order, which is the order Glob returned, so the
-	// floor message below and every census over the result read the same as they
-	// did.
+	// WalkDir walks in lexical order, which is the order Glob returned, so
+	// every census over the result, and every diagnostic composed from it,
+	// reads the same as it did.
 	if err := filepath.WalkDir("scripts", func(path string, d os.DirEntry, err error) error {
 		if err != nil {
 			return err
@@ -597,9 +668,7 @@ func sfScanScripts(t *testing.T) []sfHit {
 	}); err != nil {
 		t.Fatalf("walk scripts/: %v", err)
 	}
-	if len(files) < 20 {
-		t.Fatalf("walked %d script(s) under scripts/ (%v) — the scan is reading almost nothing, so a clean result is not evidence", len(files), files)
-	}
+	sfAssertWalkCoversCensus(t, files)
 	// The second floor, pkTrackedShellPrograms' (patternkill_qa_test.go) and
 	// for its reason: this is the number that goes to zero when the corpus
 	// narrows back to an extension test, and nothing else moves it there.
