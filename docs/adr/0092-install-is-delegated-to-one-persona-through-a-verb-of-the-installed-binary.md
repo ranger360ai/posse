@@ -720,6 +720,96 @@ branch reds, and so does one that reads the home from `plan.Box`. A pin
 beside the existing ranger-base-6e5jm wiring pins also reds when
 `cmdUpgrade` stops setting `plan.Home`.
 
+**D10 — G12 owes a reading to every checkout whose own hook has called this
+binary; the copies report themselves** (ranger-base-cwpn6, the residual D9's
+item 4 left to G12). G12's declared sweep reads `beads_visibility:`, and its
+undeclared arm (ranger-base-stb15) walks the session worktree root plus
+`clone_roots:`. Both are lists someone was told. MEASURED 2026-12-26 by
+hoover (ranger-base-pk2fu): a checkout that no home declares, with no
+working tree under any walked root, still carried an old-render posse
+pre-push. No instance's `posse status` named it, and the G12 row cannot,
+because `govern.go` reads only the declared half.
+
+*The fact the design rests on, read from the renders at afbb7257.* A posse
+hook is not inert text. It execs the installed binary from inside the repo
+it guards. Since ranger-base-i4c9y the pre-push calls `posse gates
+push-scan` on every push, whatever the stamp. Since ranger-base-ihp7y
+(2026-11-12) the commit guard of a public-stamped repo calls `posse gates
+vuln-private-scan` on every commit that adds lines, and an unmarked repo is
+stamped public. So the binary is already invoked by the copies G12 is
+looking for, with the copy's repo as its cwd. That needs no homes root, no
+search root, no loop and no re-render.
+
+*Decided.*
+
+1. **The two hook-invoked verbs record a sighting.** `RunGatesPushScan` and
+   `RunGatesVulnPrivateScan` each write one record per repo under
+   `posseCacheDir()/hook-sightings/`. The record's name is a hash of the
+   repo's resolved `--git-common-dir`, so every worktree of one repo is one
+   record. It holds one line, the working tree the verb ran in. The verb
+   writes only when the content would change, so the steady state is one
+   stat and one read per hook run. It writes atomically (temp plus rename).
+   It never writes to stdout, which is both verbs' verdict channel. It never
+   changes an exit code. A failed write is silent, because a sighting is a
+   hint and the verdict is the verb's whole job. The writer records whatever
+   the verdict, fresh or stale. A copy that is fresh today goes stale at the
+   next install without running in between, and that is exactly the reading
+   G12 owes after an install.
+2. **A sighting is a hint and never a verdict.** The reader re-derives
+   everything: it resolves the repo root the way `clonescan.go` does, skips
+   a managed hooks path (ADR 0052), and runs the same identity probe the
+   undeclared arm runs. A row is raised only when a slot is *ours but not
+   this binary's render*, meaning our marker is there and the bytes differ.
+   An uninstalled slot, a foreign hook or an absent directory raises
+   nothing from a sighting, because a hook that ran and is now gone is
+   either a re-render or a removal, and neither is G12's to report. This is
+   the fence the install-hooks ledger lacked (D9). `~/.cache/posse` is
+   write-granted to every caged seat (`homeCacheGrants`), so a seat can plant
+   a record. What a plant buys is a read-only identity probe of a directory
+   that already holds a posse-marked hook, which the same uid can make for
+   itself. That is the bar the walk arm already accepts for anything under
+   the worktree root, and D8's same-uid residual. No sighting value reaches
+   a command line that the walk arm would not also have printed for the
+   same repo.
+3. **Who reads it.** `sweepHookWall` gains a third source, `Sighted`, kept
+   apart from `Repos` and `Undeclared`. It drops paths the declared list
+   names and paths the walk already found. Because the source is a bounded
+   directory listing and not a walk, the identity sweep reads it too. So
+   the G12 row in `posse status` carries sighted rows as
+   `hook-wall:<slot>:<path>`, in every instance, since the binary is
+   box-wide and a sighting is a box-wide fact (D9's subject, read at last).
+   The read is capped at 256 records and the cap is reported, as the walk
+   reports its own. `upgradeHookWallRepos` keeps reading `Repos` alone, so
+   D9's install line still names only this home's declared repos, and a
+   pin holds that.
+4. **The report says what it still cannot see.** D9 item 4 ("a checkout no
+   home declares is read by nobody") and the undeclared arm's `blind`
+   sentence are narrowed to the true residual. A checkout is still unread
+   when none of the three sources reach it: its copies predate both verbs'
+   calls (before ihp7y for the commit guard, before i4c9y for the
+   pre-push), or the guard is stamped non-public and the pre-push is
+   pre-i4c9y, or no hook of it has run since the first install that carries
+   the writer, or a run's write was refused (no posse on PATH, a cage that
+   does not grant the cache dir, or a container seat with its own
+   `$HOME`). `clone_roots:` still covers the first two.
+
+*Not decided here.* Whether `push-scan` also says on stderr "this repo's
+hooks are not this binary's render" at the moment of the push. It is cheap,
+because the pusher is the operator or the push delegate. But it is a change
+to what a pusher reads, and its own bead says so (cut below). The commit
+verb prints nothing either way, because a seat that commits cannot act on
+it (guardrail 5).
+
+*The pin* (ADR 0006 §7). The process it protects is the operator who reads
+a clean G12 after an install while an undeclared copy that ran last week is
+stale. A sighting written by a scratch repo's hook run, with XDG_CACHE_HOME
+under `t.TempDir()`, yields a G12 row once the scratch hook is made stale,
+and yields none when it is fresh, when it is foreign, or when the record
+names an absent directory. Mutants that drop the write, write to stdout,
+raise a row for a foreign slot, or let a sighting reach `plan.Repos` each
+red. Every pin that runs a hook isolates XDG_CACHE_HOME, so no test writes
+the host's store.
+
 
 ## Consequences
 
@@ -798,6 +888,29 @@ beside the existing ranger-base-6e5jm wiring pins also reds when
   every home that runs no loop, and it hands the operator a write built
   from a lifted home's config. A box ledger is blind to every hook already
   on the box. All three are priced under D9.
+- *For G12's undeclared coverage (ranger-base-cwpn6, D10):*
+  - *A new hook line that reports in (`posse gates hook-seen`).* This is
+    the clean one, with a verb named for the job. But it is a render
+    change, so it sees no copy until that copy is re-rendered, which is the
+    ledger's blindness again. Piggybacking on the two verbs the copies
+    already call sees every copy since ihp7y or i4c9y on its next run.
+  - *A wider default root (`~`, or the parent of every declared repo).* It
+    is still a root. A walk of an operator's directory on G12's 30s ticker
+    is the price stb15 refused, and `clone_roots:` already lets the
+    operator buy it on purpose.
+  - *Make a stale caller fail the push (`push-scan` refuses when its own
+    hook is not its render).* This is the clever one, and the one I wanted,
+    because it forces every re-render. It turns every install into a push
+    outage in every home until each owner types install-hooks. And it
+    spends the credential verdict's channel (ADR 0068) on a different
+    fact, so a reader of the refusal would rotate a credential that was
+    never there.
+  - *The L1 git shim observes `worktree add` (stb15's second candidate).*
+    It sees crew seats only, never the operator's shell, and it is a wall
+    change made for a report's sake.
+  - *git's own registry (`maintenance.repo` in the global config).* It is
+    not ours, it is the operator's global scope, and nothing writes it for
+    these repos.
 - *Gate copy out of scope.* That would leave 2tnbv's class as an operator
   ask forever, though its source, review path and blast class are the
   binary's. The line that matters, the settings file that names the hook,
@@ -810,6 +923,23 @@ and `make deploy`; seatbelt realized as shims; `~/.local/bin` and the gate dir
 writable from a shims seat; `main == origin/main` at 70ab74b7 (0 ahead);
 `posse status` exits 1 with open conditions; `posse gates <p>` exits 0.
 ASSUMED: that the D4 condition-code exclusion set is complete.
+
+D10's coverage: MEASURED 2026-12-26 on this box, read-only, over every
+posse-hooked checkout at depth 4 under the two directories this box keeps
+clones and instance homes in. There were six. Four carry today's render,
+whose pre-push calls `push-scan`. One, the undeclared checkout of
+ranger-base-pk2fu, carries a 2026-12-04 render stamped public, whose commit
+guard calls `vuln-private-scan`. It had two commits on 2026-12-26, so it is
+run and not dormant. One, declared by its own home, carries a 2026-11-09
+render stamped private that calls neither verb. So D10 would sight five of
+the six, including the one no instance reads today. The one it would miss
+is read by its owning home's declared G12. The census is the sample that
+two roots reach, not the box, which is D10's whole point. ASSUMED: the
+writer's steady-state cost (one stat and one read per hook run, a write
+only on change) and the reader's (one identity probe per record, the price
+a declared repo already pays per tick) are both noise next to the verbs
+they ride in. The 256-record cap is a bound, not a measured size, and the
+report states it when it binds.
 
 D3.2's wall: MEASURED 2026-11-13 by the build bead, 11m57s for a green
 `make test` (all three arms plus the tree-wide doors) at 983ae5d on this box
