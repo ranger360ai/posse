@@ -15,6 +15,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-n4wt8](ranger-base-n4wt8.md) — ranger-base-n4wt8 — a seat commit says which persona made it — 2026-12-26
 - [ranger-base-miei8](ranger-base-miei8.md) — The freeze store and its two verbs (ranger-base-miei8) — 2026-12-26
 - [ranger-base-lznlx](ranger-base-lznlx.md) — The fifth delegated `posse upgrade`: the queue was zero, and this fragment's four-minute overlap figure is wrong — see ranger-base-jgq56 (ranger-base-lznlx) — 2026-12-26
+- [ranger-base-lxylc](ranger-base-lxylc.md) — One floor over a sum: the forked-matcher scan's output guard (ranger-base-lxylc) — 2026-12-26
 - [ranger-base-jkbol](ranger-base-jkbol.md) — ranger-base-jkbol — the landing gates read the commit that lands — 2026-12-26
 - [ranger-base-jgq56](ranger-base-jgq56.md) — The sixth delegated `posse upgrade`: the first reading with provably nothing else in the slots, and it takes the overlap back (ranger-base-jgq56) — 2026-12-26
 - [ranger-base-ir5rx](ranger-base-ir5rx.md) — internal/treepins' +80%: two tests, neither of them new (ranger-base-ir5rx) — 2026-12-26

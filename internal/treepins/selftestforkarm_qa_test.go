@@ -270,6 +270,14 @@ type sfHit struct {
 	file, text string
 	line       int
 	role       string // "verdict" (a violation), "message", "fixture", "heredoc"
+	// whole is the SCAN MODE the hit was read under, and it is a property of
+	// the file rather than of the line: true when the whole file was read as
+	// an assertion path, false when the read was scoped to a self-test region
+	// the region finder had to locate first. It is carried per hit so the
+	// floors below can be read per POPULATION — a region-finder regression
+	// empties one of the two and leaves the other untouched, which is the
+	// whole of ranger-base-lxylc (see THE FLOORS).
+	whole bool
 }
 
 // sfWalk walks l[from:to] the way the shell lexes it and answers three things
@@ -522,7 +530,7 @@ func sfScanLines(file string, lines []string, wholeFile bool) ([]sfHit, *sfHit) 
 		case tool == "cat" && (strings.Contains(l[loc[5]:], ">") || strings.Contains(l, "<<")):
 			role = "fixture"
 		}
-		hits = append(hits, sfHit{file: file, line: i + 1, text: l, role: role})
+		hits = append(hits, sfHit{file: file, line: i + 1, text: l, role: role, whole: wholeFile})
 	}
 	return hits, opener
 }
@@ -697,28 +705,135 @@ func sfScanScripts(t *testing.T) []sfHit {
 	return all
 }
 
+// THE FLOORS, which are the positive witness this whole test rests on: a
+// regexp that stopped matching, or a region finder that stopped finding
+// self-test bodies, would leave `hits` empty and this test green over a scan
+// that reads nothing at all.
+//
+// ONE FLOOR OVER A SUM IS THE DEFECT (ranger-base-lxylc, adjacent to
+// ranger-base-3stpf and found while fixing it). The arm here used to read
+// `if len(hits) < 30`, under a comment claiming it caught "a regexp that
+// stopped matching, or a region finder that stopped finding self-test bodies"
+// — two failures, one number, over a sum of two populations that go blind
+// INDEPENDENTLY:
+//
+//	the WHOLE-FILE population — the verify-*.sh plus cleanroom.sh, read top
+//	to bottom — needs no region finder at all, so a region finder that
+//	matched nothing anywhere leaves every one of its hits in place;
+//
+//	the REGION population — every other script, scanned only inside a body
+//	sfRegionStart located — is the half the region finder is the apparatus
+//	for.
+//
+// MEASURED 2026-12-26 at this tree: 85 occurrences across 16 files, 38 of
+// them whole-file in 12 files and 47 region-scoped in 4. So a region finder
+// that went TOTALLY blind took the scan from 85 to 38 and cleared the
+// 30-floor by eight — the pin green, with one of the two failures its own
+// comment named having happened completely. The 41 that floor was set below
+// is a reading from 2026-09-05, two sweeps and 44 occurrences ago.
+//
+// WHY NOT THE TWO CANDIDATES THE BEAD PRICED. A per-ROLE floor splits on the
+// classifier, and the classifier is the one piece of this apparatus already
+// covered twice over: break it and the role arm below reds, and so do the
+// controls in TestQATheForkedMatcherScanSeparatesTheThreeRoles. Role is not
+// a thing the scan can go quietly blind IN. Scan mode is, and nothing else in
+// this file reads it. A coverage reading alone — files contributing at least
+// one hit — is the right UNIT for one of the two arms per population and not
+// a replacement for the count, for the reason the next paragraph measures.
+//
+// SO: a count floor and a coverage floor, per population, four arms. Each
+// population needs both, because one file dominates each of them. MEASURED
+// 2026-12-26: suite-lock.sh is 34 of the 47 region hits, so a region finder
+// that kept suite-lock.sh and lost the other three files clears any count
+// floor worth setting (34 of 47) while three quarters of the region corpus
+// reads nothing — the coverage arm is what catches that, and it was MEASURED
+// to (mutant 2 in docs/notes.d/ranger-base-lxylc.md). The reverse holds too:
+// a matcher narrowed to one spelling can leave a hit in every file and take
+// the count to a tenth, which coverage cannot see.
+//
+// THE NUMBERS ARE HALF THE MEASURED LIVE COUNT, rounded down, and that is the
+// whole derivation. There is no second independent reading of "how many
+// matcher occurrences are there" to derive these by containment from, the way
+// sfAssertWalkCoversCensus derives the corpus floor — the count IS the
+// scanner's output. A typed floor is therefore either loose enough to go
+// blind or tight enough to go stale, and half is where this file draws that
+// line: a population losing two thirds of itself reds (a third is below a
+// half), and ordinary work does not, because ordinary work moves these counts
+// by ones. The record is 123 (ranger-base-u2etb, old matcher) → 129 → 41 → 85,
+// and the one fall in it is ranger-base-s8b4g's sweep of 88 verdicts, which is
+// not ordinary work and is not repeatable: sfUnswept is empty, so there are no
+// verdicts left to sweep and only fixture and message hits remain — the two
+// roles the invariant ALLOWS, which nothing is trying to remove. Since that
+// sweep the counts have only grown. Re-measure them, do not nudge them: a
+// floor that has been raised to just under a failing reading is a floor that
+// has been deleted.
+// The live readings are named beside the floors rather than derived back from
+// them: half of 47 is 23, and a message that recomputed the live count as
+// twice the floor would have reported 46 — a number nobody measured, in the
+// one sentence a reader checks the floor against.
+const (
+	sfWholeHitFloor   = 19 // MEASURED 2026-12-26: live 38
+	sfWholeHitLive    = 38
+	sfWholeFileFloor  = 6 // live 12
+	sfWholeFileLive   = 12
+	sfRegionHitFloor  = 23 // live 47
+	sfRegionHitLive   = 47
+	sfRegionFileFloor = 2 // live 4, of which suite-lock.sh carries 34 of the hits
+	sfRegionFileLive  = 4
+)
+
 func TestQANoAssertionArmDecidesThroughAForkedMatcher(t *testing.T) {
 	t.Parallel()
 	hits := sfScanScripts(t)
 
-	// THE FLOOR, and it is the positive witness this whole test rests on: a
-	// regexp that stopped matching, or a region finder that stopped finding
-	// self-test bodies, would leave `hits` empty and this test green over a
-	// scan that reads nothing at all. Re-measured 2026-09-05 with the scanner
-	// as it stands here — ranger-base-u2etb's region finder AND
-	// ranger-base-s8b4g's widened sfMatcher, which is neither of the two
-	// counts either bead wrote alone (u2etb read 123 pre-sweep with the old
-	// `\b`-terminated matcher; the six extra this one sees are the
-	// env-prefixed and absolute-path spellings it was blind to). Over the
-	// tree immediately before the sweep it is 129 across 19 files — 88
-	// verdict, 27 fixture, 14 message. The sweep of the thirteen verify-*.sh
-	// scripts took out all 88 verdicts and nothing else, leaving 41 across 14
-	// files: 27 fixture and 14 message, both roles the invariant allows and
-	// neither of which a sweep removes. The floor is set below that count and
-	// not at it: the number moves whenever a rig script gains a `cat`
-	// heredoc, and a floor that tracked it exactly would red on ordinary work.
-	if len(hits) < 30 {
-		t.Fatalf("the scan found only %d matcher occurrences across scripts/ — it was 41 after ranger-base-s8b4g's sweep, so the shape or the region finder has gone blind and a clean result here means nothing", len(hits))
+	type sfPop struct {
+		hits                int
+		files               map[string]bool
+		hitFloor, hitLive   int
+		fileFloor, fileLive int
+		what, apparatus     string
+	}
+	pops := map[bool]*sfPop{
+		true: {
+			files:    map[string]bool{},
+			hitFloor: sfWholeHitFloor, hitLive: sfWholeHitLive,
+			fileFloor: sfWholeFileFloor, fileLive: sfWholeFileLive,
+			what:      "whole-file (the verify-*.sh and cleanroom.sh, read top to bottom)",
+			apparatus: "sfMatcher, sfIsText or sfScanLines' heredoc and comment blinding",
+		},
+		false: {
+			files:    map[string]bool{},
+			hitFloor: sfRegionHitFloor, hitLive: sfRegionHitLive,
+			fileFloor: sfRegionFileFloor, fileLive: sfRegionFileLive,
+			what:      "region-scoped (every other script, read only inside a self-test body)",
+			apparatus: "sfRegionStart's region finder, or sfMatcher",
+		},
+	}
+	for _, h := range hits {
+		p := pops[h.whole]
+		p.hits++
+		p.files[h.file] = true
+	}
+	// The region half first, so a total region blinding names the region
+	// finder rather than reading as a count that drifted.
+	for _, whole := range []bool{false, true} {
+		p := pops[whole]
+		if p.hits < p.hitFloor {
+			t.Fatalf("the %s half of the scan found only %d matcher occurrence(s) across scripts/, want at "+
+				"least %d — this half read %d when ranger-base-lxylc halved these floors (2026-12-26), so "+
+				"%s has gone blind and a clean result here means nothing. The floors are per POPULATION "+
+				"because the two go blind independently: a sum cannot tell this half emptying from the other "+
+				"half growing (THE FLOORS)",
+				p.what, p.hits, p.hitFloor, p.hitLive, p.apparatus)
+		}
+		if len(p.files) < p.fileFloor {
+			t.Fatalf("the %s half of the scan found its %d occurrence(s) in only %d file(s), want at least %d "+
+				"(it was %d on 2026-12-26) — the count clears its floor because one file carries most of it, "+
+				"which is exactly how a narrowing of %s reads when the file it still sees is the big one "+
+				"(suite-lock.sh was 34 of the 47 region hits). A clean result over a corpus this concentrated "+
+				"is not evidence about the rest of it (THE FLOORS)",
+				p.what, p.hits, len(p.files), p.fileFloor, p.fileLive, p.apparatus)
+		}
 	}
 	var roles = map[string]int{}
 	for _, h := range hits {
@@ -1008,5 +1123,57 @@ func TestQATheForkedMatcherScanSeesPastAPhantomHeredocThatCloses(t *testing.T) {
 	got, open := sfScanLines("probe.sh", lines, true)
 	if len(got) != 1 || got[0].role != "verdict" || got[0].line != 2 {
 		t.Errorf("a phantom heredoc that finds its terminator swallowed the violation between them and the scan reported nothing: %+v open=%v", got, open)
+	}
+}
+
+// A CONTROL OVER THE REGION FINDER, which had none until ranger-base-lxylc
+// wanted one. Every other control in this file drives sfScanLines with
+// wholeFile=true — so sfRegionStart, the apparatus the region half of THE
+// FLOORS is the positive witness for, was itself witnessed by nothing, and
+// those floors would have been the only reader of a region finder that
+// matched nothing. Three arms over one body, because what the floors rest on
+// is not "the finder works" but the arithmetic: a hit inside a region is
+// found, a hit outside one is not, and an opener the finder cannot match
+// empties that population rather than spilling it into the other one.
+func TestQATheForkedMatcherScanOnlyReadsInsideASelfTestRegion(t *testing.T) {
+	t.Parallel()
+	body := []string{
+		`grep -q before "$f" || exit 1`,
+		`self_test() {`,
+		`  grep -q inside "$f" || exit 1`,
+		`}`,
+		`grep -q after "$f" || exit 1`,
+	}
+	// SCOPED: only the line inside the body, and carrying the scan mode the
+	// floors split on.
+	got, _ := sfScanLines("probe.sh", body, false)
+	if len(got) != 1 || got[0].line != 3 || got[0].role != "verdict" || got[0].whole {
+		t.Fatalf("a region-scoped scan read %+v, want exactly one verdict at line 3 with whole=false — the two "+
+			"lines outside the self-test body are not this pin's subject, and a hit from either one would put "+
+			"the region population's count over a floor it has not earned", got)
+	}
+	// AN OPENER THE FINDER CANNOT MATCH EMPTIES THE POPULATION. This is the
+	// shape the region half of THE FLOORS exists to catch, and the reason it
+	// cannot be floored by a sum: the whole-file half of the same scan is
+	// untouched by it, so a total stays well clear.
+	blind := append([]string(nil), body...)
+	blind[1] = `_helper() {`
+	if got, _ := sfScanLines("probe.sh", blind, false); len(got) != 0 {
+		t.Errorf("a body whose opener sfRegionStart does not match still yielded %d hit(s) — then the scan is "+
+			"not actually scoped to the region and the region floor is measuring something else: %+v", len(got), got)
+	}
+	// AND THE OTHER MODE READS THE SAME BODY WHOLE, which is what makes the
+	// two populations two: the same bytes, three hits, all of them flagged the
+	// other way.
+	whole, _ := sfScanLines("probe.sh", body, true)
+	if len(whole) != 3 {
+		t.Fatalf("a whole-file scan of the same body read %d hit(s), want 3 — the mode is no longer the thing "+
+			"that decides the extent, so splitting the floors by it floors nothing: %+v", len(whole), whole)
+	}
+	for _, h := range whole {
+		if !h.whole {
+			t.Errorf("a whole-file scan produced a hit flagged region-scoped (%+v) — the flag the floors split "+
+				"on is not carried from the scan mode, so both populations are read from one of them", h)
+		}
 	}
 }
