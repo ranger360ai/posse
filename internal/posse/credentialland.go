@@ -77,8 +77,10 @@ package posse
 // scanMemoryChanges's already is, bounded in practice by what a session
 // commits and by nothing here. (3) The operator's own commits in the shared
 // checkout never pass through this path, and neither does anything a push of
-// main carries that main did not get from a landing. (4) The table is the
-// table: a credential in no shape it knows lands exactly as it did before.
+// main carries that main did not get from a landing — those are read at the
+// PUSH instead, by the same reader (pushcredential.go, ranger-base-i4c9y).
+// (4) The table is the table: a credential in no shape it knows lands
+// exactly as it did before.
 //
 // AND ONE THAT WAS NOT STATED AND IS CLOSED (ranger-base-b2hcd): this gate
 // first read the NET diff of base...tip, so a line one commit added and a
@@ -169,13 +171,23 @@ func credentialOnBranch(t *SessionTree, tip string) (what, file string, line int
 	if tip == "" {
 		return "", "", 0, "", nil
 	}
-	out, err := gitRaw(t.Repo, credentialLog("--unified=0", t.Base+".."+tip)...)
+	return credentialInCommits(t.Repo, t.Base+".."+tip)
+}
+
+// credentialInCommits is credentialOnBranch's reader over any revision set
+// git's log takes — `base..tip` for a landing, `<tip> ^<old> --not
+// --remotes=<name>` for a push (pushcredential.go, ranger-base-i4c9y). One
+// reader for both, so the two gates cannot come to disagree about what a
+// commit adds.
+func credentialInCommits(repo string, revs ...string) (what, file string, line int, commit string, err error) {
+	rng := strings.Join(revs, " ")
+	out, err := gitRaw(repo, credentialLog(append([]string{"--unified=0"}, revs...)...)...)
 	if err != nil {
 		return "", "", 0, "", err
 	}
 	if len(out) > 0 && !strings.HasPrefix(string(out), credLandCommitMark) {
 		// Whatever came before the first marker would be read by nothing.
-		return "", "", 0, "", fmt.Errorf("the log of %s..%s did not start on a commit marker", t.Base, tip)
+		return "", "", 0, "", fmt.Errorf("the log of %s did not start on a commit marker", rng)
 	}
 	// Each commit's diff starts on a marker line the format writes and no
 	// diff line can begin with: git prefixes every content line with one of
@@ -192,7 +204,7 @@ func credentialOnBranch(t *SessionTree, tip string) (what, file string, line int
 		head, body, _ := strings.Cut(chunk, "\n")
 		ids := strings.Fields(head)
 		if len(ids) == 0 {
-			return "", "", 0, "", fmt.Errorf("a commit marker with no commit id in the log of %s..%s", t.Base, tip)
+			return "", "", 0, "", fmt.Errorf("a commit marker with no commit id in the log of %s", rng)
 		}
 		if len(ids) > 3 {
 			return "", "", 0, "", fmt.Errorf("%s is a merge of %d parents, and no diff git writes reads what an octopus merge adds", ids[0], len(ids)-1)

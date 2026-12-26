@@ -1812,7 +1812,7 @@ func main() {
 	case "gates":
 		// Inspect a persona's L1 gates (shims rendered from its deny: and
 		// the refusals log — state, not memory), or install the L3 hook.
-		args = need(args, 1, "posse gates <persona> | posse gates install-hooks [dir...] [--chain] | posse gates managed-hooks [dir] | posse gates render-probe [dir] | posse gates adr-census [files...] | posse gates wrap <persona> -- <cmd> | posse gates bd-line -- <bd argv> | posse gates bd-write --real <bd> -- <bd argv> | posse gates vuln-private-scan [--message]")
+		args = need(args, 1, "posse gates <persona> | posse gates install-hooks [dir...] [--chain] | posse gates managed-hooks [dir] | posse gates render-probe [dir] | posse gates adr-census [files...] | posse gates wrap <persona> -- <cmd> | posse gates bd-line -- <bd argv> | posse gates bd-write --real <bd> -- <bd argv> | posse gates vuln-private-scan [--message] | posse gates push-scan <remote>")
 		// The inner command of a container launch (ADR 0002 §3,
 		// rangerhq-6so): rendered onto the engine's line by the host and run
 		// by the image's own Linux posse, never typed by hand. It renders
@@ -1894,6 +1894,21 @@ func main() {
 				arm = posse.VulnPrivateMessageArm
 			}
 			if posse.RunGatesVulnPrivateScan(posse.NewBd(), ".", arm, os.Stdin, out) {
+				os.Exit(1)
+			}
+			return
+		}
+		if args[0] == "push-scan" {
+			// ranger-base-i4c9y — PrePushHook's credential judge, called by
+			// the hook with git's ref list on stdin and the hook's $1, never
+			// typed by hand. Exit 1 WITH stdout is a refusal; exit 0 is a
+			// pass (an override's notice goes to stderr); a usage error
+			// dies with nothing on stdout, which the hook reads as "could
+			// not look" and says so (RunGatesPushScan's doc).
+			if len(args) != 2 {
+				die(posse.Die("usage: posse gates push-scan <remote> (git's pre-push $1; the ref list on stdin)"))
+			}
+			if posse.RunGatesPushScan(".", args[1], os.Getenv(posse.PushCredentialOverrideEnv), os.Stdin, out, os.Stderr) {
 				os.Exit(1)
 			}
 			return
@@ -3632,7 +3647,16 @@ catalog:
                                  line is discounted as the diff marker. Only the caller can tell
                                  those apart — a + is a markdown bullet in the one and a diff
                                  marker in the other (ranger-base-gi6ge).
-  posse cage [<persona>]         L4: the container engine, its image, and what a
+  posse gates push-scan <remote>
+                                 The pre-push hook's credential judge, piped git's ref list on
+                                 stdin, never typed by hand. Reads every commit the push carries
+                                 that the remote lacks — never the tree — for a credential shape
+                                 (the landing gate's table) and refuses with exit 1, naming the
+                                 shape, file, line and commit and never the value.
+                                 POSSE_PUSH_CREDENTIAL_READ=<bead-id> passes a hit once read, and
+                                 the pass is logged to <git-common-dir>/posse-push-overrides.log
+                                 (ranger-base-i4c9y).
+  posse cage [<persona>]        L4: the container engine, its image, and what a
                                  caged launch of that persona would mount and forward
   posse cage build [dir] [--runtimes "<npm pkgs>"]
                                  build the cage image from a posse checkout

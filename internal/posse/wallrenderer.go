@@ -317,6 +317,30 @@ var BdWriteSources = []string{
 	"internal/posse/bdwriteshim.go",
 }
 
+// PushGateSources are the tracked paths whose commits can change the
+// PUSH-time gate this binary JUDGES: the judge behind the one `posse gates
+// <verb>` the rendered pre-push hook pipes git's ref list to, and the reader
+// it calls on its way to a verdict (ranger-base-i4c9y). Today that is
+// pushcredential.go's RunGatesPushScan, credentialland.go's
+// credentialInCommits and memoryland.go's shape table and diff reader.
+//
+// A FIFTH category and not the commit-time one, by this file's own rule: the
+// hook body is a render (gates.go, already a wall source), but the judge is
+// resolved fresh from PATH at every push, its consequence is a push read by
+// an old judge or by none — a posse that predates the verb says SKIPPED and
+// the push goes through — and not a refused commit. internal/treepins'
+// pushgatesources pin derives the judge's file from the hook body and
+// cmd/posse's dispatch, and checks each hand-held reader still declares the
+// function that puts it on the path.
+//
+// A FLOOR, and NOT DISJOINT from the landing gate's sources, for
+// LaunchCheckSources' reason.
+var PushGateSources = []string{
+	"internal/posse/credentialland.go",
+	"internal/posse/memoryland.go",
+	"internal/posse/pushcredential.go",
+}
+
 // wallCommitsShown is how many of a category's lagging commits the line
 // names before deferring to the git command it prints. Three, for the reason
 // PromoteVerdict.Line() caps at three: a promote epilogue has to stay
@@ -349,6 +373,10 @@ type WallRenderer struct {
 	GateWhy      string
 	WriteCommits []string
 	WriteWhy     string
+	// PushCommits and PushWhy are the push-time gate's pair
+	// (PushGateSources, ranger-base-i4c9y): a fifth row, still no branch.
+	PushCommits []string
+	PushWhy     string
 	// Release is what the binary knows about itself when the lag could not
 	// be read at all: on a release install there is no checkout to compare
 	// against and never will be, and the walls are that tag's
@@ -375,6 +403,7 @@ func ReadWallRenderer(l LauncherLag) WallRenderer {
 	w.CheckCommits, w.CheckWhy = narrowLag(l, LaunchCheckSources, "launch-check")
 	w.GateCommits, w.GateWhy = narrowLag(l, CommitGateSources, "commit-gate")
 	w.WriteCommits, w.WriteWhy = narrowLag(l, BdWriteSources, "bd-write")
+	w.PushCommits, w.PushWhy = narrowLag(l, PushGateSources, "push-gate")
 	return w
 }
 
@@ -433,10 +462,11 @@ type lagCategory struct {
 	sources []string
 }
 
-// categories is the four narrowings, wall first — the order
+// categories is the five narrowings, wall first — the order
 // ranger-base-vso72 shipped and the order the bead's example sentence reads
 // in — then launch-check, then commit-gate, then bd-write, each appended in
-// the order it landed. The order is the sentence's order at both surfaces, so
+// the order it landed, push-gate last (ranger-base-i4c9y). The order is the
+// sentence's order at both surfaces, so
 // a reader who learned the line once does not have to re-learn it when a row
 // is added.
 func (w WallRenderer) categories() []lagCategory {
@@ -476,6 +506,15 @@ func (w WallRenderer) categories() []lagCategory {
 			" `make install`:",
 		list:    "BdWriteSources",
 		sources: BdWriteSources,
+	}, {
+		commits:  w.PushCommits,
+		why:      w.PushWhy,
+		gerund:   "judging a push-time gate",
+		question: "how many of them judge a push-time gate",
+		cost: "every push from every repo whose hooks this box installed is read for credential shapes by the OLD judge — or by none, when the installed binary predates the verb and the hook says SKIPPED and lets the push through — and the hook BODY that pipes to it can be perfectly current while the judge behind it is a binary behind; a push is the one step a leaked credential cannot be taken back from (ranger-base-i4c9y)." +
+			" `make install`:",
+		list:    "PushGateSources",
+		sources: PushGateSources,
 	}}
 }
 
@@ -541,7 +580,7 @@ func (w WallRenderer) Lines(where string) []string {
 		// why no dev build can get here, and on the three refusals that
 		// keep a dirty, mis-tagged or commitless build out.
 		return []string{
-			head + " is release " + w.Release.Tag + " — the walls it renders, the launch-time checks it decides and the commit-time and write-time gates it judges are the ones tagged " + w.Release.Tag + ", which is what a release install carries",
+			head + " is release " + w.Release.Tag + " — the walls it renders, the launch-time checks it decides and the commit-time, write-time and push-time gates it judges are the ones tagged " + w.Release.Tag + ", which is what a release install carries",
 			"  no local comparison was possible — " + l.Why + " — and whether a newer release has been published is not read here: that is a network call, and this line is printed at every launch. So this names which release is in force, never that it is the newest one — `brew upgrade ranger360ai/tap/posse` is what moves this box forward, and `make install` from a checkout is what a fleet box does instead",
 		}
 	case !l.Known():
@@ -552,7 +591,7 @@ func (w WallRenderer) Lines(where string) []string {
 		// checks it decides are still the ones every seat on this box
 		// launches behind.
 		out := []string{head + " · UNKNOWN whether this binary carries the wall renders and the launch-time checks that landed: " + l.Why +
-			" — every seatbelt, gate shim, gate shell, cage mount set and hook here is rendered by THIS binary, every parity verdict a launch reports is decided by it, and every commit-time gate verdict a hook body pipes out to it and every write-time verdict the bd shim execs into it are judged by it, so read this as UNKNOWN and never as OK"}
+			" — every seatbelt, gate shim, gate shell, cage mount set and hook here is rendered by THIS binary, every parity verdict a launch reports is decided by it, and every commit-time gate verdict a hook body pipes out to it every write-time verdict the bd shim execs into it and every push-time verdict the pre-push hook pipes out to it are judged by it, so read this as UNKNOWN and never as OK"}
 		// A stamp that was there and could not be believed is said out
 		// loud under it. Dropping it would make a mis-stamped or forged
 		// release identity render exactly like the ordinary dev build
@@ -562,7 +601,7 @@ func (w WallRenderer) Lines(where string) []string {
 		}
 		return out
 	case l.Behind == 0:
-		return []string{head + fmt.Sprintf(" is the tip of %s in %s — the walls it renders, the launch-time checks it decides at every launch, the commit-time gates it judges at every commit and the write-time gate it judges at every bd write are current%s",
+		return []string{head + fmt.Sprintf(" is the tip of %s in %s — the walls it renders, the launch-time checks it decides at every launch, the commit-time gates it judges at every commit, the write-time gate it judges at every bd write and the push-time gate it judges at every push are current%s",
 			l.Base, AbbrevHome(l.Repo), w.dirtyClause())}
 	}
 	// Behind > 0. The whole lag leads in every case, because `make install`
@@ -597,7 +636,7 @@ func (w WallRenderer) Lines(where string) []string {
 		// "all N lists" counts the rows rather than spelling a number, so a
 		// fourth category cannot leave this sentence claiming three
 		// (ranger-base-m1obc: a row, not a branch, and not a literal either).
-		return []string{lead + " — none of them touching a path posse renders a wall from, decides a launch-time check in, judges a commit-time gate in or judges a bd write in; those paths are current as far as they go, and " +
+		return []string{lead + " — none of them touching a path posse renders a wall from, decides a launch-time check in, judges a commit-time gate in, judges a bd write in or judges a push in; those paths are current as far as they go, and " +
 			fmt.Sprintf("all %d lists (", len(names)) +
 			strings.Join(names, ", ") + ") are a FLOOR, so `make install` closes the rest"}
 	}

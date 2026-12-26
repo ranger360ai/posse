@@ -103,7 +103,7 @@ func TestWallRendererAtTheTipSaysTheWallsAreCurrent(t *testing.T) {
 		t.Fatalf("behind = %d known = %v (%s)", w.Lag.Behind, w.Lag.Known(), w.Lag.Why)
 	}
 	got := strings.Join(w.Lines("gates"), "\n")
-	if !strings.Contains(got, "is the tip of main") || !strings.Contains(got, "walls it renders, the launch-time checks it decides at every launch, the commit-time gates it judges at every commit and the write-time gate it judges at every bd write are current") {
+	if !strings.Contains(got, "is the tip of main") || !strings.Contains(got, "walls it renders, the launch-time checks it decides at every launch, the commit-time gates it judges at every commit, the write-time gate it judges at every bd write and the push-time gate it judges at every push are current") {
 		t.Fatalf("line = %s", got)
 	}
 	// No git log was needed, so none may be printed: a command that lists
@@ -415,17 +415,22 @@ func TestWallRendererWithNoCategoryTouchedIsStillNotAnAllClear(t *testing.T) {
 		"0 of them deciding a launch-time check",
 		"0 of them judging a commit-time gate",
 		"0 of them judging a write-time gate",
-		"all 4 lists",
+		"0 of them judging a push-time gate",
+		"all 5 lists",
 		"are a FLOOR",
 		"WallRenderSources",
 		"LaunchCheckSources",
 		"CommitGateSources",
 		"BdWriteSources",
+		"PushGateSources",
 		"make install",
 	} {
 		if !strings.Contains(got, want) {
 			t.Fatalf("line missing %q:\n%s", want, got)
 		}
+	}
+	if len(w.PushCommits) != 0 || w.PushWhy != "" {
+		t.Fatalf("push = %v/%q; want an empty, read answer", w.PushCommits, w.PushWhy)
 	}
 	if len(w.Lines("gates")) != 1 {
 		t.Fatalf("a lag touching no list is one sentence, not a block:\n%s", got)
@@ -750,6 +755,54 @@ func TestWallRendererNamesTheLaggingBdWriteCommits(t *testing.T) {
 	} {
 		if strings.Contains(got, never) {
 			t.Fatalf("a lag with only a bd-write commit printed another category's block (%q):\n%s", never, got)
+		}
+	}
+}
+
+// ─── the push-time gate half (ranger-base-i4c9y) ─────────────────────────────
+//
+// A lag whose only commit changes the pre-push hook's credential judge is
+// counted under its own row and cost sentence, and under no other row's.
+func TestWallRendererNamesTheLaggingPushGateCommits(t *testing.T) {
+	t.Parallel()
+	repo, stamp := allCatsRig(t)
+	landCommits(t, repo, 2)
+	commitIn(t, repo, PushGateSources[len(PushGateSources)-1], "package posse // v2\n", "ranger-base-i4c9y: the push reads what it carries")
+
+	w := ReadWallRenderer(FindLauncher("0.5.0+"+stamp, []string{repo}))
+	if !w.Lag.Known() || w.Lag.Behind != 3 {
+		t.Fatalf("behind = %d known = %v (%s)", w.Lag.Behind, w.Lag.Known(), w.Lag.Why)
+	}
+	if w.PushWhy != "" {
+		t.Fatalf("the push-gate half abstained: %s", w.PushWhy)
+	}
+	if len(w.PushCommits) != 1 || !strings.Contains(w.PushCommits[0], "ranger-base-i4c9y") {
+		t.Fatalf("push-gate commits = %v, want the one i4c9y commit", w.PushCommits)
+	}
+	if len(w.Commits)+len(w.CheckCommits)+len(w.GateCommits)+len(w.WriteCommits) != 0 {
+		t.Fatalf("a push-gate commit was counted under another row: %v %v %v %v", w.Commits, w.CheckCommits, w.GateCommits, w.WriteCommits)
+	}
+	got := strings.Join(w.Lines("gates"), "\n")
+	for _, want := range []string{
+		"0 of them judging a write-time gate",
+		"1 of them judging a push-time gate",
+		"every push from every repo whose hooks this box installed",
+		"SKIPPED",
+		"make install",
+		"log --oneline " + stamp + "..main -- " + strings.Join(PushGateSources, " "),
+	} {
+		if !strings.Contains(got, want) {
+			t.Fatalf("line missing %q:\n%s", want, got)
+		}
+	}
+	for _, never := range []string{"renders the OLD seatbelt", "judged by the OLD judge", "every bd WRITE"} {
+		if strings.Contains(got, never) {
+			t.Fatalf("a lag with only a push-gate commit printed another category's cost (%q):\n%s", never, got)
+		}
+	}
+	for _, p := range PushGateSources {
+		if filepath.IsAbs(p) || strings.HasPrefix(p, "./") || !strings.HasSuffix(p, ".go") {
+			t.Errorf("%q is not a repo-relative Go source path", p)
 		}
 	}
 }

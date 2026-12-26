@@ -385,10 +385,23 @@ func TestCommitGateDerivationWitnessAndBoundaries(t *testing.T) {
 		t.Errorf("%s no longer dispatches `posse gates %s` to a %s* entry point (got %q) — the second clause cannot name the judge, so the class derives empty and the reading reads zero over a stale one", cgsDispatch, verb, cgsRunPrefix, got)
 	}
 
-	// BOUNDARY 1: the push-time hook invokes no judge.
+	// BOUNDARY 1: a judge the push-time hook invokes is the PUSH row's, never
+	// this one's. Since ranger-base-i4c9y PrePushHook pipes to `posse gates
+	// push-scan`, and that judge got its own lagCategory row
+	// (PushGateSources) as this boundary asked; pushgatesources_qa_test.go
+	// derives its membership. What stays refused here is the merge: a
+	// push-time judge's file counted as a commit-time one.
+	commitListed := map[string]bool{}
+	for _, p := range posse.CommitGateSources {
+		commitListed[p] = true
+	}
 	for v := range cgsVerbsNamed(posse.PrePushHook) {
-		if fn, ok := cgsJudges(t, root)[v]; ok {
-			t.Errorf("PrePushHook names `posse gates %s`, which %s dispatches to %s — a judge the installed binary resolves at PUSH time. That is install-gated like this class and is NOT this class: its consequence sentence is about a push and not a commit. Give it its own lagCategory row (wallrenderer.go) and widen this pin's first clause deliberately, rather than letting a push-time judge be counted as a commit-time one.", v, cgsDispatch, fn)
+		fn, ok := cgsJudges(t, root)[v]
+		if !ok {
+			continue
+		}
+		if path := cgsDeclarers(t, root)[fn]; commitListed[path] || derived[path] != "" {
+			t.Errorf("PrePushHook names `posse gates %s`, which %s dispatches to %s in %s — a judge the installed binary resolves at PUSH time, and that file is counted in the commit-time class. Its consequence sentence is about a push and not a commit: it belongs in PushGateSources' row and not in this one.", v, cgsDispatch, fn, path)
 		}
 	}
 

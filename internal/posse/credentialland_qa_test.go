@@ -321,6 +321,8 @@ func TestQACredentialLandDoesNotTripOnItsOwnSources(t *testing.T) {
 		"credentialland.go",
 		"credentialland_qa_test.go",
 		"worktree.go",
+		"pushcredential.go",
+		"pushcredential_qa_test.go",
 	} {
 		b, err := os.ReadFile(rel)
 		if err != nil {

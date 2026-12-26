@@ -1,0 +1,382 @@
+//go:build posse_arm2
+
+package posse
+
+// THE PUSH READS WHAT IT CARRIES (ranger-base-i4c9y). The landing gate
+// (credentialland_qa_test.go) reads every commit a LANDING puts on main;
+// these pin the pre-push judge that reads every commit a PUSH carries, for
+// every caller the deny rules let through — the operator first.
+//
+// Two layers, because they fail in different ways: RunGatesPushScan against
+// real repositories and a real bare remote (what a range IS), and the
+// rendered PrePushHook run as git runs it with a stub `posse` (that the ref
+// list reaches the judge whole, and that the judge's three answers are read
+// the way its doc says). The stub is what keeps the hook arm from needing a
+// built binary; the judge arm is the real code.
+//
+// Plants come from credLandPlants (credentialland_qa_test.go), assembled
+// from pieces so this file's own source matches no shape — the push that
+// carries this file would otherwise be refused by the gate it pins.
+
+import (
+	"bytes"
+	"fmt"
+	"os"
+	"os/exec"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// pushScanRepo is a repo whose main is already on a bare `origin`, with the
+// tracking ref git's own push leaves behind.
+func pushScanRepo(t *testing.T) (repo, bare string) {
+	t.Helper()
+	repo = wtRepo(t)
+	bare = gitTempDir(t)
+	mustGit(t, bare, "init", "-q", "--bare", ".")
+	mustGit(t, repo, "remote", "add", "origin", bare)
+	mustGit(t, repo, "push", "-q", "origin", "main")
+	return repo, bare
+}
+
+func pushScanRev(t *testing.T, repo, rev string) string {
+	t.Helper()
+	return strings.TrimSpace(mustGit(t, repo, "rev-parse", rev))
+}
+
+const pushScanZero = "0000000000000000000000000000000000000000"
+
+func pushScan(t *testing.T, repo, remote, override, stdin string) (refused bool, out, errOut string) {
+	t.Helper()
+	var o, e bytes.Buffer
+	refused = RunGatesPushScan(repo, remote, override, strings.NewReader(stdin), &o, &e)
+	return refused, o.String(), e.String()
+}
+
+// 1. THE OPERATOR'S OWN COMMIT, the bead's subject: a credential-shaped line
+// committed on main and not yet on the remote is refused at the push, by
+// shape, file, line and commit, and the value is never printed.
+func TestQAPushScanRefusesACredentialInThePushedRange(t *testing.T) {
+	t.Parallel()
+	repo, _ := pushScanRepo(t)
+	old := pushScanRev(t, repo, "main")
+	commitIn(t, repo, "conf/app.env", "a\n"+credLandLine()+"\n", "operator: config")
+	tip := pushScanRev(t, repo, "main")
+
+	refused, out, _ := pushScan(t, repo, "origin", "",
+		"refs/heads/main "+tip+" refs/heads/main "+old+"\n")
+	if !refused {
+		t.Fatalf("a push carrying %q passed the judge; out=%q", "an assigned secret", out)
+	}
+	for _, want := range []string{"an assigned secret", "conf/app.env:2", shortSHA(tip), PushCredentialOverrideEnv} {
+		if !strings.Contains(out, want) {
+			t.Errorf("refusal does not name %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, credLandValue) {
+		t.Errorf("the refusal printed the value it suspects is a credential:\n%s", out)
+	}
+}
+
+// 2. THE RANGE AND NEVER THE TREE. The same line, already on the remote, is
+// not this push's to answer for: a clean commit on top passes even though
+// the tree it points at still holds the shape. A whole-tree scan would
+// refuse every push of this repo forever (107 lines in 30 files, MEASURED by
+// ranger-base-ydtaz).
+func TestQAPushScanDoesNotReJudgeWhatTheRemoteAlreadyHolds(t *testing.T) {
+	t.Parallel()
+	repo, _ := pushScanRepo(t)
+	commitIn(t, repo, "conf/app.env", credLandLine()+"\n", "fixture")
+	mustGit(t, repo, "push", "-q", "origin", "main")
+	old := pushScanRev(t, repo, "main")
+	commitIn(t, repo, "README.md", "seed\nmore\n", "ordinary work")
+	tip := pushScanRev(t, repo, "main")
+
+	if refused, out, _ := pushScan(t, repo, "origin", "",
+		"refs/heads/main "+tip+" refs/heads/main "+old+"\n"); refused {
+		t.Fatalf("a clean push was refused over a line the remote already has:\n%s", out)
+	}
+}
+
+// 3. A NEW BRANCH reads only the commits on no remote-tracking ref of that
+// remote — git sends an all-zero remote sha, and the empty tree is never the
+// base. The shape in main's (already pushed) history passes; the shape the
+// branch itself adds does not.
+func TestQAPushScanNewBranchReadsOnlyCommitsTheRemoteLacks(t *testing.T) {
+	t.Parallel()
+	repo, _ := pushScanRepo(t)
+	commitIn(t, repo, "fixture.txt", credLandLine()+"\n", "fixture on main")
+	mustGit(t, repo, "push", "-q", "origin", "main")
+
+	mustGit(t, repo, "checkout", "-q", "-b", "topic")
+	commitIn(t, repo, "notes.md", "plain\n", "topic: clean")
+	clean := pushScanRev(t, repo, "topic")
+	if refused, out, _ := pushScan(t, repo, "origin", "",
+		"refs/heads/topic "+clean+" refs/heads/topic "+pushScanZero+"\n"); refused {
+		t.Fatalf("a new branch was refused over main's already-pushed history:\n%s", out)
+	}
+
+	commitIn(t, repo, "deploy.txt", credLandPlants()["a GitHub token"]+"\n", "topic: token")
+	dirty := pushScanRev(t, repo, "topic")
+	refused, out, _ := pushScan(t, repo, "origin", "",
+		"refs/heads/topic "+dirty+" refs/heads/topic "+pushScanZero+"\n")
+	if !refused || !strings.Contains(out, "a GitHub token") || !strings.Contains(out, "deploy.txt:1") {
+		t.Fatalf("a new branch adding a token was not refused by name: refused=%v\n%s", refused, out)
+	}
+}
+
+// 4. A COMMIT ADDED AND THEN TAKEN BACK OUT is still pushed — a push carries
+// commits, not a net tree (ranger-base-b2hcd's lesson, at this gate).
+func TestQAPushScanReadsEveryCommitAndNotTheNetDiff(t *testing.T) {
+	t.Parallel()
+	repo, _ := pushScanRepo(t)
+	old := pushScanRev(t, repo, "main")
+	commitIn(t, repo, "conf/app.env", credLandLine()+"\n", "oops")
+	carrier := pushScanRev(t, repo, "main")
+	commitIn(t, repo, "conf/app.env", "redacted\n", "take it back out")
+	tip := pushScanRev(t, repo, "main")
+
+	refused, out, _ := pushScan(t, repo, "origin", "",
+		"refs/heads/main "+tip+" refs/heads/main "+old+"\n")
+	if !refused || !strings.Contains(out, shortSHA(carrier)) {
+		t.Fatalf("the carrying commit was pushed unread under a clean net diff: refused=%v\n%s", refused, out)
+	}
+}
+
+// 5. A DELETE carries no content and passes; so does a push to a URL with no
+// named remote over commits that some remote already holds.
+func TestQAPushScanDeleteAndURLPush(t *testing.T) {
+	t.Parallel()
+	repo, bare := pushScanRepo(t)
+	if refused, out, _ := pushScan(t, repo, "origin", "",
+		"(delete) "+pushScanZero+" refs/heads/gone "+pushScanRev(t, repo, "main")+"\n"); refused {
+		t.Fatalf("a delete was refused:\n%s", out)
+	}
+	commitIn(t, repo, "fixture.txt", credLandLine()+"\n", "fixture")
+	mustGit(t, repo, "push", "-q", "origin", "main")
+	tip := pushScanRev(t, repo, "main")
+	// $1 is the URL itself: no tracking refs of its own, so the exclusion
+	// widens to every remote, which still holds the fixture.
+	if refused, out, _ := pushScan(t, repo, bare, "",
+		"refs/heads/main "+tip+" refs/heads/mirror "+pushScanZero+"\n"); refused {
+		t.Fatalf("a URL push of already-public commits was refused:\n%s", out)
+	}
+}
+
+// 6. THE OVERRIDE IS LOUD AND NAMES A BEAD. A bead id passes the hit, says so
+// on stderr and appends the pass to the common dir's log; anything else
+// passes nothing.
+func TestQAPushScanOverrideNeedsABeadIDAndIsLogged(t *testing.T) {
+	t.Parallel()
+	repo, _ := pushScanRepo(t)
+	old := pushScanRev(t, repo, "main")
+	commitIn(t, repo, "x_test.go", "// "+credLandLine()+"\n", "fixture")
+	tip := pushScanRev(t, repo, "main")
+	line := "refs/heads/main " + tip + " refs/heads/main " + old + "\n"
+
+	if refused, out, _ := pushScan(t, repo, "origin", "yes please", line); !refused {
+		t.Fatalf("a non-bead override passed the hit:\n%s", out)
+	}
+	refused, out, errOut := pushScan(t, repo, "origin", "ranger-base-abc12", line)
+	if refused || out != "" {
+		t.Fatalf("a bead-id override did not pass: refused=%v out=%q", refused, out)
+	}
+	if !strings.Contains(errOut, "PASSED") || !strings.Contains(errOut, "ranger-base-abc12") {
+		t.Errorf("the pass was not said on stderr: %q", errOut)
+	}
+	logged, err := os.ReadFile(filepath.Join(repo, ".git", pushOverrideLog))
+	if err != nil {
+		t.Fatalf("the pass was not logged: %v", err)
+	}
+	if !strings.Contains(string(logged), "ranger-base-abc12") || !strings.Contains(string(logged), "x_test.go:1") {
+		t.Errorf("the log line does not name the bead and the place: %q", logged)
+	}
+	if strings.Contains(string(logged)+errOut, credLandValue) {
+		t.Errorf("the override's notice or log carries the value")
+	}
+}
+
+// 7. NO REF LIST IS NOT A CLEAN ONE, and an unreadable one is refused.
+func TestQAPushScanEmptyStdinIsSaidAndMalformedIsRefused(t *testing.T) {
+	t.Parallel()
+	repo, _ := pushScanRepo(t)
+	refused, out, errOut := pushScan(t, repo, "origin", "", "")
+	if refused || out != "" || !strings.Contains(errOut, "SKIPPED") {
+		t.Fatalf("empty stdin: refused=%v out=%q err=%q — want a pass that SAYS it read nothing", refused, out, errOut)
+	}
+	if refused, _, _ := pushScan(t, repo, "origin", "", "refs/heads/main abc\n"); !refused {
+		t.Fatal("a ref line that is not git's four fields was read as clean")
+	}
+	// A remote sha this box has never seen (a force push over unfetched
+	// work) falls back to the tracking-ref exclusion instead of failing.
+	commitIn(t, repo, "a.txt", "fine\n", "fine")
+	tip := pushScanRev(t, repo, "main")
+	if refused, out, _ := pushScan(t, repo, "origin", "",
+		"refs/heads/main "+tip+" refs/heads/main "+strings.Repeat("ab", 20)+"\n"); refused {
+		t.Fatalf("an unknown remote sha refused a clean push:\n%s", out)
+	}
+}
+
+// pushHookRun runs the rendered PrePushHook as git does — `$1` the remote,
+// `$2` its URL, the ref list on stdin — with env on top of a PATH that holds
+// stubDir (if any) and the system tools outside every gates dir.
+func pushHookRun(t *testing.T, stubDir, stdin string, env ...string) (code int, stderr string) {
+	t.Helper()
+	dir := t.TempDir()
+	hook := filepath.Join(dir, "pre-push")
+	if err := WriteExecutable(hook, []byte(PrePushHook), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	// No stub means no posse at all: the box's own posse may sit on the
+	// system PATH, so that arm gets an EMPTY dir as its whole PATH — the
+	// hook's not-refusing path needs nothing but sh builtins.
+	path := t.TempDir()
+	if stubDir != "" {
+		path = stubDir + ":" + PathOutsideGates("")
+	}
+	cmd := exec.Command("/bin/sh", hook, "origin", "https://example.invalid/r.git")
+	cmd.Dir = dir
+	cmd.Env = append([]string{"PATH=" + path, "HOME=" + dir}, env...)
+	cmd.Stdin = strings.NewReader(stdin)
+	var e bytes.Buffer
+	cmd.Stderr = &e
+	err := cmd.Run()
+	if ee, ok := err.(*exec.ExitError); ok {
+		return ee.ExitCode(), e.String()
+	} else if err != nil {
+		t.Fatal(err)
+	}
+	return 0, e.String()
+}
+
+// pushHookStub plants a `posse` that records its argv and stdin and answers
+// with the given stdout and exit code.
+func pushHookStub(t *testing.T, stdout string, rc int) (dir, argvFile, stdinFile string) {
+	t.Helper()
+	dir = t.TempDir()
+	argvFile, stdinFile = filepath.Join(dir, "argv"), filepath.Join(dir, "stdin")
+	body := "#!/bin/sh\nprintf '%s\\n' \"$@\" > " + shellQuote(argvFile) +
+		"\ncat > " + shellQuote(stdinFile) + "\n"
+	if stdout != "" {
+		body += "printf '%s\\n' " + shellQuote(stdout) + "\n"
+	}
+	body += fmt.Sprintf("exit %d\n", rc)
+	if err := WriteExecutable(filepath.Join(dir, "posse"), []byte(body), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return dir, argvFile, stdinFile
+}
+
+const pushHookRefs = "refs/heads/main 1111111111111111111111111111111111111111 refs/heads/main 2222222222222222222222222222222222222222\n" +
+	"refs/heads/t 3333333333333333333333333333333333333333 refs/heads/t 0000000000000000000000000000000000000000\n"
+
+// 8. THE HOOK HANDS THE OPERATOR'S PUSH TO THE JUDGE. No RHQ_TOOLS_DENY (an
+// operator shell): the hook used to exit 0 on its first line without reading
+// stdin. Now the judge gets the whole ref list and $1, and its refusal is
+// the push's.
+func TestQAPrePushHookHandsEveryUndeniedPushToTheJudge(t *testing.T) {
+	t.Parallel()
+	stub, argv, in := pushHookStub(t, "refused by posse gate: git push — stub", 1)
+	code, stderr := pushHookRun(t, stub, pushHookRefs)
+	if code != 1 || !strings.Contains(stderr, "stub") {
+		t.Fatalf("the judge's refusal was not the push's: exit %d, stderr %q", code, stderr)
+	}
+	gotIn, _ := os.ReadFile(in)
+	if string(gotIn) != pushHookRefs {
+		t.Errorf("the judge did not receive the whole ref list:\n got %q\nwant %q", gotIn, pushHookRefs)
+	}
+	gotArgv, _ := os.ReadFile(argv)
+	if string(gotArgv) != "gates\npush-scan\norigin\n" {
+		t.Errorf("the judge's argv = %q, want gates push-scan origin", gotArgv)
+	}
+}
+
+// 9. THE JUDGE'S OTHER TWO ANSWERS: clean passes silently; nonzero with
+// nothing on stdout is "could not look", said and passed (ADR 0068) — as is
+// no posse on PATH at all.
+func TestQAPrePushHookReadsCleanAndCouldNotLook(t *testing.T) {
+	t.Parallel()
+	stub, _, _ := pushHookStub(t, "", 0)
+	if code, stderr := pushHookRun(t, stub, pushHookRefs); code != 0 || stderr != "" {
+		t.Errorf("a clean judge: exit %d, stderr %q — want 0 and silence", code, stderr)
+	}
+	stub, _, _ = pushHookStub(t, "", 3)
+	if code, stderr := pushHookRun(t, stub, pushHookRefs); code != 0 || !strings.Contains(stderr, "SKIPPED") {
+		t.Errorf("a judge that could not look: exit %d, stderr %q — want 0 and SKIPPED said", code, stderr)
+	}
+	if code, stderr := pushHookRun(t, "", pushHookRefs); code != 0 || !strings.Contains(stderr, "no posse on PATH") {
+		t.Errorf("no posse on PATH: exit %d, stderr %q — want 0 and SKIPPED said", code, stderr)
+	}
+}
+
+// 10. THE DENY STAYS FIRST. A persona whose PID denies the verb is refused
+// by the rule before any scan runs — the judge is never asked.
+func TestQAPrePushHookDenyRefusesBeforeTheJudge(t *testing.T) {
+	t.Parallel()
+	stub, argv, _ := pushHookStub(t, "", 0)
+	code, stderr := pushHookRun(t, stub, pushHookRefs, "RHQ_TOOLS_DENY=Bash(git push:*)", "RHQ_PERSONA=probe")
+	if code != 1 || !strings.Contains(stderr, "deny: Bash(git push:*)") {
+		t.Fatalf("a denied push: exit %d, stderr %q", code, stderr)
+	}
+	if _, err := os.Stat(argv); err == nil {
+		t.Error("the judge ran for a push the deny rule had already refused")
+	}
+	// And a deny list that does not name push falls through to the judge.
+	stub, argv, _ = pushHookStub(t, "", 0)
+	if code, _ := pushHookRun(t, stub, pushHookRefs, "RHQ_TOOLS_DENY=Bash(rm:*)"); code != 0 {
+		t.Fatalf("an undenied persona push: exit %d", code)
+	}
+	if _, err := os.Stat(argv); err != nil {
+		t.Error("the judge never ran for a persona whose PID allows the push (the push delegate's case)")
+	}
+}
+
+// 11. END TO END THROUGH GIT: a real `git push` to a bare remote through the
+// installed hook hands the stub exactly the ref list git writes, and that
+// list, fed to the real judge, refuses the planted commit.
+func TestQAPushScanEndToEndThroughGitPush(t *testing.T) {
+	t.Parallel()
+	repo, _ := pushScanRepo(t)
+	if _, err := InstallPrePushHook(repo); err != nil {
+		t.Fatal(err)
+	}
+	commitIn(t, repo, "conf/app.env", credLandLine()+"\n", "operator: config")
+	stub, _, in := pushHookStub(t, "", 0)
+	cmd := exec.Command("git", "-C", repo, "push", "-q", "origin", "main")
+	cmd.Env = append(os.Environ(), "PATH="+stub+":"+PathOutsideGates(""))
+	cmd.Env = filterEnv(cmd.Env, "RHQ_TOOLS_DENY")
+	if b, err := cmd.CombinedOutput(); err != nil {
+		t.Fatalf("git push through the hook with a clean stub: %v\n%s", err, b)
+	}
+	refs, err := os.ReadFile(in)
+	if err != nil || len(refs) == 0 {
+		t.Fatalf("git's ref list never reached the judge: %v", err)
+	}
+	// The push went through with the stub; roll the remote back so the
+	// recorded list describes a push still to be made, then judge it.
+	f := strings.Fields(string(refs))
+	if len(f) != 4 {
+		t.Fatalf("git wrote %q, not one four-field line", refs)
+	}
+	refused, out, _ := pushScan(t, repo, "origin", "", string(refs))
+	if refused {
+		// Already on the tracking ref after the push: must pass.
+		t.Fatalf("a range the remote now holds was refused:\n%s", out)
+	}
+	mustGit(t, repo, "update-ref", "refs/remotes/origin/main", f[3])
+	if refused, out, _ := pushScan(t, repo, "origin", "", string(refs)); !refused || !strings.Contains(out, "conf/app.env:1") {
+		t.Fatalf("git's own ref list, before the push, was not refused: refused=%v\n%s", refused, out)
+	}
+}
+
+// filterEnv drops every NAME= entry.
+func filterEnv(env []string, name string) []string {
+	out := env[:0:0]
+	for _, kv := range env {
+		if !strings.HasPrefix(kv, name+"=") {
+			out = append(out, kv)
+		}
+	}
+	return out
+}

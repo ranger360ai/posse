@@ -2898,7 +2898,11 @@ const PrePushHook = `#!/bin/sh
 ` + prePushMarker + ` — installed by posse gates install-hooks; refuses git push in persona
 # sessions whose PID denies it (RHQ_TOOLS_DENY). Foreign hooks are never
 # overwritten; remove this file to uninstall. ADR 0002 §3 (rangerhq-8s4).
-[ -n "$RHQ_TOOLS_DENY" ] || exit 0
+# Then, for EVERY caller the deny rules let through — the operator and the
+# push delegate included — it hands git's ref list to posse's credential
+# judge, which reads the commits this push carries (ranger-base-i4c9y).
+# Cooperative class, like every L3 hook (ADR 0025 §1): --no-verify skips
+# it and -c core.hooksPath= redirects past it.
 ` + hookStampFunc + `# Split the rules with a for-loop over IFS=newline, NOT with
 # 'printf | while read': the right side of a pipeline is a subshell, so the
 # refusal's 'exit 1' would exit only the subshell and reach git solely by
@@ -2924,6 +2928,26 @@ for rule in $RHQ_TOOLS_DENY; do
       ;;
   esac
 done
+# The credential judge reads stdin (the ref list) through the command
+# substitution. A hit, or a range it could not read, is nonzero WITH stdout;
+# clean is zero; nonzero with nothing is "could not look", said and passed
+# (ADR 0068), exactly as check 4's judge is read in the commit guard.
+if command -v posse >/dev/null 2>&1; then
+  posse_cs_out=$(posse gates push-scan "$1")
+  posse_cs_rc=$?
+  if [ -n "$posse_cs_out" ] && [ "$posse_cs_rc" -ne 0 ]; then
+    printf '%s\n' "$posse_cs_out" >&2
+    if [ -n "$RHQ_GATES_DIR" ]; then
+      echo "$(posse_stamp) git push [pre-push hook] (credential shape in the pushed range) session ${RHQ_PERSONA:-?}" >> "$RHQ_GATES_DIR/refusals.log" 2>/dev/null
+    fi
+    exit 1
+  fi
+  if [ "$posse_cs_rc" -ne 0 ]; then
+    echo "posse gate: the push credential scan was SKIPPED, not passed — posse gates push-scan exited $posse_cs_rc and printed nothing." >&2
+  fi
+else
+  echo "posse gate: the push credential scan was SKIPPED, not passed — no posse on PATH. Nothing read whether this push carries a credential shape." >&2
+fi
 exit 0
 `
 
