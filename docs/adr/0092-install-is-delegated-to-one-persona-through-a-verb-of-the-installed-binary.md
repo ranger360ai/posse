@@ -630,6 +630,96 @@ what remains: ranger-base-cwboz's other three items and ranger-base-fugew's
 two are closed, so the residual is the planted RECORD and no longer also the
 text such a plant could render.
 
+**D9 — The install's second half belongs to each owning home, and the hook
+line names its home and says so; it is not widened** (ranger-base-2hjnr, the
+hook-wall sibling of D8). D4 amendment 1 gave the verb one duty to the hook
+wall: when `posse status` gains G12 rows, print `posse gates install-hooks
+<repos>` for the operator. Both the gain and the repos are read in the
+delegate's home (`upgradeHookWallRepos` over that home's
+`beads_visibility:`), and the binary whose render the hooks copy is
+box-wide. MEASURED 2026-12-26 by hoover on ranger-base-6a5to, the
+d7cbe23e..894982b6 install, a pre-push render change (ranger-base-i4c9y):
+the line named the delegate's four repos. A sibling instance's declared repo
+kept the old render, and only that instance's own `posse status` showed the
+G12 row (ranger-base-pk2fu). The operator ask filed off the report read the
+note as covering "every slot on this box" (ranger-base-c5zru). The note
+gave its reader nothing to stop that reading: "each repo's git hook is a
+COPY of this binary's render" names a box-wide subject and no scope.
+
+*Why D8's widening does not transfer, read from the code at d3f4de32.* The
+second half of an install is two renders with different owners.
+`InstallPrePushHook(dir)` takes no `App`, so the pre-push copy is the
+binary's alone and is the same in every repo. The commit wall is not:
+`InstallCommitGuardHook` stamps the home's beads visibility and identity
+literals into it, and ADR 0081 D1/D4 give one home ownership of a repo's
+wall. `install-hooks` typed in home A for a repo home B owns writes the
+pre-push and REFUSES the commit wall ("this home does not own it"),
+deliberately and with no `--force`. So a box-wide second half cannot be one
+command. It is one command per owning home, each spelled `RHQ_HOME=<home>
+posse gates install-hooks <that home's repos>`, and each of those is that
+home's to type.
+
+Three ways to produce those commands, all priced and refused:
+
+- *Union over D8's loops.* For each loop the census finds, read its home's
+  `beads_visibility:` and print that home's command. D8 justified its
+  blindness this way: "a loop that does not exist renders nothing". That
+  argument inverts for hooks. A hook is a file, git runs it on every push,
+  and it outlives every process. A home with no running loop still holds
+  stale copies, and this derivation could never name them. It also changes
+  D8's accepted residual. A same-uid plant that presents itself as a loop
+  is a read-only nuisance in D8. Here the plant's own config would name the
+  repos, and the operator would be handed `RHQ_HOME=<planted> posse gates
+  install-hooks <planted repos>`, which renders a wall from an attacker's
+  config. D8 fenced the lifted home as untrusted TEXT. This would make it
+  an untrusted ARGUMENT to a write the operator performs.
+- *Enumerate the homes on this box.* D8 refused this for every reason that
+  applies here too.
+- *A box ledger, written by `install-hooks`, of every repo it wrote into.*
+  This is the clever one, and the one I wanted. It derives the subject from
+  the writer of the copies, the way D8 derives it from the renamed file, and
+  it is the only candidate that sees a checkout no home declares. But it is
+  new box-wide state, and a seat that can write it puts its paths into an
+  operator's command, so its writer needs a fence it does not have. It is
+  blind to every hook written before the ledger existed, which is every hook
+  on this box today. It still needs a command per owning home. And the only
+  coverage it adds is undeclared checkouts, which every declared home's G12
+  already misses for its own reasons. That is G12's question, not this
+  verb's (ranger-base-cwpn6).
+
+*Decided.* The hook-wall note's reach is the delegate's home, and the note
+says so on every branch, with and without repos. The scope sentence comes
+from one function (`hookWallScopeSentence(home)`, beside
+`watchScopeSentence`), and its home is the delegate's own App home, carried
+on the plan as `Home`. It never comes from the box census, so no value
+lifted from another process is rendered into this line. It says four things:
+
+1. the repos named are the ones this home declares;
+2. the pre-push render is the binary's, so every other home's copies went
+   stale with these;
+3. each other home reads its own rows in its own `posse status` (G12) and
+   re-renders from itself, as `RHQ_HOME=<that home> posse gates
+   install-hooks`; the homes on this report's `dispatch (box):` line are
+   where to start, and a home that runs no loop is named nowhere in this
+   report;
+4. a checkout no home declares is read by nobody (ranger-base-cwpn6).
+
+The trigger is unchanged. The note still prints only when THIS home gained
+G12 rows. A render change that this home cannot measure, because every
+declared repo is skipped or managed, prints nothing here, and the other
+homes' own G12 rows are the whole of the report. That residual is stated,
+not fenced: a trigger independent of the home would need an identity reading
+of the render across the range, and D4 amendment 1 retired identity as this
+verb's question about hooks.
+
+*The pin* (ADR 0006 §7: the process it protects is the operator who closes
+an install believing the push gate is live in homes the line never read).
+Every branch of `upgradeHookWallLine` that prints carries the scope sentence
+with the plan's home in it. A mutant that drops the sentence from either
+branch reds, and so does one that reads the home from `plan.Box`. A pin
+beside the existing ranger-base-6e5jm wiring pins also reds when
+`cmdUpgrade` stops setting `plan.Home`.
+
 
 ## Consequences
 
@@ -702,6 +792,12 @@ text such a plant could render.
     already has an override, `make install`, and rule 6 points to it.
   - *Let the new table judge every row.* This is the vote D4 refuses (see
     "Why this is not a candidate voting" above).
+- *Widen the hook line box-wide, as D8 widened the loop line
+  (ranger-base-2hjnr).* The commit wall is owned per home (ADR 0081 D1/D4),
+  so the line would be one command per home. A loop-derived set misses
+  every home that runs no loop, and it hands the operator a write built
+  from a lifted home's config. A box ledger is blind to every hook already
+  on the box. All three are priced under D9.
 - *Gate copy out of scope.* That would leave 2tnbv's class as an operator
   ask forever, though its source, review path and blast class are the
   binary's. The line that matters, the settings file that names the hook,
