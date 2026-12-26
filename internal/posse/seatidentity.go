@@ -1,0 +1,193 @@
+package posse
+
+import "regexp"
+
+// A SEAT COMMIT CARRIES THE PERSONA'S OWN GIT IDENTITY (ranger-base-n4wt8,
+// the operator's 2026-12-16 ruling on option (a) of that bead, from the
+// incident on ranger-base-w8f5j).
+//
+// WHAT WAS UNATTRIBUTED. 869413b5 was authored AND committed as the operator
+// — the box's global `user.name`/`user.email` — and the operator did not
+// make it: a seat did, working another repo, and it fast-forwarded onto main
+// with every landing gate of the day green. Every crew commit on this box
+// carried that same identity, so `git log` could not tell an operator commit
+// from a seat commit, nor a seat's stray commit from its intended work. The
+// only thing that ever told them apart was the bead-id subject convention,
+// which nothing enforced until ranger-base-xvwfh enforced it at the LANDING
+// — and a landing gate judges a dispatched branch, never the commits the
+// operator makes in the shared checkout, so no amount of that gate answers
+// "whose commit is this". It also meant a seat's mistake was published under
+// the operator's name, which is risk line 2 (writing under the operator's
+// name: drafts welcome, publishing never).
+//
+// FOUR VARIABLES, NOT TWO. The ruling's own words name the committer, and
+// option (a)'s text is what was ruled on: "Seats commit with a crew identity
+// ... and the operator stays the author only where they really wrote the
+// change. Cost: history attribution changes. Any tooling that keys on the
+// author must be checked." A committer-only render would not have earned
+// that cost line, and would not reach the stated problem either: `git log`'s
+// default format prints the AUTHOR and nothing else, so a seat commit whose
+// committer alone had moved reads, in the one command every reader types,
+// exactly as it did on the day of the incident. So both pairs move, and the
+// author-keyed census below is the precondition the ruling asked for.
+//
+// WHY THE ENVIRONMENT AND NOT A TRAILER. Option (b) was a `Posse-Seat:`
+// trailer from a commit-msg hook. The env is deterministic and needs no
+// cooperation from the model: a trailer is text in a message the model
+// writes, and the one thing this tree has measured about such a convention
+// is that 40% of main's commits do not carry the `Co-Authored-By` the
+// harness asks for (AGENTS.md, ranger-base-5aks). It is also one render in
+// one place rather than a hook to install in every repo the crew works in.
+//
+// WHAT KEYS ON THE AUTHOR OR THE COMMITTER, CENSUSED BEFORE THIS LANDED
+// (2026-12-26, this tree, every `.go`, `.sh`, `.py` and Makefile outside
+// `.git`):
+//
+//   - replayKey/replayIndex (worktree.go) key the unreplayed-landing pairing
+//     on `%ae%x1f%aI%x1f%s` — author identity, author date, subject — and
+//     say in their own doc that the committer is excluded because a replay
+//     rewrites it. Both sides of that comparison are the SAME commit and its
+//     replay, and a rebase, cherry-pick or `am` carries the author through
+//     unchanged, so a per-persona author email moves both sides together.
+//     The measured property it rests on is key UNIQUENESS (1163 commits,
+//     1163 distinct keys, ranger-base-emgdb); more distinct author emails
+//     can only widen that, never collide it.
+//   - `scripts/audit-silent-reverts.sh` prints `%an` and
+//     `internal/posse/dispatch.go`'s re-author recipe reads `%an`/`%ae`/`%aI`
+//     off the commit it is reproducing: display and preservation, neither a
+//     key.
+//   - `scripts/queue-cutover.sh` replays commits carrying all six
+//     `GIT_AUTHOR_*`/`GIT_COMMITTER_*` fields forward: preservation again,
+//     and it is the behaviour this render wants.
+//   - worktree.go's `%cI` and credentialland.go's reading of 869413b5 take
+//     committer and author TIMES, not identities.
+//   - DeriveIdentityLiterals (visibility.go) builds the identity wall from
+//     `git config --get-all user.email`, never from the environment, so the
+//     wall this render runs behind is spelled from the operator's config
+//     exactly as it was before (MEASURED below: the env outranks the config
+//     for the commit and is invisible to `git config`).
+//   - the two identity-sensitive test fixtures — qcEnv (queuecutover) and
+//     hsEnv (hookskip) — already strip `GIT_AUTHOR_*` and `GIT_COMMITTER_*`
+//     out of the ambient environment before they run, under
+//     ranger-base-rstk, so a seat running `make test` judges its fixtures
+//     and not its own seat identity. Nothing else in the tree reads either
+//     identity at all.
+//
+// THE ACCEPTED COST, NAMED. GitHub counts a commit toward an account when
+// the AUTHOR or committer email is one of that account's addresses, so seat
+// commits stop appearing on the operator's contribution graph. The
+// recommendation the ruling answered set that aside explicitly ("GitHub
+// contribution graph aside") and the operator ruled (a) over it, which is
+// where the acceptance is recorded. It is also the honest reading:
+// a seat commit was not written by the operator, and crediting it to them is
+// the misattribution this file exists to end.
+//
+// THE EMAIL IS UNROUTABLE BY CONSTRUCTION. `.invalid` is reserved by RFC
+// 2606 for exactly this: it cannot be registered and cannot be delivered to,
+// so a public history carrying these addresses leaks nothing and invites
+// nothing. The operator's own address is never written into a seat's
+// environment as a VALUE — it is already readable inside the seat through
+// `git config`, so this is not a disclosure argument, it is that a value
+// posse resolves from the operator's config is a value posse must then
+// degrade when the config has none (the GIT_CONFIG_GLOBAL row's whole
+// unhappy history, gitglobalscope.go).
+//
+// MEASURED 2026-12-26, git 2.56.0, linux (this box), in a repo whose local
+// config carried `user.name`, `user.email` AND `user.useConfigOnly = true`:
+// a commit made with the four variables set reads back
+// `%an`/`%ae`/`%cn`/`%ce` as the rendered identity, parentheses in the name
+// and all. So the env outranks every config scope, the parenthesised name is
+// a legal git ident, and `useConfigOnly` — which exists to stop git INVENTING
+// an identity — does not stand in the way of one that was supplied. The pin
+// re-measures all of it (seatidentity_qa_test.go).
+//
+// AT THE CONTAINER TIER IT IS THE ONLY IDENTITY THERE IS. A cage HOME is
+// seeded with no git config at all (SeedCageHome; gitglobalscope.go's own
+// container bullet says the same), and the GIT_CONFIG_GLOBAL row names a
+// host path the container does not mount — so before this render a caged
+// seat's `git commit` had nothing but git's hostname guess to go on. The
+// names cross the boundary in CageEnvNames' fixed list, which is also what
+// carries them through a caged RELAUNCH, where `vars` holds the env sets and
+// nothing else.
+//
+// WHAT IT DOES NOT COVER, STATED.
+//
+//  1. A session with no PID — `posse new` with a bare command, and the
+//     operator's own shell — renders nothing here and commits as the
+//     operator, which is correct: that IS the operator.
+//  2. The variables are the seat's environment, so a seat that exports its
+//     own over them commits as whatever it exported. This is the shims
+//     tier's standing property and not a hole this render opens; what it
+//     ends is the DEFAULT being the operator's name.
+//  3. Commits already on main keep the identity they were made with. Nothing
+//     here rewrites history, and nothing should.
+//  4. It says which PERSONA committed, not which session. A seat and its
+//     relaunch are one identity, and two concurrent seats of the same
+//     persona are too; the bead id in the subject is what separates those,
+//     and that is the half ranger-base-xvwfh enforces.
+const (
+	// seatIdentitySuffix is the operator's own spelling, from the ruling:
+	// "<persona> (posse)". The parentheses are what make it unmistakable in
+	// a one-line log beside a human name, and git takes them (MEASURED
+	// above). A space and a parenthesis are both legal in the NAME half of a
+	// git ident — only `<`, `>` and a newline are not — which is why the
+	// guard below is on the persona and not on this constant.
+	seatIdentitySuffix = " (posse)"
+
+	// seatIdentityDomain is the RFC 2606 reserved TLD, so every address this
+	// renders is undeliverable and unregistrable by construction. Not the
+	// operator's domain: see the block above.
+	seatIdentityDomain = "@posse.invalid"
+)
+
+// seatIdentityPersona is the shape a persona name must have to be rendered
+// into an address: an e-mail local part, conservatively. A PID's name is a
+// file stem under the agents dir (LoadAgent), and nothing validates it
+// beyond that, so a name carrying a space, a quote, a `<` or a `>` is
+// reachable — and a `<` or `>` in a git ident is the one thing git refuses
+// outright, which would make EVERY commit in that persona's seats fail at
+// rc 128 rather than carry a wrong name. The whole crew passes this today
+// (seatidentity_qa_test.go pins that over the shipped PIDs).
+var seatIdentityPersona = regexp.MustCompile(`^[a-zA-Z0-9][a-zA-Z0-9._-]*$`)
+
+// SeatIdentityVars is the four variables a crew seat's git commits are made
+// under, and the reason there are none when there are none.
+//
+// why is "" exactly when vars is non-empty, and they are returned together
+// rather than asked of two functions on purpose: a predicate and a render
+// that can disagree is a seat told it has an identity it was not given.
+//
+// A persona this cannot name gets NO variables and a reason to print —
+// the same decline BEADS_DIR makes for a repo with no `.beads` (planLaunch),
+// and for the same reason: a launch that cannot do the right thing here
+// should leave the seat exactly as it was before this file existed and say
+// so, rather than render a sanitized name nobody chose or an ident git will
+// reject on the seat's first commit.
+func SeatIdentityVars(persona string) (vars []EnvVar, why string) {
+	if persona == "" {
+		return nil, ""
+	}
+	if !seatIdentityPersona.MatchString(persona) {
+		return nil, "the persona name is not an e-mail local part, so posse cannot render a git identity for it — this seat's commits carry the operator's own identity, as every seat's did before ranger-base-n4wt8"
+	}
+	name := persona + seatIdentitySuffix
+	email := persona + seatIdentityDomain
+	return []EnvVar{
+		{"GIT_AUTHOR_NAME", name},
+		{"GIT_AUTHOR_EMAIL", email},
+		{"GIT_COMMITTER_NAME", name},
+		{"GIT_COMMITTER_EMAIL", email},
+	}, ""
+}
+
+// SeatIdentityVarCount is how many variables a rendered identity is, so a
+// reader outside this package can hold the render to its whole shape rather
+// than to "non-empty" (internal/treepins' shipped-PID control).
+const SeatIdentityVarCount = 4
+
+// SeatIdentityNames is the same four names with no persona in hand: what
+// CageEnvNames must forward by name on a relaunch, where the launch's `vars`
+// is the env SETS and carries none of planLaunch's own render.
+func SeatIdentityNames() []string {
+	return []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"}
+}

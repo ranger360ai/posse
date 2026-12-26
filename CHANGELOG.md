@@ -11,6 +11,38 @@ being cut is a precondition of the tag; see `docs/runbooks/release.md`.
 
 ## Unreleased
 
+**A persona seat's git commits are made as `<persona> (posse)`, not as you.**
+
+*Four variables on the seat environment — `GIT_AUTHOR_NAME`,
+`GIT_AUTHOR_EMAIL`, `GIT_COMMITTER_NAME`, `GIT_COMMITTER_EMAIL` — rendered
+from the PID's own name. Nothing to set, nothing to turn on, and your own
+sessions are untouched.*
+
+Until now every commit a persona seat made carried the box's global
+`user.name` and `user.email`, which is to say yours. `git log` could not tell
+your commit from a seat's, or a seat's stray commit from its intended work —
+and a seat's mistake was published under your name. This shop hit that for
+real: a commit landed on a public `main` out of a seat working an entirely
+different repository, and every gate of the day passed it.
+
+A seat now commits as its persona, at an address under the reserved
+`.invalid` TLD, so the address can never be registered or delivered to. The
+author moves as well as the committer, deliberately: `git log`'s default
+format prints the author and nothing else, so moving the committer alone
+would leave the one command every reader types saying exactly what it said
+before.
+
+**What this costs you.** GitHub credits a commit to an account when the
+author or committer address is one of that account's own, so seat commits
+stop appearing on your contribution graph. That is the intended reading: a
+seat commit was not written by you.
+
+**What does not move.** A session with no PID — `posse new` with a bare
+command, and your own shell — commits as you, as it always did. Commits
+already in a history keep the identity they were made with; nothing is
+rewritten. A seat that exports its own `GIT_AUTHOR_*`/`GIT_COMMITTER_*` still
+wins, as it always could.
+
 **`posse status` now says whether the load guard's KILL arm is armed on this
 box.**
 

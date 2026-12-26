@@ -3484,6 +3484,28 @@ func (b *HerdrBackend) planLaunch(o NewSessionOpts) (*launchPlan, error) {
 		if len(ag.Deny) > 0 {
 			vars = append(vars, EnvVar{"RHQ_TOOLS_DENY", strings.Join(ag.Deny, "\n")})
 		}
+		// The persona's GIT identity, beside its bd identity above and for
+		// the same reason (ranger-base-n4wt8, operator ruling 2026-12-16 on
+		// option (a)): a seat's commits must be legible as the persona's and
+		// not as the operator's, who did not make them. seatidentity.go
+		// carries the ruling, the author-keyed census it asked for, and the
+		// measurement that the env outranks every config scope.
+		//
+		// INSIDE the `ag != nil` block, unlike BEADS_DIR: whose commit this
+		// is is a fact about the PERSONA, and a session with no PID is the
+		// operator's own shell, which must keep committing as the operator.
+		//
+		// After the env sets, as RHQ_HOME and BEADS_DIR are: a set that
+		// happened to carry a git identity is not what this seat's commits
+		// are attributed by. A persona whose name posse cannot render into
+		// an address gets no variables and a DEGRADED line — the seat then
+		// commits exactly as every seat did before this landed, which is the
+		// honest fallback, and never a sanitized name nobody chose.
+		if gitID, why := SeatIdentityVars(o.Agent); why != "" {
+			warn("posse: DEGRADED: %s: %s (ranger-base-n4wt8)\n", o.Agent, why)
+		} else {
+			vars = append(vars, gitID...)
+		}
 	}
 
 	// A launch with no PID resolves no tier and renders no wall, so its head

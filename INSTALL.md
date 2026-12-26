@@ -751,7 +751,9 @@ scope here** — that is M2, and it waits on its own ADR.
 
 A **persona** is three things bound to one name:
 
-1. a bd **assignee** (`BD_ACTOR`, injected at launch) — durable identity;
+1. a bd **assignee** (`BD_ACTOR`, injected at launch) — durable identity, and
+   the git identity its seats commit under, `<name> (posse)`, injected the
+   same way;
 2. `$RHQ_HOME/agents/<name>.md`, its **Persona Intent Document** — flat-YAML
    frontmatter plus a markdown body that *is* the prompt (ADR 0001);
 3. `$RHQ_HOME/personas/<name>/` — private memory, seeded with `ORDERS.md`
@@ -1025,8 +1027,9 @@ $ posse new <session-name> --dir ~/src/<your-work-repo> --agent <persona>
 ```
 
 `posse new <name>` *without* `--agent` is a different command, not a broken
-one: it opens a plain herdr pane — no PID, no wall, no `BD_ACTOR`, no
-persona memory — and nothing starts in it, however much the name looks like
+one: it opens a plain herdr pane — no PID, no wall, no `BD_ACTOR`, no seat
+git identity, no persona memory — and nothing starts in it, however much the
+name looks like
 one of the crew you just wrote. Both are yours either way (ADR 0008 §1
 marks every `posse new` **crew**, so dispatch leaves it alone). posse says
 which one you got when the name you typed *is* a persona and `--agent` is

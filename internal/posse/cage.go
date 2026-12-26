@@ -1046,6 +1046,14 @@ var cageEnvName = regexp.MustCompile(`^[A-Za-z_][A-Za-z0-9_]*$`)
 // answers, which is the mount set's own spelling of the store and not
 // beadsHome's — that is what makes the pair work: the mount makes the store
 // writable, the name tells bd it is the store, and both say one path.
+//
+// The four GIT_AUTHOR_*/GIT_COMMITTER_* names are here for a reason of the
+// same kind (ranger-base-n4wt8, seatidentity.go): a cage HOME is seeded with
+// no git config at all (SeedCageHome) and the GIT_CONFIG_GLOBAL row names a
+// host path the container does not mount, so inside the cage the environment
+// is the ONLY identity a seat's `git commit` has — and they are in the fixed
+// list rather than left to the `vars` loop because the caged RELAUNCH path
+// passes the env SETS alone, which carry none of planLaunch's own render.
 func CageEnvNames(vars []EnvVar) []string {
 	names := []string{
 		"RHQ_HOME", "POSSE_HOME", EnvLaunchHome, "BD_ACTOR", "BEADS_DIR", EnvPersona, "RHQ_PERSONA_DIR", "POSSE_PERSONA_DIR",
@@ -1053,6 +1061,7 @@ func CageEnvNames(vars []EnvVar) []string {
 		"RHQ_CAGE", "RHQ_GATES_DIR", "RHQ_SKILLS_DIR", "RHQ_SKILLS",
 		"RHQ_TOOLS_ALLOW", "RHQ_TOOLS_DENY",
 	}
+	names = append(names, SeatIdentityNames()...)
 	for _, v := range vars {
 		// PATH is the one name that must NOT cross, and it is in `vars` on
 		// every launch since ADR 0077 D2 typed the seat's base PATH onto the
