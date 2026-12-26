@@ -531,7 +531,6 @@ func TestNoTrackedShellScriptCallsRexWithoutNamingItsServer(t *testing.T) {
 	// own socket with nothing to say so.
 	corpus, byShebang := pkTrackedShellPrograms(t, true)
 
-	var scanned int
 	var hits []string
 	for _, rel := range corpus {
 		if rel == scratchRexScript {
@@ -541,23 +540,19 @@ func TestNoTrackedShellScriptCallsRexWithoutNamingItsServer(t *testing.T) {
 		if err != nil {
 			t.Fatalf("read %s: %v", rel, err)
 		}
-		scanned++
 		for i, line := range strings.Split(string(b), "\n") {
 			if srxUnaddressedRex(line) {
 				hits = append(hits, fmt.Sprintf("%s:%d: %s", rel, i+1, strings.TrimSpace(line)))
 			}
 		}
 	}
-	// patternkill_qa_test.go's floors, for their reasons: 39 tracked .sh
-	// files plus three extensionless bash programs plus the Makefile at the
-	// time of writing, and a floor this close to the census catches a sweep
-	// that silently NARROWS — which reads exactly like a clean result. The
-	// second floor is the one that catches the narrowing this pin actually
-	// had.
-	if scanned < 30 {
-		t.Fatalf("only %d shell files swept in the whole tracked tree — the sweep is not finding them, "+
-			"so a clean result measures nothing", scanned)
-	}
+	// patternkill_qa_test.go's floors, for their reasons. The first is
+	// derived from the tracked census rather than typed — a typed one let a
+	// path filter drop a third of this tree while staying green
+	// (ranger-base-h6fhy) — and the script this sweep exempts is the one
+	// deliberate absence from it. The second floor is the one that catches
+	// the narrowing this pin actually had.
+	pkAssertCorpusCoversCensus(t, corpus, scratchRexScript)
 	if byShebang < pkShebangFloor {
 		t.Fatalf("the sweep read %d program(s) whose shebang is what said it was shell, want at least %d — "+
 			"the corpus has narrowed back to an extension test, so the three extensionless bash programs "+

@@ -261,6 +261,79 @@ func pkTrackedShellPrograms(t *testing.T, withMakefile bool) (paths []string, by
 	return paths, byShebang
 }
 
+// pkListingFloor is NOT the narrowing guard — pkAssertCorpusCoversCensus's
+// containment arm is. It catches only a `git ls-files` that answered nothing
+// useful, which would leave both readings empty and every sweep over them
+// green. It is therefore allowed to sit far below the census and stay there:
+// nothing about it goes stale when the tree grows.
+const pkListingFloor = 20
+
+// pkAssertCorpusCoversCensus floors the corpus pkTrackedShellPrograms
+// answered, and it floors it by CONTAINMENT against a second, independent
+// reading of `git ls-files` rather than against a number anybody typed.
+// `absent` names the paths the caller drops on purpose.
+//
+// WHY NOT A NUMBER (ranger-base-h6fhy, escaped from ranger-base-zpagn F1/F2
+// and from ranger-base-0d2id, where the number was exact). Both sweeps used
+// to read `if len(corpus) < 30`, under a sentence that called 30 "this close
+// to the census". It was: at df587400 the tree tracked exactly 38 `.sh` files
+// plus the Makefile. By 89d1e9bd it tracked 75, and the sentence had been
+// restated as "39" — a count this tree has never held. MEASURED 2026-12-26,
+// the corpus is 75 tracked `.sh` (48 scripts/, 25 docs/adr/, 1 plugin/, 1
+// docs/notes.d/) plus three extensionless bash programs plus the Makefile =
+// 79, so a floor of 30 was 38% of it and a `continue` on
+// `strings.HasPrefix(rel, "docs/")` dropped a third of the tree with both
+// floors still green (corpus 54, byShebang 3) and a planted `pkill -f` in
+// docs/adr/ read by nothing. The byShebang floor cannot see this: it is 3
+// before such a filter and 3 after it.
+//
+// A floor re-typed at 70 would be exact today and stale the next time the
+// tree doubles, which is the whole history above. The census is read here
+// instead, in a pass of its own OUTSIDE pkTrackedShellPrograms, so that a
+// filter added inside that loop moves one of the two numbers and not both.
+// The reading is tsIsShell on the PATH alone — the package's own idea of a
+// shell program, as everywhere else in this corpus, and the suffix half of it
+// needs no file read. A corpus narrowed back to that suffix test is what the
+// byShebang floor is for; these two arms are deliberately blind to different
+// narrowings.
+func pkAssertCorpusCoversCensus(t *testing.T, corpus []string, absent ...string) {
+	t.Helper()
+	out, err := exec.Command("git", "ls-files", "-z").Output()
+	if err != nil {
+		t.Fatalf("git ls-files: %v — the census the corpus floor is derived from needs the checkout", err)
+	}
+	have := make(map[string]bool, len(corpus))
+	for _, rel := range corpus {
+		have[rel] = true
+	}
+	skip := make(map[string]bool, len(absent))
+	for _, rel := range absent {
+		skip[rel] = true
+	}
+	var census, missing []string
+	for _, rel := range strings.Split(strings.TrimSuffix(string(out), "\x00"), "\x00") {
+		if rel == "" || skip[rel] || !tsIsShell(rel, nil) {
+			continue
+		}
+		census = append(census, rel)
+		if !have[rel] {
+			missing = append(missing, rel)
+		}
+	}
+	if len(census) < pkListingFloor {
+		t.Fatalf("the tracked tree censuses %d shell program(s) by path suffix, want at least %d — "+
+			"the listing this floor is derived FROM has failed, so neither it nor the corpus it floors "+
+			"is evidence of anything", len(census), pkListingFloor)
+	}
+	if len(missing) > 0 {
+		t.Fatalf("the sweep read %d of the %d shell program(s) this repository tracks: %d tracked by git "+
+			"and swept by nothing, which reads exactly like a clean result and is how a pattern kill or an "+
+			"unaddressed rex call goes invisible in a file the sweep quietly stopped seeing "+
+			"(ranger-base-h6fhy). Missing:\n\t%s",
+			len(census)-len(missing), len(census), len(missing), strings.Join(missing, "\n\t"))
+	}
+}
+
 // pkShebangFloor is the floor both sweeps put on pkTrackedShellPrograms'
 // second return. One, not three: three extensionless bash programs is what
 // the tree holds today, but a rename of any of them to `.sh` is ordinary work
@@ -290,17 +363,14 @@ func TestNoShippedShellScriptCallsAPatternKill(t *testing.T) {
 			}
 		}
 	}
-	// The floor is the positive witness: a glob that matched nothing would
+	// The floors are the positive witness: a glob that matched nothing would
 	// leave hits empty and this test green over a sweep of no files at all.
-	// 39 tracked .sh files plus three extensionless bash programs plus the
-	// Makefile at the time of writing. A floor this close to the census also
-	// catches the sweep silently NARROWING — a suffix test or a path filter
-	// that quietly stops seeing most of the tree, which reads exactly like a
-	// clean result.
-	if len(corpus) < 30 {
-		t.Fatalf("only %d shell files swept in the whole tracked tree — the sweep is not "+
-			"finding them, so a clean result measures nothing", len(corpus))
-	}
+	// The first is derived from the tracked census, not typed — see
+	// pkAssertCorpusCoversCensus for why, and for what a typed one let
+	// through. It catches the sweep silently NARROWING by PATH, which reads
+	// exactly like a clean result; the second catches it narrowing back to a
+	// suffix test, which the first cannot see.
+	pkAssertCorpusCoversCensus(t, corpus)
 	if byShebang < pkShebangFloor {
 		t.Fatalf("the sweep read %d program(s) whose shebang is what said it was shell, want at least %d — "+
 			"the corpus has narrowed back to an extension test, so the three extensionless bash programs "+
@@ -1146,6 +1216,12 @@ func TestTheReapingScriptsKeepTheirGroupShape(t *testing.T) {
 	// TestNoShippedShellScriptCallsAPatternKill above, which catches the
 	// spelling the defect actually arrives in.
 	corpus, byShebang := pkTrackedShellPrograms(t, false)
+	// Both floors, for the reasons at their definitions: this stray sweep
+	// reads the same corpus, so a path filter inside it hides a stray group
+	// kill in a dropped file exactly as it hides a pattern kill above
+	// (ranger-base-h6fhy). `withMakefile` false is the one deliberate
+	// absence, and the Makefile carries no suffix the census reads.
+	pkAssertCorpusCoversCensus(t, corpus)
 	if byShebang < pkShebangFloor {
 		t.Fatalf("the stray sweep read %d program(s) whose shebang is what said it was shell, want at "+
 			"least %d — the corpus has narrowed back to an extension test and the three extensionless bash "+
