@@ -37,6 +37,7 @@ package posse
 //     found".
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -408,5 +409,246 @@ func TestCloneScanDoesNotDescendIntoAWorkingTree(t *testing.T) {
 	s := a.SweepHookWall()
 	if len(s.Undeclared) != 1 {
 		t.Fatalf("the walk descended into a working tree and found %d repo(s), want 1: %+v", len(s.Undeclared), s.Undeclared)
+	}
+}
+
+// ─── ranger-base-vupud: six arms the close shipped and nothing witnessed ────
+//
+// The close's eight mutants all reproduce RED un-combined (ranger-base-vupud,
+// 2026-12-26). These are the arms its battery did not reach: each one below
+// was MEASURED surviving the whole clone-scan selection AND a reader census of
+// every test file naming ReportHookWall, SweepHookWall, .Undeclared, Unwalled,
+// ScanClones or this arm's own strings — across arm 1, arm 2, arm 3 and
+// internal/treepins, over a rig shown able to fail in both of the arms that
+// hold hook-wall pins. Shipped behaviour is right in every one of them; what
+// was missing is the witness.
+
+// THE CAP. clonescan.go says of it: "Reaching it is reported
+// (CloneScan.Capped), never swallowed: a partial walk that reads as a complete
+// one is the bug this whole file exists about, one level down." Deleting the
+// clause that prints it left every pin green, so the sentence was one no run
+// tested. A root is an operator's string and `~` is a legal value for it, so
+// this is the arm that fires on the box most likely to need it.
+func TestCloneScanSaysSoWhenTheWalkStoppedAtItsEntryCap(t *testing.T) {
+	a, _, root := csFixture(t)
+	// Flat directories under the root: the walk counts a DIRENT before it
+	// descends, so this is the cheapest shape that reaches the cap at all.
+	// One OVER it, because the comparison is `>`.
+	for i := 0; i <= cloneScanMaxEntries; i++ {
+		if err := os.Mkdir(filepath.Join(root, fmt.Sprintf("d%05d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s := a.SweepHookWall()
+	if !s.Scan.Capped {
+		t.Fatalf("the walk examined %d entries over a cap of %d and did not record that it stopped", s.Scan.Entries, cloneScanMaxEntries)
+	}
+	out, _ := hwsReport(t, a, "pin")
+	if !strings.Contains(out, "STOPPED at") || !strings.Contains(out, "partial") {
+		t.Fatalf("a walk that hit its cap reads as a complete reading of the box:\n%s", out)
+	}
+
+	// THE CONTROL, and it is the half that makes the assertion above mean
+	// anything: one entry UNDER the cap must say none of that. A clause
+	// printed unconditionally would pass the arm above on every box.
+	b, _, broot := csFixture(t)
+	for i := 0; i < cloneScanMaxEntries-1; i++ {
+		if err := os.Mkdir(filepath.Join(broot, fmt.Sprintf("d%05d", i)), 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	bs := b.SweepHookWall()
+	if bs.Scan.Capped {
+		t.Fatalf("a walk of %d entries under a cap of %d reported itself capped", bs.Scan.Entries, cloneScanMaxEntries)
+	}
+	if bout, _ := hwsReport(t, b, "pin"); strings.Contains(bout, "STOPPED at") {
+		t.Fatalf("an uncapped walk claims it stopped early:\n%s", bout)
+	}
+}
+
+// THE SCOPE ON THE FINDING PATH. TestCloneScanCleanLineNamesItsRootsItsDepth…
+// holds the clean path, and the roots line is held on both by the
+// `clone_roots:` pin — but the RESIDUAL and the verdict vocabulary were held on
+// the clean path alone. Both could be deleted from the finding footer with
+// every pin green, and the finding path is the one a reader actually reaches:
+// the clean line is what a box with nothing to say prints.
+func TestCloneScanFindingPathCarriesTheResidualAndTheVerdictVocabulary(t *testing.T) {
+	a, _, root := csFixture(t)
+	outside := csClone(t, t.TempDir(), "outside")
+	csTree(t, outside, filepath.Join(root, "outside", "seat-1"), "seat-1")
+
+	out, found := hwsReport(t, a, "pin")
+	if !found {
+		t.Fatalf("fixture produced no finding, so this pin is reading the clean path:\n%s", out)
+	}
+	if strings.Contains(out, "no repo outside config beads_visibility:") {
+		t.Fatalf("the clean line is present, so the assertions below would pass on it rather than on the footer:\n%s", out)
+	}
+	if !strings.Contains(out, "a clone with no working tree under a walked root is seen by nothing here") {
+		t.Fatalf("the finding path states a coverage claim without its residual — ranger-base-stb15's DONE WHEN holds on both paths:\n%s", out)
+	}
+	if !strings.Contains(out, "clone_roots:") {
+		t.Fatalf("the finding path's residual names no way to narrow it:\n%s", out)
+	}
+	// The second, weaker verdict vocabulary the close named as shipped: a
+	// reader who takes these rows for the sweep's own verdicts is reading
+	// an identity probe as a behaviour one.
+	if !strings.Contains(out, "IDENTITY ONLY") {
+		t.Fatalf("the rows do not say their verdicts are identity-only, so they read like the sweep's own:\n%s", out)
+	}
+}
+
+// THE EXAMPLE. hookfresh.go says Trees[0] "picked that row every time
+// (MEASURED 2026-12-14 against a live box)" — so the selection that skips the
+// checkout is a measured correction, and nothing held it: reverting it to
+// Trees[0] left every pin green, because no fixture put a clone's own checkout
+// under a walked root beside one of its worktrees. That is the live shape the
+// measurement came from, and it is this one.
+func TestCloneScanQuotesAWorktreeAndNotTheCheckoutItself(t *testing.T) {
+	a, _, root := csFixture(t)
+	// The checkout UNDER the root, so it is a tree of its own and sorts
+	// first; its linked worktree beside it.
+	outside := csClone(t, root, "outside")
+	tree := filepath.Join(root, "outside-trees", "seat-1")
+	csTree(t, outside, tree, "seat-1")
+
+	s := a.SweepHookWall()
+	if len(s.Undeclared) != 1 {
+		t.Fatalf("a checkout and its worktree made %d row(s), want 1: %+v", len(s.Undeclared), s.Undeclared)
+	}
+	u := s.Undeclared[0]
+	if u.Trees != 2 {
+		t.Fatalf("row counts %d tree(s), want 2 — the fixture must hold the checkout AND its worktree or this pin reads nothing", u.Trees)
+	}
+	if samePath(u.Example, u.Dir) {
+		t.Fatalf("the quoted example is the repo itself (%s), which shows a reader nothing about how a seat reaches it", u.Example)
+	}
+	if !samePath(u.Example, tree) {
+		t.Fatalf("the quoted example is %s, want the linked worktree %s", u.Example, tree)
+	}
+	if out, _ := hwsReport(t, a, "pin"); !strings.Contains(out, "e.g. "+AbbrevHome(tree)) {
+		t.Fatalf("the report does not quote the worktree:\n%s", out)
+	}
+}
+
+// A MANAGED REPO NOBODY DECLARED. ADR 0052 D1 is asked before the probe in the
+// declared sweep and pinned there (TestQAHookWallSweepSkipsAManagedRepo…, arm
+// 1). This arm asks it again for a repo under a search root, and deleting the
+// question outright left every pin green — the discovered repo would then be
+// counted unwalled and handed `posse gates install-hooks`, which is a standing
+// instruction to do the one write that ADR says posse must not attempt.
+func TestCloneScanSkipsAnUndeclaredManagedRepoRatherThanJudgingIt(t *testing.T) {
+	if os.Geteuid() == 0 {
+		t.Skip("running as root: a mode bit is not a wall for uid 0, so this fixture cannot be built")
+	}
+	a, _, root := csFixture(t)
+	outside := csClone(t, t.TempDir(), "outside")
+	managed := filepath.Join(t.TempDir(), "managed-hooks")
+	if err := os.MkdirAll(managed, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := WriteExecutable(filepath.Join(managed, "pre-commit"), []byte("#!/bin/sh\nexit 0\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	csGit(t, outside, "config", "core.hooksPath", managed)
+	if err := os.Chmod(managed, 0o555); err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(func() { _ = os.Chmod(managed, 0o755) })
+	// MEASURED, not assumed: a mode bit is not a wall on every filesystem,
+	// and if this uid can write here there is no managed path to classify.
+	if probe := filepath.Join(managed, ".cs-fixture-probe"); func() bool {
+		if err := os.WriteFile(probe, []byte("x"), 0o600); err == nil {
+			os.Remove(probe)
+			return true
+		}
+		return false
+	}() {
+		t.Skipf("%s is writable at mode 0555 — no managed path to classify here", managed)
+	}
+	csTree(t, outside, filepath.Join(root, "outside", "seat-1"), "seat-1")
+
+	s := a.SweepHookWall()
+	if len(s.Undeclared) != 1 {
+		t.Fatalf("want 1 undeclared row, got %d: %+v", len(s.Undeclared), s.Undeclared)
+	}
+	u := s.Undeclared[0]
+	if !u.Managed || len(u.Degraded) != 0 || s.Unwalled != 0 {
+		t.Fatalf("a managed repo was judged: managed=%v degraded=%v unwalled=%d", u.Managed, u.Degraded, s.Unwalled)
+	}
+	if !strings.Contains(u.Skip, "managed hooks path") {
+		t.Fatalf("skip reason is %q, want the managed line every other caller prints", u.Skip)
+	}
+	out, found := hwsReport(t, a, "pin")
+	if found {
+		t.Fatalf("a managed repo was reported as a finding:\n%s", out)
+	}
+	if !strings.Contains(out, u.Skip) {
+		t.Fatalf("the report does not carry the managed line:\n%s", out)
+	}
+	if strings.Contains(out, "install-hooks") {
+		t.Fatalf("the report tells a reader to install into a managed hooks path:\n%s", out)
+	}
+}
+
+// A DIRECTORY THE WALK CALLS A REPO AND GIT DOES NOT. hookfresh.go records it
+// rather than dropping it — "the kind of thing this arm exists to put in front
+// of someone" — and dropping the row left every pin green. The two readers
+// genuinely disagree here: the walk's predicate is claude's `.git` entry test
+// (a regular file or a directory), and an empty `.git` directory passes it and
+// fails `git rev-parse`.
+func TestCloneScanRecordsADirectoryGitDoesNotCallARepository(t *testing.T) {
+	a, _, root := csFixture(t)
+	fake := filepath.Join(root, "looks-like-a-repo")
+	if err := os.MkdirAll(filepath.Join(fake, ".git"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	s := a.SweepHookWall()
+	if len(s.Undeclared) != 1 {
+		t.Fatalf("a directory with an empty .git made %d row(s), want 1: %+v", len(s.Undeclared), s.Undeclared)
+	}
+	if got := s.Undeclared[0].Skip; got != "not a git repository" {
+		t.Fatalf("skip reason is %q, want the disagreement said out loud", got)
+	}
+	if s.Unwalled != 0 {
+		t.Fatalf("unwalled=%d — a directory git will not call a repo is not a repo missing a wall", s.Unwalled)
+	}
+	out, _ := hwsReport(t, a, "pin")
+	if !strings.Contains(out, AbbrevHome(fake)) || !strings.Contains(out, "not a git repository") {
+		t.Fatalf("the row was dropped from the report:\n%s", out)
+	}
+}
+
+// THE "NOTHING MEASURED" BRANCH. ReportHookWall has an early return for a
+// config list of which nothing is present and git, and the close extended it
+// on purpose: "a box whose declared repos have all gone is exactly where the
+// repos nobody declared are the whole of what is left to say." Cutting that
+// extension back out left every pin green — the arm then prints nothing at all
+// and the function returns false, on the one box shape where this whole bead's
+// finding is the only finding there is.
+func TestCloneScanRunsWhenNoDeclaredRepoCouldBeMeasured(t *testing.T) {
+	a, declared, root := csFixture(t)
+	outside := csClone(t, t.TempDir(), "outside")
+	csTree(t, outside, filepath.Join(root, "outside", "seat-1"), "seat-1")
+	// The declared repo, gone: config still names it, so the sweep above
+	// takes its "0 of N present and git" branch.
+	if err := os.RemoveAll(declared); err != nil {
+		t.Fatal(err)
+	}
+
+	s := a.SweepHookWall()
+	if s.Measured != 0 || s.Managed != 0 || s.Declared != 1 {
+		t.Fatalf("fixture is not the nothing-measured shape: %+v", s)
+	}
+	out, found := hwsReport(t, a, "pin")
+	if !strings.Contains(out, "nothing measured") {
+		t.Fatalf("the declared sweep did not take its nothing-measured branch, so this pin reads the wrong path:\n%s", out)
+	}
+	if !strings.Contains(out, "outside config beads_visibility:") || !strings.Contains(out, AbbrevHome(outside)) {
+		t.Fatalf("with every declared repo gone the undeclared arm said nothing:\n%s", out)
+	}
+	if !found {
+		t.Fatalf("an unwalled clone on a box with no measurable declared repo is not reported as a finding:\n%s", out)
 	}
 }
