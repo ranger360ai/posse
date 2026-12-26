@@ -13,7 +13,7 @@ AGENTS.md's "correct a bad commit with a NEW one" asks for everywhere else),
 emptied the net diff, and the next pass landed the carrying commit with nothing
 printed.
 
-MEASURED 2026-12-26 by holden's probe (ranger-base-z6o44), on this box at main
+MEASURED 2026-12-26 by the verify probe of ranger-base-z6o44, on this box at main
 dcac80c4, before this fix: the overwrite arm and the delete arm both returned
 `Merged=true Rebased=false Reason=""`, and `log -S` found the value in both
 commits on the base. Re-run against this fix, both arms refuse and name the

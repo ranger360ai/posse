@@ -122,7 +122,7 @@ import (
 // and since the refusal's own first remedy was "take it out of the branch",
 // a seat that followed it with a new commit — AGENTS.md's own "correct a bad
 // commit with a NEW one" — emptied the net diff and the next pass landed the
-// carrying commit unread (MEASURED 2026-12-26 by holden's probe, both the
+// carrying commit unread (MEASURED 2026-12-26 by ranger-base-z6o44's probe, both the
 // overwrite and the delete arm). The subject is the commit, so each one is
 // read: `log --patch base..tip`, with memoryDiff's flags, through the same
 // firstCredShapeInDiff reader, one commit's diff at a time so the hit can
