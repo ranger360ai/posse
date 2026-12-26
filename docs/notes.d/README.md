@@ -18,6 +18,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-ir5rx](ranger-base-ir5rx.md) — internal/treepins' +80%: two tests, neither of them new (ranger-base-ir5rx) — 2026-12-26
 - [ranger-base-i4c9y](ranger-base-i4c9y.md) — ranger-base-i4c9y — the pre-push gate read who was pushing and never what — 2026-12-26
 - [ranger-base-hpinu](ranger-base-hpinu.md) — ranger-base-hpinu — the landing's re-read names the commit it is waiting for — 2026-12-26
+- [ranger-base-fl9we](ranger-base-fl9we.md) — The ninth delegated `posse upgrade`: refused at its own gate, and that gate can no longer be passed from a seat (ranger-base-fl9we) — 2026-12-26
 - [ranger-base-cm5ts](ranger-base-cm5ts.md) — The seventh delegated `posse upgrade`: the wall number reproduces, and the treepins step is confirmed to be the package (ranger-base-cm5ts) — 2026-12-26
 - [ranger-base-b2hcd](ranger-base-b2hcd.md) — ranger-base-b2hcd — the credential gate reads every commit, because a fast-forward lands every commit — 2026-12-26
 - [ranger-base-a3ntx](ranger-base-a3ntx.md) — internal/treepins joins the parallel gate (ranger-base-a3ntx) — 2026-12-26
