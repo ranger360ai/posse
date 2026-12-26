@@ -105,6 +105,19 @@ func TestQAChainedPrePushRefusesWhenTheCaptureFails(t *testing.T) {
 	if code == 0 || !strings.Contains(out, "posse pre-push dispatcher") {
 		t.Errorf("a failed capture must refuse and say why: code=%d %q", code, out)
 	}
+	// WHICH guard refused, and not merely that one did (ranger-base-pgdh2).
+	// The render has two — mktemp's and cat's — and an absent TMPDIR trips
+	// mktemp first. Asserting only the shared "posse pre-push dispatcher"
+	// prefix could not tell them apart, so DELETING the mktemp guard left
+	// this test green: with `t` unset, `cat >"$t"` fails on the empty
+	// filename and cat's guard refuses in its place. MEASURED 2026-12-26 by
+	// planting that deletion in a throwaway worktree — the product stayed
+	// fail-closed (which is why this is the pin's gap and not a hole in the
+	// fix), but the guard the ASSUMED on ranger-base-e284p names was held by
+	// nothing. The guard's own sentence is the discriminator.
+	if !strings.Contains(out, "mktemp failed; refusing rather than judge an empty ref list") {
+		t.Errorf("the mktemp guard must be the one that refused, in its own words: %q", out)
+	}
 	if e284pRead(t, hooks, "ours.txt") != "" || e284pRead(t, hooks, "theirs.txt") != "" {
 		t.Error("neither hook may run past a failed capture")
 	}
