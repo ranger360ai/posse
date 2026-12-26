@@ -1,4 +1,4 @@
-# The fifth delegated `posse upgrade`: a sibling suite costs this verb four minutes, and the queue was zero (ranger-base-lznlx)
+# The fifth delegated `posse upgrade`: the queue was zero, and this fragment's four-minute overlap figure is wrong — see ranger-base-jgq56 (ranger-base-lznlx)
 
 MEASURED 2026-12-26, 11:04:25 to 11:26:22 EST (America/New_York), this box
 (16 cores), backgrounded and waited on by pid per ADR 0092 D3. Target
@@ -53,6 +53,36 @@ minute mark when the run ended.
 
 A quiet-box reading of this verb remains unmeasured after five launches. Both
 slots free AT LAUNCH has never been both slots free THROUGHOUT.
+
+> **CORRECTED by [ranger-base-jgq56](ranger-base-jgq56.md)** (the sixth
+> delegated upgrade, launched 59 minutes after this one, four commits against
+> this run's three), which took the quiet reading this section calls
+> unmeasured and answers all three of the claims above. Read that fragment for
+> the evidence; what is wrong here is wrong, not merely narrowed.
+>
+> - **A sibling suite inside the two slots costs this verb about half a
+>   minute, not four.** 1280.1s with nothing holding the other slot against
+>   this run's 1317.0s, every arm within 2-5% of its twin. The four-minute
+>   figure is the treepins step below, misread as contention.
+> - **The treepins step is the package and not the overlap.** jgq56 read
+>   `internal/treepins` at 300.1s with slot 2 provably untaken for its whole
+>   run — 1.6% BELOW the 304.8s this fragment charges to a sibling suite, and
+>   still +127 to +145s above every earlier run — and placed the step between
+>   the 65d90a5 and 6a68c965 trees.
+>   [ranger-base-ir5rx](ranger-base-ir5rx.md) then named the mechanism: six
+>   tests in that package run `scripts/suite-lock.sh --self-test`, which
+>   gained 538 lines and five arms inside that window. The test-function count
+>   (551 → 610) was the window's marker and never the cause.
+> - **The quiet-box reading is taken.** jgq56 proves it from a slot-2 stamp
+>   that did not move for 1280s — and the honest form of the claim is
+>   "nothing else HELD A SLOT", not "nothing else ran", since a run that
+>   cannot open the slot files stamps nothing.
+>
+> What stands: the queue really was zero, and arm 1 really did take slot 2, so
+> this run really did overlap a sibling suite — jgq56 reads that back off the
+> slot number as its one confirmation of this fragment. Two-slot discipline
+> still does not make the second suite free; on this evidence it is close.
+> The price to quote for a range of this size is ~21 minutes either way.
 
 ## The install itself
 
