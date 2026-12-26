@@ -24,15 +24,38 @@ import (
 	"testing"
 )
 
-// globalScopeFixture points this process at a fresh HOME, with XDG_CONFIG_HOME
-// and every GIT_CONFIG* off, and writes the global files asked for. Each file
-// holds its own user.email, so a scope that went missing shows.
+// globalScopeFixture points this process at a fresh HOME, with XDG_CONFIG_HOME,
+// every GIT_CONFIG* and every route to an identity that outranks the config
+// off, and writes the global files asked for. Each file holds its own
+// user.email, so a scope that went missing shows.
+//
+// The identity env is shed because that last sentence is the fixture's whole
+// contract and GIT_AUTHOR_*/GIT_COMMITTER_* defeat it: git resolves identity
+// from the environment AHEAD of every config scope, and EMAIL backstops it, so
+// with one of them set the fixture's user.email is unreachable and a reader of
+// `git var GIT_AUTHOR_IDENT` is reading the seat rather than the scope. That is
+// qcEnv's rule (queuecutover_qa_test.go, ranger-base-rstk) at the one other
+// fixture that grades a resolved identity. It became load-bearing here when
+// ranger-base-n4wt8 gave every crew seat those four variables: the same tree
+// stayed green for the operator in ~/src/posse, whose environment carries none
+// of them, and went red in every persona seat launched by d7cbe23e or later —
+// the venue-not-tree shape AGENTS.md's TMPDIR class describes
+// (ranger-base-1na7y).
+//
+// SeatIdentityNames() and not four literals: it is the render's own list, so a
+// fifth variable added there is shed here without anyone noticing it must be.
+// REMOVED and not emptied, which is what unsetenvForTest does — git reads an
+// empty GIT_AUTHOR_NAME as `fatal: empty ident name (for <>) not allowed`
+// rather than as absent.
 func globalScopeFixture(t *testing.T, homeFile, xdgFile bool) (home, homeCfg, xdgCfg string) {
 	t.Helper()
 	for _, e := range os.Environ() {
 		if k, _, ok := strings.Cut(e, "="); ok && strings.HasPrefix(k, "GIT_CONFIG") {
 			unsetenvForTest(t, k)
 		}
+	}
+	for _, k := range append(SeatIdentityNames(), "EMAIL") {
+		unsetenvForTest(t, k)
 	}
 	unsetenvForTest(t, "XDG_CONFIG_HOME")
 	home = t.TempDir()

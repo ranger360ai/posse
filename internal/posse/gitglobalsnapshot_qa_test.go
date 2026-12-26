@@ -100,8 +100,19 @@ func TestQAASeatCannotRewriteTheOperatorsGlobalGitIdentity(t *testing.T) {
 			if _, err := os.Stat(homeCfg); c.homeF == false && err == nil {
 				t.Errorf("a --global write created %s", homeCfg)
 			}
-			if got, _ := seatGit(t, row, nil, "var", "GIT_AUTHOR_IDENT"); identStrip(got) != identStrip(identBefore) || !strings.Contains(got, "@example.invalid") {
-				t.Errorf("the seat's author identity moved: before %q, after %q", identBefore, got)
+			// Two clauses, two messages. They fail for different reasons and
+			// one message for both named the wrong one: these were a single
+			// `if ... || ...` under "the seat's author identity moved", so a
+			// seat that resolved an identity from its own env (which is every
+			// crew seat since ranger-base-n4wt8) reported a MOVE between two
+			// idents identStrip makes equal, and sent its reader to a flaky
+			// clock (ranger-base-1na7y).
+			identAfter, _ := seatGit(t, row, nil, "var", "GIT_AUTHOR_IDENT")
+			if identStrip(identAfter) != identStrip(identBefore) {
+				t.Errorf("the seat's author identity moved: before %q, after %q", identBefore, identAfter)
+			}
+			if !strings.Contains(identAfter, "@example.invalid") {
+				t.Errorf("the seat's author identity is %q, not the fixture's @example.invalid: either the row stopped resolving to the fixture's global file, or something ahead of every config scope supplied the identity — globalScopeFixture sheds GIT_AUTHOR_*/GIT_COMMITTER_*/EMAIL for exactly that reason", identAfter)
 			}
 
 			// CONTROL: the row as it stood names the operator's file, and the
