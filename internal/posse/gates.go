@@ -3187,9 +3187,10 @@ func chainHookDispatcherWith(slot, neighbor string) string {
 // status, so a repo carrying one is still L3-certified and its posse-<slot>
 // is still ours to refresh; it is only the NEIGHBOUR handoff that is unsafe.
 // Recognizing it is what lets installHook upgrade it in place instead of
-// abandoning every repo chained before the fix.
+// abandoning every repo chained before the fix. For pre-push that render
+// also predates ranger-base-e284p, so it is the `</dev/null` form.
 func legacyChainHookDispatcherWith(slot, neighbor string) string {
-	return chainRender(slot, neighbor, false)
+	return legacyDevNullChainWith(slot, neighbor, false)
 }
 
 // chainRender renders the dispatcher body. guard adds the line that makes a
@@ -3218,21 +3219,67 @@ func chainRender(slot, neighbor string, guard bool) string {
 // sibling of anything. Byte-identical to what this function always rendered
 // when the caller passes `$d/`+name, which is what chainRender is.
 func chainRenderPath(slot, neighbor string, guard bool) string {
-	stdin := ""
-	if slot == "pre-push" {
-		// git feeds pre-push the ref list on stdin. Ours does not read it;
-		// keeping ours off it leaves it intact for the hook we exec into.
-		stdin = " </dev/null"
-	}
+	return renderChain(slot, neighbor, guard, false)
+}
+
+// legacyDevNullChainWith is the pre-push dispatcher as it was rendered before
+// ranger-base-e284p: ours run with `</dev/null`. That was right while
+// posse-pre-push read nothing, and wrong from ranger-base-i4c9y on, when its
+// credential scan began reading the ref list — behind this render the scan
+// saw no stdin and said SKIPPED on every push. Recognised, guarded or not,
+// so installHook upgrades a chain an older posse wrote instead of refusing
+// it as foreign. For every other slot it is the current render.
+func legacyDevNullChainWith(slot, neighbor string, guard bool) string {
+	return renderChain(slot, "$d/"+neighbor, guard, true)
+}
+
+// renderChain is the one body every dispatcher render comes from. pre-push
+// is the slot git feeds a ref list on stdin, and BOTH hooks read it: ours
+// (the credential scan, ranger-base-i4c9y) and the neighbour we exec into.
+// One stdin cannot be read twice, so the dispatcher captures it once to a
+// temp file, opens it on two read fds — each with its own offset — unlinks
+// it, and hands fd 8 to ours and fd 9 to the neighbour (ranger-base-e284p).
+// The neighbour's handoff is an `exec <&9` line of its own, so the trailing
+// `exec "<neighbour>" "$@"` line chainDispatcherNeighbour keys on is the same
+// in every render. A capture that fails refuses the push with its reason:
+// running ours on an empty stdin is exactly the silent skip this replaces.
+// devNull renders the pre-e284p body instead, for recognition only.
+func renderChain(slot, neighbor string, guard, devNull bool) string {
 	guarded := ""
 	if guard {
 		guarded = fmt.Sprintf("[ -x \"%s\" ] || exit 0\n", neighbor)
+	}
+	if slot == "pre-push" && !devNull {
+		return fmt.Sprintf(`#!/bin/sh
+d=$(dirname "$0")
+t=$(mktemp) || { echo "posse pre-push dispatcher: mktemp failed; refusing rather than judge an empty ref list" >&2; exit 1; }
+cat >"$t" || { rm -f "$t"; echo "posse pre-push dispatcher: could not capture the ref list; refusing" >&2; exit 1; }
+exec 8<"$t" 9<"$t"
+rm -f "$t"
+"$d/posse-%[1]s" "$@" <&8 8<&- 9<&- || exit $?
+exec <&9 8<&- 9<&-
+%[3]sexec "%[2]s" "$@"
+`, slot, neighbor, guarded)
+	}
+	stdin := ""
+	if slot == "pre-push" {
+		stdin = " </dev/null"
 	}
 	return fmt.Sprintf(`#!/bin/sh
 d=$(dirname "$0")
 "$d/posse-%[1]s" "$@"%[2]s || exit $?
 %[4]sexec "%[3]s" "$@"
 `, slot, stdin, neighbor, guarded)
+}
+
+// isLegacyChainRender reports whether body is one of the older dispatcher
+// renders installHook upgrades in place: pre-rangerhq-xo65 (no guard) and,
+// for pre-push, pre-ranger-base-e284p (`</dev/null`, guarded or not).
+func isLegacyChainRender(body, slot, neighbor string) bool {
+	if body == legacyChainHookDispatcherWith(slot, neighbor) {
+		return true
+	}
+	return slot == "pre-push" && body == legacyDevNullChainWith(slot, neighbor, true)
 }
 
 // isChainHookDispatcher reports whether body is the prescribed dispatcher for
@@ -3266,7 +3313,7 @@ func chainDispatcherNeighbour(body, slot string) (string, bool) {
 	if name == "" || strings.ContainsAny(name, "/\\\"'`$ \t\n") || name == "." || name == ".." {
 		return "", false
 	}
-	if body != chainHookDispatcherWith(slot, name) && body != legacyChainHookDispatcherWith(slot, name) {
+	if body != chainHookDispatcherWith(slot, name) && !isLegacyChainRender(body, slot, name) {
 		return "", false
 	}
 	return name, true
@@ -3443,7 +3490,7 @@ func installHook(dir, slot, marker, script string, chain bool) (string, error) {
 			// forever. Safe because the body matched our own render byte
 			// for byte: we know exactly what it is, and we write back the
 			// same shape, same neighbour, plus the guard.
-			if string(b) == legacyChainHookDispatcherWith(slot, neighbour) {
+			if isLegacyChainRender(string(b), slot, neighbour) {
 				if err := WriteExecutable(p, []byte(chainHookDispatcherWith(slot, neighbour)), 0o755); err != nil {
 					return "", err
 				}

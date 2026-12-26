@@ -446,7 +446,10 @@ func TestQARedirectDispatcherShape(t *testing.T) {
 		if strings.Contains(body, `exec "$d/`) {
 			t.Errorf("%s dispatcher forwards to a SIBLING, not the managed dir:\n%s", slot, body)
 		}
-		if got := strings.Contains(body, "</dev/null"); got != (slot == "pre-push") {
+		// Both pre-push hooks read the ref list: captured once, one fd
+		// each, never </dev/null (ranger-base-e284p).
+		if strings.Contains(body, "</dev/null") ||
+			strings.Contains(body, `exec 8<"$t" 9<"$t"`) != (slot == "pre-push") {
 			t.Errorf("%s dispatcher stdin handling is wrong:\n%s", slot, body)
 		}
 	}

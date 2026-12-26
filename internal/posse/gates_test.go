@@ -1231,10 +1231,14 @@ func TestForeignHookRefusalPrescribesTheChain(t *testing.T) {
 				t.Errorf("%s refusal missing %q:\n%s", slot, want, msg)
 			}
 		}
-		// pre-push is the slot git feeds a ref list on stdin; the other
-		// hook in the chain reads it, so ours must be kept off it.
-		if got := strings.Contains(msg, "</dev/null"); got != (slot == "pre-push") {
-			t.Errorf("%s: </dev/null present=%v, want %v", slot, got, slot == "pre-push")
+		// pre-push is the slot git feeds a ref list on stdin, and both
+		// hooks in the chain read it: the prescription captures it once and
+		// hands each its own copy, never </dev/null (ranger-base-e284p).
+		if strings.Contains(msg, "</dev/null") {
+			t.Errorf("%s: the prescription still starves a hook of stdin:\n%s", slot, msg)
+		}
+		if got := strings.Contains(msg, `exec 8<"$t" 9<"$t"`); got != (slot == "pre-push") {
+			t.Errorf("%s: stdin capture present=%v, want %v", slot, got, slot == "pre-push")
 		}
 		// And the probe it prescribes has to be the one that fires THIS
 		// slot: the push gate keys on RHQ_TOOLS_DENY, the commit gate on

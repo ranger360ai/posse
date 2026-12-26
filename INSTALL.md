@@ -2099,7 +2099,12 @@ $ mv "$h"/prepare-commit-msg "$h"/posse-prepare-commit-msg
 $ cat > "$h"/pre-push <<'EOF'
 #!/bin/sh
 d=$(dirname "$0")
-"$d/posse-pre-push" "$@" </dev/null || exit $?
+t=$(mktemp) || { echo "posse pre-push dispatcher: mktemp failed; refusing rather than judge an empty ref list" >&2; exit 1; }
+cat >"$t" || { rm -f "$t"; echo "posse pre-push dispatcher: could not capture the ref list; refusing" >&2; exit 1; }
+exec 8<"$t" 9<"$t"
+rm -f "$t"
+"$d/posse-pre-push" "$@" <&8 8<&- 9<&- || exit $?
+exec <&9 8<&- 9<&-
 [ -x "$d/bd-pre-push" ] || exit 0
 exec "$d/bd-pre-push" "$@"
 EOF
@@ -2121,9 +2126,14 @@ hook pasted after it never runs at all, and worse, until rangerhq-0g1c an
 appended line *discarded* the refusal — the hook printed `refused by posse
 gate` and exited **0** while git pushed, so the operator's own check said
 the wall held (rangerhq-kk6e). The gates now exit explicitly on every path,
-but the dispatcher above is still the only form that runs both hooks. The
-`</dev/null` keeps the gate off the ref list git feeds on stdin; `exec`
-hands that stdin, untouched, to bd's shim, which reads it.
+but the dispatcher above is still the only form that runs both hooks. In
+`pre-push` both hooks read the ref list git feeds on stdin — the gate's
+credential scan and bd's shim — so the dispatcher captures it once to a temp
+file, opens it twice, unlinks it, and gives each hook its own copy. A
+capture that fails refuses the push: the gate run on an empty stdin would
+only say its scan was skipped. (Until ranger-base-e284p this line was
+`</dev/null`; a chain pasted with it is recognised and upgraded in place by
+the next `posse gates install-hooks`.)
 
 The `[ -x … ] || exit 0` line is not decoration. `exec` on a file that is
 not there exits **126**, and a `prepare-commit-msg` that exits non-zero
