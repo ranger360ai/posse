@@ -12,6 +12,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-xvwfh](ranger-base-xvwfh.md) — ranger-base-xvwfh — the deterministic half: a landing carries no commit that names no bead — 2026-12-26
 - [ranger-base-lznlx](ranger-base-lznlx.md) — The fifth delegated `posse upgrade`: a sibling suite costs this verb four minutes, and the queue was zero (ranger-base-lznlx) — 2026-12-26
 - [ranger-base-jgq56](ranger-base-jgq56.md) — The sixth delegated `posse upgrade`: the first reading with provably nothing else in the slots, and it takes the overlap back (ranger-base-jgq56) — 2026-12-26
+- [ranger-base-cm5ts](ranger-base-cm5ts.md) — The seventh delegated `posse upgrade`: the wall number reproduces, and the treepins step is confirmed to be the package (ranger-base-cm5ts) — 2026-12-26
 - [ranger-base-stb15](ranger-base-stb15.md) — A coverage check that states its own coverage — 2026-12-14
 - [ranger-base-9asz6](ranger-base-9asz6.md) — Two routes to a hooks dir, both of them scoped to a repo posse was told about — 2026-12-14
 
