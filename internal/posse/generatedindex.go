@@ -226,9 +226,20 @@ func differsFromHEAD(tree, path string) bool {
 // (SessionForBead), so `git log --grep <id>` finds this commit even where the
 // branch record was never stamped and t.Bead is empty. The `Bead:` trailer is
 // added when the record does name one, the way a memory landing does.
-func commitGeneratedIndex(t *SessionTree, path string) error {
+//
+// IT RETURNS THE SHA IT MADE, and that is the point of the return value rather
+// than a convenience (ranger-base-hpinu). This is the one commit on the
+// landing path that moves the branch after every gate has read it, so the tip
+// is re-read downstream (regenTip, worktree.go) — and a re-read can only be
+// trusted against the commit THIS call made. Read straight after the commit
+// and before clearHookLeftovers, which stages and unstages but never moves
+// HEAD; HEAD is the branch tip here because refreshGeneratedIndex asked
+// `symbolic-ref HEAD` before calling at all. An unreadable HEAD is an error
+// and not an empty sha passed on: the caller restores and refuses, by the rule
+// every gate above it keeps — nothing lands on a commit nobody read.
+func commitGeneratedIndex(t *SessionTree, path string) (string, error) {
 	if _, err := git(t.Path, "add", "--", path); err != nil {
-		return err
+		return "", err
 	}
 	subject := "landing: regenerate " + path + " (" + t.Branch + ")"
 	body := "Committed by posse on the branch before the fast-forward: " + path + " is\n" +
@@ -241,10 +252,14 @@ func commitGeneratedIndex(t *SessionTree, path string) error {
 	}
 	before := stagedPaths(t.Path)
 	if _, err := git(t.Path, "commit", "-m", subject, "-m", body, "--", path); err != nil {
-		return err
+		return "", err
+	}
+	sha, err := git(t.Path, "rev-parse", "HEAD")
+	if err != nil {
+		return "", err
 	}
 	clearHookLeftovers(t.Path, before)
-	return nil
+	return sha, nil
 }
 
 // stagedPaths is every path whose index entry differs from HEAD, in git's -z

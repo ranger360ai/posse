@@ -16,6 +16,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-jkbol](ranger-base-jkbol.md) — ranger-base-jkbol — the landing gates read the commit that lands — 2026-12-26
 - [ranger-base-jgq56](ranger-base-jgq56.md) — The sixth delegated `posse upgrade`: the first reading with provably nothing else in the slots, and it takes the overlap back (ranger-base-jgq56) — 2026-12-26
 - [ranger-base-ir5rx](ranger-base-ir5rx.md) — internal/treepins' +80%: two tests, neither of them new (ranger-base-ir5rx) — 2026-12-26
+- [ranger-base-hpinu](ranger-base-hpinu.md) — ranger-base-hpinu — the landing's re-read names the commit it is waiting for — 2026-12-26
 - [ranger-base-cm5ts](ranger-base-cm5ts.md) — The seventh delegated `posse upgrade`: the wall number reproduces, and the treepins step is confirmed to be the package (ranger-base-cm5ts) — 2026-12-26
 - [ranger-base-b2hcd](ranger-base-b2hcd.md) — ranger-base-b2hcd — the credential gate reads every commit, because a fast-forward lands every commit — 2026-12-26
 - [ranger-base-a3ntx](ranger-base-a3ntx.md) — internal/treepins joins the parallel gate (ranger-base-a3ntx) — 2026-12-26

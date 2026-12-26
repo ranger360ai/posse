@@ -1654,13 +1654,15 @@ func (o MergeOutcome) RegeneratedNote() string {
 // stays green over a landing nobody watched (ranger-base-7h8k4;
 // generatedindex.go has the measurement and the whole of the reasoning).
 //
-// It returns the generated paths it committed, and — when the index could not
-// be reproduced at all — the refusal to report instead of landing. "" and
-// nothing committed is the ordinary answer: this repo ships no generator, the
-// branch changed none of the inputs, the seat already ran the generator
-// itself, the branch carries a generator of its own, or the generated file is
-// the persona's uncommitted work and therefore not this function's to
-// overwrite (ADR 0041 §1–§2).
+// It returns the generated paths it committed, the SHA of the commit it made
+// on the branch (ranger-base-hpinu — the one operand regenTip can check the
+// re-read against, and "" exactly when it committed nothing), and — when the
+// index could not be reproduced at all — the refusal to report instead of
+// landing. Nothing committed and no refusal is the ordinary answer: this repo
+// ships no generator, the branch changed none of the inputs, the seat already
+// ran the generator itself, the branch carries a generator of its own, or the
+// generated file is the persona's uncommitted work and therefore not this
+// function's to overwrite (ADR 0041 §1–§2).
 //
 // GATED ON THE FAST-FORWARD BEING THE NEXT STEP, which is what `reaches` asks:
 // a commit minted on a branch that still has to be REPLAYED would be one more
@@ -1677,7 +1679,7 @@ func (o MergeOutcome) RegeneratedNote() string {
 // work back on the branch is spliceDetachedWork's, it has already run by the
 // time anything reaches this line, and what it moves is the BRANCH and never
 // the worktree's HEAD.
-func refreshGeneratedIndex(t *SessionTree) ([]string, string) {
+func refreshGeneratedIndex(t *SessionTree) ([]string, string, string) {
 	// The generator in the base's checkout, the inputs in the session tree,
 	// and the fast-forward as the next step — any of the three missing is
 	// "nothing to do" and not a refusal. The inputs are asked for because a
@@ -1685,18 +1687,18 @@ func refreshGeneratedIndex(t *SessionTree) ([]string, string) {
 	// with it, and a generator pointed at a directory that is not there would
 	// fail in the one shape that reads as a broken generator.
 	if !generatorShipped(t.Repo) || !isDirPath(filepath.Join(t.Path, notesFragmentDir)) {
-		return nil, ""
+		return nil, "", ""
 	}
 	if !reaches(t.Repo, t.Branch, t.Base) {
-		return nil, ""
+		return nil, "", ""
 	}
 	if cur, err := git(t.Path, "symbolic-ref", "--short", "HEAD"); err != nil || cur != t.Branch {
-		return nil, ""
+		return nil, "", ""
 	}
 	touched, ok := branchChangedIndexInputs(t)
 	switch {
 	case !ok || !touched:
-		return nil, ""
+		return nil, "", ""
 	case !generatorIsTheTreesOwn(t.Repo, t.Path):
 		// THE PROGRAM IN HAND IS NOT THIS TREE'S, so there is nothing honest
 		// to run: the branch carries a generator of its own, or the operator
@@ -1704,25 +1706,27 @@ func refreshGeneratedIndex(t *SessionTree) ([]string, string) {
 		// generatedindex.go's "whose generator runs" says why that is not a
 		// gap — but a seat that closed over a red suite lands a stale index
 		// here, as it did before any of this existed.
-		return nil, ""
+		return nil, "", ""
 	case differsFromHEAD(t.Path, notesIndexPath):
-		return nil, "" // uncommitted, and therefore the persona's
+		return nil, "", "" // uncommitted, and therefore the persona's
 	case notesIndexCurrent(t.Repo, t.Path):
-		return nil, "" // the seat ran the generator: nothing to reproduce
+		return nil, "", "" // the seat ran the generator: nothing to reproduce
 	}
 	// gitSaid for a child that is not git: what it does is flatten the
 	// complaint to one line, drop the hint block and bound the length, and
 	// this sentence is embedded verbatim in a bead for the same reason every
 	// other one here is.
-	cause := ""
+	cause, made := "", ""
 	if err := regenerateNotesIndex(t.Repo, t.Path); err != nil {
 		cause = gitSaid(err)
 	} else if !differsFromHEAD(t.Path, notesIndexPath) {
 		// The belt behind `--check`: whatever the generator says, the commit
 		// is made only when git can see something to commit.
-		return nil, ""
-	} else if err := commitGeneratedIndex(t, notesIndexPath); err != nil {
+		return nil, "", ""
+	} else if sha, err := commitGeneratedIndex(t, notesIndexPath); err != nil {
 		cause = gitSaid(err)
+	} else {
+		made = sha
 	}
 	if cause != "" {
 		// EVERY refusal restores, and the arm that needs it most is the one
@@ -1737,10 +1741,10 @@ func refreshGeneratedIndex(t *SessionTree) ([]string, string) {
 		// fix. MEASURED by TestLandingRefusalDirtLandsAStaleIndex, which was
 		// red over the old placement in both of its halves.
 		restoreGeneratedIndex(t.Path, notesIndexPath)
-		return nil, fmt.Sprintf("%s is generated from %s/ and this landing could not reproduce it (%s) — nothing was landed; run `%s` in %s, commit it path-limited, and `posse worktrees --land`",
+		return nil, "", fmt.Sprintf("%s is generated from %s/ and this landing could not reproduce it (%s) — nothing was landed; run `%s` in %s, commit it path-limited, and `posse worktrees --land`",
 			notesIndexPath, notesFragmentDir, cause, notesIndexCommand, AbbrevHome(t.Path))
 	}
-	return []string{notesIndexPath}, ""
+	return []string{notesIndexPath}, made, ""
 }
 
 // MergeSessionWork is the launcher's half of ADR-0011-§1-serialized option A
@@ -2045,7 +2049,7 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 	// on the branch HERE, where the tip the base is about to take is the tip
 	// this reads. Nothing to reproduce is the ordinary answer and costs one
 	// ancestry read; refreshGeneratedIndex's own header has the rest.
-	if regen, why := refreshGeneratedIndex(t); why != "" {
+	if regen, made, why := refreshGeneratedIndex(t); why != "" {
 		o.Reason = why
 		return o, nil
 	} else if len(regen) > 0 {
@@ -2055,9 +2059,10 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		// the branch, so the tip the gates read is no longer the tip, and a
 		// fast-forward to the gates' sha would drop the very commit it just
 		// made — main's index stale again, which is ranger-base-7h8k4's whole
-		// defect. So the ref is re-read, and taken only when the launcher's own
-		// commits are all that moved it.
-		moved, why := regenTip(t, tip, len(regen))
+		// defect. So the ref is re-read, and taken only when it is AT the
+		// commit that call made (`made`, ranger-base-hpinu) — the distance
+		// alone said how far the ref moved and not which commit it moved to.
+		moved, why := regenTip(t, tip, made, len(regen))
 		if why != "" {
 			o.Reason = why
 			return o, nil
@@ -2243,7 +2248,14 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		// commit that adds a fragment without touching the index leaves the
 		// rebased tip stale all the same. This is the site that answers for the
 		// tip the fast-forward below actually takes.
-		if regen, why := refreshGeneratedIndex(t); why != "" {
+		// The sha it made is dropped on THIS arm. The unreplayed arm's re-read
+		// above takes the commit this call made and nothing else
+		// (ranger-base-hpinu); giving this arm the same treatment needs more
+		// than the one operand this call has to hand, so it is a bead and not
+		// a line here. That bead:
+		//
+		// ranger-base-x6t0h
+		if regen, _, why := refreshGeneratedIndex(t); why != "" {
 			o.Reason = why
 			return o, nil
 		} else if len(regen) > 0 {
@@ -3822,10 +3834,29 @@ func landingGateReason(t *SessionTree, tip string) string {
 // path that moves the ref AFTER the gates have read it, so the tip has to be
 // re-read — and a bare re-read is the hole this bead closes, handed back. What
 // makes it safe is that the move is KNOWN: `n` commits, each one this call's,
-// on top of the tip the gates read. So both halves are asserted — the new tip
-// still reaches the old one, and the distance is exactly the count
-// refreshGeneratedIndex reported — and anything else is a ref something ELSE
-// moved, whose commits no gate in this pass has read.
+// on top of the tip the gates read.
+//
+// SO THE COMMIT IS NAMED AND NOT MEASURED (ranger-base-hpinu). `want` is the
+// sha commitGeneratedIndex just made, read in the session tree straight after
+// its own `git commit`, and the re-read is taken only when it is byte-equal to
+// that — because a distance of `n` says how FAR the ref moved and never WHICH
+// commit it moved to. One commit past the gates' tip is exactly what a seat
+// that can write its own refs/heads/<branch> produces when it points the
+// branch at its own child of that tip in the window between the commit and
+// this read: `rev-list --count` answers 1, 1 == n, and the fast-forward takes
+// a commit no gate in this pass read — the credential literal, the
+// constitution edit, the beadless commit this whole file exists to refuse.
+// The window is milliseconds and the race was never demonstrated; the fix is
+// two string compares, which is cheaper than the argument about whether a
+// millisecond is short enough.
+//
+// The two distance halves STAY, as a cross-check and not as decoration: `want`
+// says the ref is at the commit this pass made, and the ancestry and the count
+// say that commit sits exactly `n` past the tip the gates read. They answer a
+// move this fix would otherwise miss — a ref moved BEFORE commitGeneratedIndex
+// ran, which makes the launcher's own commit a child of a stranger's, with
+// `want` byte-equal and the commit underneath it unread. Three reads, one
+// question each.
 //
 // A refusal and not a silent fall back to the gates' tip, which was the
 // alternative: that tip is vetted and would land, but it does not carry the
@@ -3839,12 +3870,17 @@ func landingGateReason(t *SessionTree, tip string) string {
 // the one sentence rather than taking a second — the two differ in what the
 // parenthetical SAYS and not in what was decided, and every merge refusal
 // needs a case in mergeBlockedCases that a fixture can actually drive.
-func regenTip(t *SessionTree, tip string, n int) (string, string) {
+func regenTip(t *SessionTree, tip, want string, n int) (string, string) {
 	moved := refSHA(t.Repo, t.Branch)
 	said := "the branch does not resolve at all"
 	switch {
 	case moved == "":
 		// Said above: the branch went between the commit and this read.
+	case moved != want:
+		// The decisive one. Said of the commit THIS pass made, so a branch
+		// standing at some other commit of the right distance is refused here
+		// and not waved through by the count below.
+		said = fmt.Sprintf("it is at %s and the commit this pass made is %s", abbrevSHA(moved), abbrevSHA(want))
 	case !reaches(t.Repo, moved, tip):
 		said = fmt.Sprintf("%s does not reach the tip this pass read", abbrevSHA(moved))
 	default:

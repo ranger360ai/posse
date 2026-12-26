@@ -826,15 +826,19 @@ func mergeBlockedCases() []mergeBlockedCase {
 			// seat's commit against the launcher's own, inside the launcher
 			// lock, which is a fixture that would pin a hook's timing rather
 			// than this sentence. The operands are what it reads — the tip a
-			// pass read, and how many commits the reproduction made — so
-			// handing it a tip one commit back and a count of zero is the
-			// state exactly.
+			// pass read, the commit the reproduction made, and how many
+			// commits it made — so handing it a tip one commit back, the
+			// branch tip as that commit and a count of zero is the state
+			// exactly: the branch IS where this pass committed
+			// (ranger-base-hpinu's compare passes) and the distance is not
+			// what the reproduction reported, which is this sentence.
 			name: "the branch moved while the generated index was reproduced",
 			arm:  "no longer the commit this pass read",
 			reason: func(t *testing.T) string {
 				_, repo, tr := wtTreeWithWork(t)
 				base := mustGit(t, repo, "rev-parse", "main")
-				moved, why := regenTip(tr, base, 0)
+				made := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+				moved, why := regenTip(tr, base, made, 0)
 				if why == "" {
 					t.Fatalf("fixture: the re-read accepted %s, so this arm was not reached", moved)
 				}

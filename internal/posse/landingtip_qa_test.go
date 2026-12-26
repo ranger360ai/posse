@@ -45,8 +45,14 @@ package posse
 //     hook's timing.
 //   - arm 6 is regenTip's accept arm — the launcher's OWN commit moves the
 //     ref on purpose, and a re-read that refused it would refuse every
-//     landing that reproduces an index. The refusal arm is driven by
-//     mergeBlockedCases.
+//     landing that reproduces an index.
+//   - arm 7 is regenTip's refuse arm, and it is fix 3 (ranger-base-hpinu):
+//     the re-read used to check how FAR the ref had moved and not WHICH
+//     commit it had moved to, so a seat's own one-commit child of the read
+//     tip was accepted by a count of 1. Driven here because it is the sha
+//     compare that refuses it — the distance-worded refusals keep their
+//     fixture in mergeBlockedCases, which asserts the sentence and not which
+//     operand failed.
 
 import (
 	"go/ast"
@@ -312,13 +318,66 @@ func TestQALandingTipTakesTheLaunchersOwnGeneratedIndexCommit(t *testing.T) {
 	base := mustGit(t, repo, "rev-parse", "main")
 	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
 
-	// One commit past the tip the pass read, and one commit is what the
-	// reproduction made: the launcher's own move and nothing else.
-	moved, why := regenTip(tr, base, 1)
+	// One commit past the tip the pass read, that commit is the one the
+	// reproduction made, and one commit is what it made: the launcher's own
+	// move and nothing else.
+	moved, why := regenTip(tr, base, tip, 1)
 	if why != "" {
-		t.Fatalf("a branch one commit past the read tip, with one commit reproduced, is the launcher's own move and must be taken: %s", why)
+		t.Fatalf("a branch standing at the commit this pass made, one past the read tip, is the launcher's own move and must be taken: %s", why)
 	}
 	if moved != tip {
 		t.Errorf("the re-read returned %s, want the branch tip %s", moved, tip)
+	}
+}
+
+// 7. regenTip's REFUSE-BY-SHA arm (ranger-base-hpinu), and the one arm 6
+// cannot stand in for. The accept above holds for every operand the re-read
+// used to check — the branch reaches the tip the pass read and sits exactly
+// one commit past it — so a seat that points its own refs/heads/<branch> at
+// its OWN one-commit child of that tip, in the window between
+// commitGeneratedIndex and the re-read, satisfies all of them and lands a
+// commit no gate in this pass read. What refuses it is naming the commit:
+// the sha commitGeneratedIndex made is what the branch has to be AT.
+//
+// The distance operands are asserted to still hold, which is what makes this
+// a test of the sha compare rather than of something downstream: with the
+// count as the only check, every line below passes and the landing takes
+// `theirs`.
+func TestQALandingTipRefusesAnotherCommitTheSameDistancePastTheReadTip(t *testing.T) {
+	t.Parallel()
+	_, repo, tr := wtTreeWithWork(t)
+	base := mustGit(t, repo, "rev-parse", "main")
+	made := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+
+	// The seat's own child of the tip the pass read, written straight onto
+	// the branch — `commit-tree` and `update-ref`, which is the whole of what
+	// a shim or degraded seat needs. Its tree is the read tip's, so nothing
+	// but the sha distinguishes it from a landing that would be fine.
+	theirs := mustGit(t, repo, "commit-tree", base+"^{tree}", "-p", base, "-m", "a seat's own child of the read tip")
+	if theirs == made {
+		t.Fatalf("fixture: the seat's commit is the launcher's commit %s, so this arm has nothing to refuse", made)
+	}
+	mustGit(t, repo, "update-ref", "refs/heads/"+tr.Branch, theirs)
+
+	// The positive control, and the reason this arm is not already covered:
+	// both operands the re-read used to decide on are still satisfied.
+	if !reaches(repo, theirs, base) {
+		t.Fatalf("fixture: %s does not reach the read tip %s, so the old re-read would have refused it on ancestry and not on the sha", theirs, base)
+	}
+	if c := mustGit(t, repo, "rev-list", "--count", base+".."+theirs); c != "1" {
+		t.Fatalf("fixture: the seat's commit is %s commit(s) past the read tip, want 1 — the old re-read would have refused it on the count and not on the sha", c)
+	}
+
+	moved, why := regenTip(tr, base, made, 1)
+	if why == "" {
+		t.Fatalf("the re-read took %s, which is a seat's commit and not the %s this pass committed — a fast-forward would land a commit no gate in this pass read", moved, made)
+	}
+	if moved != "" {
+		t.Errorf("a refused re-read returned the sha %s as well as a refusal; a caller that reads the sha would land it", moved)
+	}
+	for _, want := range []string{abbrevSHA(theirs), abbrevSHA(made)} {
+		if !strings.Contains(why, want) {
+			t.Errorf("the refusal does not name %s, so a reader cannot tell which commit the branch is at and which one this pass made: %s", want, why)
+		}
 	}
 }
