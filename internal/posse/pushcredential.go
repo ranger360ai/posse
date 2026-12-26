@@ -52,9 +52,13 @@ package posse
 //
 //   - clean: exit 0, nothing on stdout;
 //   - a hit, or a range this could not READ: exit 1 with the refusal on
-//     stdout. An unreadable range is refused and not waved through —
+//     stdout, naming EVERY hit the push carries and not the first
+//     (ranger-base-1zvn0: the first was all a human was shown, and under the
+//     override all that was logged). An unreadable range is refused and not
+//     waved through —
 //     credentialOnBranch's rule — because, unlike a missing binary, it has a
-//     remedy this refusal can name (the override below);
+//     remedy this refusal can name (the override below, whose unread-range
+//     half names a route it does not open: ranger-base-t3fgx);
 //   - could not look at all (no posse on PATH, a usage error, a panic):
 //     nonzero with nothing on stdout. The hook says so out loud and lets the
 //     push through — ADR 0068's lockout lesson, and the same fail-open check
@@ -62,12 +66,14 @@ package posse
 //     a wall nobody can pass and everybody learns to `--no-verify`.
 //
 // THE OVERRIDE IS LOUD AND NAMES A BEAD: `POSSE_PUSH_CREDENTIAL_READ=<id>`
-// on the push's own line passes a hit once a human has read it — the
+// on the push's own line passes the hits once a human has read them — the
 // ranger-base-ydtaz incident's ask, that a human has LOOKED at every
 // credential-shaped line that leaves. The pass is said on stderr and
 // appended to `<git-common-dir>/posse-push-overrides.log` (and the persona's
 // refusals.log, by the hook, where there is one), naming the bead, the
-// shape, the place and the commit. It is an env var and not an allow list
+// shape, the place and the commit — ONE LINE PER HIT, because the log is
+// what says a human read that line and a bead id beside one of two hits
+// vouches for the other by silence. It is an env var and not an allow list
 // for credentialland.go's reason: a pattern is a standing statement about
 // every future commit, which nobody can make.
 //
@@ -159,12 +165,38 @@ func pushRemoteExclusion(dir, remote string) string {
 	return "--remotes"
 }
 
+// pushHit is one credential-shaped line a push carries, with the ref whose
+// range carries it. The hit itself is credentialland.go's credHit — the
+// shape, the place and the commit, and never the bytes.
+type pushHit struct {
+	Ref string
+	credHit
+}
+
 // RunGatesPushScan is `posse gates push-scan <remote>`: PrePushHook's
 // credential judge. It reads git's ref list from stdin and returns refused
 // when any commit the push carries adds a credential-shaped line (or when a
 // range could not be read), with the refusal written to stdout. override is
-// the value of PushCredentialOverrideEnv; a valid bead id there turns a hit
-// into a logged pass. stderr carries the pass notice.
+// the value of PushCredentialOverrideEnv; a valid bead id there turns the
+// hits into logged passes. stderr carries the pass notices, one per hit.
+//
+// EVERY HIT THE PUSH CARRIES, COLLECTED BEFORE ANYTHING IS DECIDED
+// (ranger-base-1zvn0). This took the FIRST hit per ref and acted on it: with
+// the override set it logged that one and went straight to the next REF, so
+// a second credential-shaped line in the same range was shown nowhere and
+// logged nowhere; and refusing, it returned on the first hit, so a later
+// ref's hits went unnamed as well. MEASURED 2026-12-26 by the verify of
+// ranger-base-i4c9y (ranger-base-ww6yv): two shape-bearing commits in one
+// range, override set — rc=0, one log line, the second file named nowhere.
+// Reproduced here as a mutation: arm 12 of pushcredential_qa_test.go reads 1
+// pass on stderr and 1 line in the log against the 4 it wants, the moment
+// the collector is asked for one hit. The override is the EXPECTED route for
+// a fixture (about one per 200 commits, credentialland.go), so the hit a
+// human clears was exactly the hit that hid the rest, and the clearing
+// bead's own id went in the log beside one of two lines it was vouching for
+// and never saw. The refusal now lists every
+// hit and the override logs one line per hit, so what a human passes is what
+// a human was shown.
 func RunGatesPushScan(dir, remote, override string, stdin io.Reader, stdout, stderr io.Writer) (refused bool) {
 	refs, err := parsePushRefs(stdin)
 	if err != nil {
@@ -179,38 +211,74 @@ func RunGatesPushScan(dir, remote, override string, stdin io.Reader, stdout, std
 		return false
 	}
 	excl := pushRemoteExclusion(dir, remote)
+	var hits []pushHit
 	for _, r := range refs {
 		revs := pushRevs(dir, r, excl)
 		if revs == nil {
 			continue
 		}
-		what, file, line, commit, err := credentialInCommits(dir, revs...)
+		// max 0: every hit. An unread range is refused and not waved
+		// through, override or not — nothing named what a human would have
+		// read, so there is nothing for a bead id to vouch for.
+		found, err := credentialHitsInCommits(dir, 0, revs...)
 		if err != nil {
 			fmt.Fprintf(stdout, "refused by posse gate: git push — the commits %s would carry could not be read: %v\n", r.LocalRef, err)
 			fmt.Fprintf(stdout, "  An unread range is not a clean one (ranger-base-i4c9y). Read `git log -p %s` yourself, then push with %s=<bead-id> on the line.\n", strings.Join(revs, " "), PushCredentialOverrideEnv)
+			pushListHits(stdout, hits, fmt.Sprintf("  The ranges this DID read carry %s:", pushHitCount(len(hits))))
 			return true
 		}
-		if what == "" {
-			continue
+		for _, h := range found {
+			hits = append(hits, pushHit{Ref: r.LocalRef, credHit: h})
 		}
-		where := credentialAt(file, line)
-		if id := strings.TrimSpace(override); id != "" {
-			if !beadIDRe.MatchString(id) || !strings.Contains(id, "-") {
-				fmt.Fprintf(stdout, "refused by posse gate: git push — %s carries %s %s in commit %s, and %s=%q is not a bead id, so it passes nothing.\n", r.LocalRef, what, where, shortSHA(commit), PushCredentialOverrideEnv, id)
-				return true
-			}
-			msg := fmt.Sprintf("git push %s carries %s %s in commit %s — PASSED under %s=%s", r.LocalRef, what, where, shortSHA(commit), PushCredentialOverrideEnv, id)
+	}
+	if len(hits) == 0 {
+		return false
+	}
+	id := strings.TrimSpace(override)
+	switch {
+	case id == "":
+		fmt.Fprintf(stdout, "refused by posse gate: git push — it carries %s, and no value of them is printed (ranger-base-i4c9y).\n", pushHitCount(len(hits)))
+	case !beadIDRe.MatchString(id) || !strings.Contains(id, "-"):
+		fmt.Fprintf(stdout, "refused by posse gate: git push — %s=%q is not a bead id, so it passes nothing: this push carries %s (ranger-base-i4c9y).\n", PushCredentialOverrideEnv, id, pushHitCount(len(hits)))
+	default:
+		// A pass is said and logged ONCE PER HIT: the log is what says a
+		// human read this line, and a line nobody logged is a line nobody
+		// vouched for.
+		for _, h := range hits {
+			msg := fmt.Sprintf("git push %s carries %s %s in commit %s — PASSED under %s=%s", h.Ref, h.What, credentialAt(h.File, h.Line), shortSHA(h.Commit), PushCredentialOverrideEnv, id)
 			fmt.Fprintf(stderr, "posse gate: %s. Logged to %s.\n", msg, pushOverrideLog)
 			appendPushOverrideLog(dir, msg)
-			continue
 		}
-		fmt.Fprintf(stdout, "refused by posse gate: git push — %s carries %s %s, added in commit %s (ranger-base-i4c9y).\n", r.LocalRef, what, where, shortSHA(commit))
-		fmt.Fprintf(stdout, "  The value is not printed. Read it: git show %s -- %s\n", commit, pushFileArg(file))
-		fmt.Fprintln(stdout, "  If it is a credential, it is in a COMMIT, so removing it in a new commit still pushes it: rotate it, and rewrite the commit before pushing.")
-		fmt.Fprintf(stdout, "  If you have read it and it is not one (a test fixture, a doc example), push again with %s=<bead-id> on the line; the pass is logged.\n", PushCredentialOverrideEnv)
-		return true
+		return false
 	}
-	return false
+	pushListHits(stdout, hits, "")
+	fmt.Fprintln(stdout, "  Each is in a COMMIT, so removing it in a new commit still pushes it: rotate it, and rewrite the commit before pushing.")
+	fmt.Fprintf(stdout, "  If you have read EVERY line above and none of them is a credential (a test fixture, a doc example), push again with %s=<bead-id> on the line; one log line per hit is appended.\n", PushCredentialOverrideEnv)
+	return true
+}
+
+// pushHitCount spells the size of a hit list for a sentence.
+func pushHitCount(n int) string {
+	if n == 1 {
+		return "1 credential-shaped line"
+	}
+	return fmt.Sprintf("%d credential-shaped lines", n)
+}
+
+// pushListHits writes one hit per two lines — what and where, then the
+// `git show` that reads it — under lead, which is written only when there
+// is something to list. The bytes are never among them.
+func pushListHits(w io.Writer, hits []pushHit, lead string) {
+	if len(hits) == 0 {
+		return
+	}
+	if lead != "" {
+		fmt.Fprintln(w, lead)
+	}
+	for _, h := range hits {
+		fmt.Fprintf(w, "  %s carries %s %s, added in commit %s\n", h.Ref, h.What, credentialAt(h.File, h.Line), shortSHA(h.Commit))
+		fmt.Fprintf(w, "    read it: git show %s -- %s\n", h.Commit, pushFileArg(h.File))
+	}
 }
 
 // pushFileArg is the path for the refusal's `git show` line, or "." when the

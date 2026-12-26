@@ -174,21 +174,54 @@ func credentialOnBranch(t *SessionTree, tip string) (what, file string, line int
 	return credentialInCommits(t.Repo, t.Base+".."+tip)
 }
 
+// credHit is one credential-shaped line a revision set adds: the shape's
+// description, where to open it, and the commit that put it there. Never the
+// bytes — this file's header says why, and a struct is the one place a field
+// carrying them could be added without anybody noticing, so there is none.
+type credHit struct {
+	What, File string
+	Line       int
+	Commit     string
+}
+
 // credentialInCommits is credentialOnBranch's reader over any revision set
 // git's log takes — `base..tip` for a landing, `<tip> ^<old> --not
 // --remotes=<name>` for a push (pushcredential.go, ranger-base-i4c9y). One
 // reader for both, so the two gates cannot come to disagree about what a
-// commit adds.
+// commit adds. It is credentialHitsInCommits stopped at the first hit, which
+// is the whole of what a LANDING needs: one refusal naming one line, and the
+// operator reads the range (credentialLandRefusal, worktree.go).
 func credentialInCommits(repo string, revs ...string) (what, file string, line int, commit string, err error) {
+	hits, err := credentialHitsInCommits(repo, 1, revs...)
+	if err != nil || len(hits) == 0 {
+		return "", "", 0, "", err
+	}
+	return hits[0].What, hits[0].File, hits[0].Line, hits[0].Commit, nil
+}
+
+// credentialHitsInCommits reads a revision set once and returns the first
+// `max` credential-shaped lines its commits add, oldest commit first and in
+// diff order within each; max <= 0 returns EVERY hit.
+//
+// EVERY HIT IS THE PUSH GATE'S ANSWER (ranger-base-1zvn0). RunGatesPushScan
+// took the first hit per ref, logged that one under the override and went on
+// to the next REF, so a second credential-shaped line in the same range was
+// never shown and never logged. The override is the EXPECTED route — about
+// one fixture per 200 commits (credentialland.go's own measurement) — so the
+// hit a human clears is the hit that hid the rest. The bound on the list is
+// the bound on the diff: residual (2) above, what a session commits, and
+// nothing here.
+func credentialHitsInCommits(repo string, max int, revs ...string) ([]credHit, error) {
 	rng := strings.Join(revs, " ")
 	out, err := gitRaw(repo, credentialLog(append([]string{"--unified=0"}, revs...)...)...)
 	if err != nil {
-		return "", "", 0, "", err
+		return nil, err
 	}
 	if len(out) > 0 && !strings.HasPrefix(string(out), credLandCommitMark) {
 		// Whatever came before the first marker would be read by nothing.
-		return "", "", 0, "", fmt.Errorf("the log of %s did not start on a commit marker", rng)
+		return nil, fmt.Errorf("the log of %s did not start on a commit marker", rng)
 	}
+	var hits []credHit
 	// Each commit's diff starts on a marker line the format writes and no
 	// diff line can begin with: git prefixes every content line with one of
 	// ` `, `+`, `-`, and every header line it writes with a keyword of its
@@ -204,16 +237,20 @@ func credentialInCommits(repo string, revs ...string) (what, file string, line i
 		head, body, _ := strings.Cut(chunk, "\n")
 		ids := strings.Fields(head)
 		if len(ids) == 0 {
-			return "", "", 0, "", fmt.Errorf("a commit marker with no commit id in the log of %s", rng)
+			return nil, fmt.Errorf("a commit marker with no commit id in the log of %s", rng)
 		}
 		if len(ids) > 3 {
-			return "", "", 0, "", fmt.Errorf("%s is a merge of %d parents, and no diff git writes reads what an octopus merge adds", ids[0], len(ids)-1)
+			return nil, fmt.Errorf("%s is a merge of %d parents, and no diff git writes reads what an octopus merge adds", ids[0], len(ids)-1)
 		}
-		if f, n, w := firstCredShapeInDiff(body); w != "" {
-			return w, f, n, ids[0], nil
+		credShapesInDiff(body, func(f string, n int, w string) bool {
+			hits = append(hits, credHit{What: w, File: f, Line: n, Commit: ids[0]})
+			return max <= 0 || len(hits) < max
+		})
+		if max > 0 && len(hits) >= max {
+			break
 		}
 	}
-	return "", "", 0, "", nil
+	return hits, nil
 }
 
 // credLandCommitMark heads each commit in credentialLog's output.

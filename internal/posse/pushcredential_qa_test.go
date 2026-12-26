@@ -370,6 +370,134 @@ func TestQAPushScanEndToEndThroughGitPush(t *testing.T) {
 	}
 }
 
+// 12. EVERY HIT, AND ONE LOG LINE PER HIT (ranger-base-1zvn0). The judge took
+// the FIRST hit per ref: refusing, it returned on it, and under the override
+// it logged that one and went to the next REF — so a second credential-shaped
+// line in the same range was named nowhere and logged nowhere, behind a human
+// who had cleared the first. Three shapes of "later hit" are driven here,
+// because the old reader lost them at three different places: a second COMMIT
+// in the range (the loop over commits returned), a second FILE in one commit
+// and a second LINE in one file (firstCredShapeInDiff returned on the first,
+// and its line counter never advanced past a matching line).
+func TestQAPushScanNamesEveryHitAndLogsOnePassPerHit(t *testing.T) {
+	t.Parallel()
+	repo, _ := pushScanRepo(t)
+	plants := credLandPlants()
+	old := pushScanRev(t, repo, "main")
+	// Two lines in one file, and a second file, in ONE commit.
+	write(t, filepath.Join(repo, "conf/app.env"), credLandLine()+"\n"+plants["a vendor API key"]+"\n")
+	write(t, filepath.Join(repo, "conf/aws.env"), plants["an AWS access key id"]+"\n")
+	mustGit(t, repo, "config", "user.email", "p@example.com")
+	mustGit(t, repo, "config", "user.name", "p")
+	mustGit(t, repo, "add", "conf/app.env", "conf/aws.env")
+	mustGit(t, repo, "commit", "-q", "-m", "three in one commit", "--", "conf/app.env", "conf/aws.env")
+	first := pushScanRev(t, repo, "main")
+	// And a second commit in the same range.
+	commitIn(t, repo, "deploy.txt", plants["a GitHub token"]+"\n", "and a later commit")
+	tip := pushScanRev(t, repo, "main")
+	line := "refs/heads/main " + tip + " refs/heads/main " + old + "\n"
+
+	// THE REFUSAL NAMES ALL FOUR, each with the commit that carries it.
+	refused, out, _ := pushScan(t, repo, "origin", "", line)
+	if !refused {
+		t.Fatalf("a push carrying four credential shapes passed the judge; out=%q", out)
+	}
+	for _, want := range []string{
+		"4 credential-shaped lines",
+		"an assigned secret", "conf/app.env:1",
+		"a vendor API key", "conf/app.env:2",
+		"an AWS access key id", "conf/aws.env:1",
+		"a GitHub token", "deploy.txt:1",
+		shortSHA(first), shortSHA(tip),
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the refusal does not name %q — a hit a human is not shown is a hit the override passes unread:\n%s", want, out)
+		}
+	}
+	for what, plant := range plants {
+		if strings.Contains(out, plant) {
+			t.Errorf("the refusal printed the value it suspects is %s", what)
+		}
+	}
+
+	// THE OVERRIDE LOGS FOUR, not one. The old judge logged the first hit
+	// of the first ref and passed the rest in silence.
+	refused, out, errOut := pushScan(t, repo, "origin", "ranger-base-abc12", line)
+	if refused || out != "" {
+		t.Fatalf("a bead-id override did not pass: refused=%v out=%q", refused, out)
+	}
+	if n := strings.Count(errOut, "PASSED under "+PushCredentialOverrideEnv+"=ranger-base-abc12"); n != 4 {
+		t.Errorf("the override said %d passes on stderr, want one per hit (4):\n%s", n, errOut)
+	}
+	logged, err := os.ReadFile(filepath.Join(repo, ".git", pushOverrideLog))
+	if err != nil {
+		t.Fatalf("the passes were not logged: %v", err)
+	}
+	if n := strings.Count(string(logged), "ranger-base-abc12"); n != 4 {
+		t.Errorf("%d lines in %s, want one per hit (4) — a hit nobody logged is a hit nobody vouched for:\n%s", n, pushOverrideLog, logged)
+	}
+	for _, want := range []string{"conf/app.env:1", "conf/app.env:2", "conf/aws.env:1", "deploy.txt:1"} {
+		if !strings.Contains(string(logged), want) {
+			t.Errorf("the override log does not name %q:\n%s", want, logged)
+		}
+	}
+	for what, plant := range plants {
+		if strings.Contains(string(logged)+errOut, plant) {
+			t.Errorf("the override's notice or log carries the value it suspects is %s", what)
+		}
+	}
+}
+
+// 13. EVERY REF, not the first that carries a hit: refusing used to return on
+// the first hit, so a second ref's hits were never read at all
+// (ranger-base-1zvn0). And an unread range is refused whatever the override
+// says — nothing named what a human would have read — with the hits the
+// readable ranges DID carry still listed.
+func TestQAPushScanReadsEveryRefAndRefusesAnUnreadRangeUnderTheOverride(t *testing.T) {
+	t.Parallel()
+	repo, _ := pushScanRepo(t)
+	old := pushScanRev(t, repo, "main")
+	commitIn(t, repo, "conf/app.env", credLandLine()+"\n", "main: fixture")
+	tip := pushScanRev(t, repo, "main")
+	mustGit(t, repo, "checkout", "-q", "-b", "topic", old)
+	commitIn(t, repo, "deploy.txt", credLandPlants()["a GitHub token"]+"\n", "topic: token")
+	topic := pushScanRev(t, repo, "topic")
+	both := "refs/heads/main " + tip + " refs/heads/main " + old + "\n" +
+		"refs/heads/topic " + topic + " refs/heads/topic " + pushScanZero + "\n"
+
+	refused, out, _ := pushScan(t, repo, "origin", "", both)
+	if !refused {
+		t.Fatalf("a two-ref push carrying two shapes passed:\n%s", out)
+	}
+	for _, want := range []string{"2 credential-shaped lines", "refs/heads/main", "conf/app.env:1", "refs/heads/topic", "deploy.txt:1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the refusal does not name %q — the second ref was never read:\n%s", want, out)
+		}
+	}
+
+	// An octopus merge is the one commit shape no diff git writes can read,
+	// so it is this gate's unreadable range. With a valid bead id on the
+	// line it is still refused, and the readable ref's hit is still listed.
+	mustGit(t, repo, "checkout", "-q", "-b", "o1", old)
+	commitIn(t, repo, "o1.txt", "one\n", "o1")
+	mustGit(t, repo, "checkout", "-q", "-b", "o2", old)
+	commitIn(t, repo, "o2.txt", "two\n", "o2")
+	mustGit(t, repo, "checkout", "-q", "topic")
+	mustGit(t, repo, "merge", "-q", "--no-ff", "-m", "octopus", "o1", "o2")
+	octo := pushScanRev(t, repo, "topic")
+	refused, out, _ = pushScan(t, repo, "origin", "ranger-base-abc12",
+		"refs/heads/main "+tip+" refs/heads/main "+old+"\n"+
+			"refs/heads/topic "+octo+" refs/heads/topic "+pushScanZero+"\n")
+	if !refused {
+		t.Fatalf("an unread range passed under the override:\n%s", out)
+	}
+	for _, want := range []string{"could not be read", "octopus merge", "conf/app.env:1"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the refusal does not name %q:\n%s", want, out)
+		}
+	}
+}
+
 // filterEnv drops every NAME= entry.
 func filterEnv(env []string, name string) []string {
 	out := env[:0:0]

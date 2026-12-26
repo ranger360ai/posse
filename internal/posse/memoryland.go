@@ -823,7 +823,29 @@ func gitUnquoteCStyle(q string) (string, bool) {
 
 // firstCredShapeInDiff walks a unified diff and scans only its `+` lines,
 // keeping the file and the NEW line number so the refusal points at
-// something an operator can open.
+// something an operator can open. It is credShapesInDiff asked to stop at
+// the first hit, and it stays a function of its own because two pins name it
+// as the reader the gates reach (internal/treepins/pushgatesources_qa_test.go,
+// memorydiffconfig_qa_test.go).
+func firstCredShapeInDiff(diff string) (file string, line int, what string) {
+	credShapesInDiff(diff, func(f string, n int, w string) bool {
+		file, line, what = f, n, w
+		return false
+	})
+	return file, line, what
+}
+
+// credShapesInDiff walks a unified diff and scans only its `+` lines,
+// calling fn for EVERY line a shape matches, in the order the diff carries
+// them, with the file and the NEW line number so a refusal points at
+// something an operator can open. fn returns whether to keep walking.
+//
+// EVERY HIT AND NOT THE FIRST (ranger-base-1zvn0). The push gate takes the
+// whole list: a human clearing one fixture must be shown every other
+// credential-shaped line in the same range, or the override that clears the
+// fixture passes the rest unread. A hit does not stop the line counter —
+// the `+` line that matched is a line of the diff like any other, so `n`
+// advances past it and the next hit's number is the one `git show` opens.
 //
 // `--- ` and `+++ ` are read as headers only where the format puts them:
 // between a `diff --git` line and the first `@@` hunk of that file. Prefix
@@ -831,7 +853,7 @@ func gitUnquoteCStyle(q string) (string, bool) {
 // `+` — so a memory line that itself begins with `++ ` arrives here as
 // `+++ …`, and taking that for the header half meant the one line carrying
 // the credential was the one line never scanned (ranger-base-txd57).
-func firstCredShapeInDiff(diff string) (file string, line int, what string) {
+func credShapesInDiff(diff string, fn func(file string, line int, what string) bool) {
 	hunk := regexp.MustCompile(`^@@ -\d+(?:,\d+)? \+(\d+)`)
 	var cur string
 	var n int
@@ -869,13 +891,15 @@ func firstCredShapeInDiff(diff string) (file string, line int, what string) {
 			body := ln[1:]
 			for _, s := range memoryCredShapes {
 				if s.Re.MatchString(body) {
-					return cur, n, s.What
+					if !fn(cur, n, s.What) {
+						return
+					}
+					break // one hit per line: the first shape that reads it
 				}
 			}
 			n++
 		}
 	}
-	return "", 0, ""
 }
 
 // ─── the governance reading (ADR 0029 G14) ───────────────────────────────────
