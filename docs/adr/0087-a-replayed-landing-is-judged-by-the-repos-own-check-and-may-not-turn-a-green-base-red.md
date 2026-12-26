@@ -2,7 +2,8 @@
 
 *Status: accepted 2026-11-10 (ranger-base-qk7w6, from ranger-base-1tt2e /
 ranger-base-s3a9g) · owner: architect · builds on ADR 0011 §1 (the launcher
-lock) and ranger-base-7h8k4 (the generated-index precedent)*
+lock) and ranger-base-7h8k4 (the generated-index precedent) · first-arm
+Alternative scoped to tree checks 2026-12-26 (ranger-base-26tcj, ADR 0101 D3)*
 
 ## Context
 
@@ -181,7 +182,9 @@ being affordable is in Alternatives.
   ratchet total. But that arm has no clean replay tree. The session tree may be
   dirty there (the dirt check comes later), so the check would judge bytes that
   do not land. It would need a scratch checkout per landing for a case that is
-  the seat's own tested tip.
+  the seat's own tested tip. That reason is about a *tree* check; a check
+  that reads a commit range needs no tree and does run on that arm — see
+  ADR 0101 D3 (the credential landing gate, 2026-12-26).
 - **Replay and check outside the lock, then take it only for the swap.** This
   is the exit hatch, not today's design. The ff is already a CAS, so the
   correctness argument carries over. But the sweep and the replay both write the
