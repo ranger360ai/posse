@@ -93,13 +93,32 @@ verb's own summary line. The residual is answered by a typing habit, not by a
 change to the verb, so there is nothing to land; this paragraph is the record
 that it was tried and held.
 
-## The dispatch loops: both are stale now, and that is not this bead's to fix
+## The dispatch loops: both stale by exactly this install, and weller has caught up
 
 The verb's D6 reading, box-wide: **2 dispatch loops, 2 on the image the rename
 replaced** — `~/homes/ranger` pid 1410511 and `~/homes/weller` pid 2609155, both
-STALE, both on inode 54:34108102. `~/homes/ranger`'s loop restarted itself at the
-end of jgq56's install and was current an hour ago; it is behind again, by this
-install alone. `~/homes/weller`'s is now four installs behind.
+STALE, **both on inode 54:34108102**.
+
+That shared inode is the correction this bead owes its own description. This bead
+was filed saying `~/homes/weller`'s loop was pid 1511 on inode 54:30932381
+running 0.5.3+6a68c965, three installs behind and heading for four. Both halves
+have moved: the pid is different and the inode is now *ranger's* inode. One image
+cannot be two versions, and `~/homes/ranger`'s loop restarted itself at the end
+of jgq56's install — so weller's restarted too, somewhere between that install
+and this one, and both loops entered this install on `e72fa82f`. They are
+therefore behind by **exactly this install**, which is the ordinary post-install
+state and not a drift anyone has to chase. Nothing was escalated on weller's
+behalf, and the "four installs behind" this fragment would otherwise have
+recorded was never true.
+
+Neither 54:34108102 nor the loops' image is either file on disk now
+(`~/.local/bin/posse` is 54:34254420, `~/.local/bin/posse.prev` is 54:12547206,
+the latter written 22s *after* the former): the verb leaves `posse.prev` as a
+fresh copy rather than a rename of the image it replaced, so the loops hold an
+unlinked inode that no path names. That is why the D6 reading has to come from
+`/proc/<pid>/exe` and cannot be had by comparing paths — and a caged seat cannot
+read that link itself (`readlink /proc/<pid>/exe` returned nothing here for
+either pid), which is the verb's reading to make and not the seat's.
 
 Restarting a live dispatcher is the coordinator's or the operator's
 (ADR 0092 D6, guardrail 3), and relaunching seats is monica's, so an install on
