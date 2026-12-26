@@ -99,10 +99,14 @@ import "fmt"
 // reason constitutionOnBranch uses it, and the thing that keeps this gate
 // off every landing once one such line is on main.
 //
-// The head is workHead's and not a sha read on the way in, for the reason
-// constitutionOnBranch's is: when the WORKTREE is gone, workHead falls back
-// to the branch ref, and a retired tree's branch is exactly the population
-// the landing sweep exists for.
+// THE TIP IS THE CALLER'S AND IT IS THE BRANCH'S (ranger-base-jkbol), for the
+// reason constitutionOnBranch's is and with the same measurement behind it:
+// this read workHead, the WORKTREE's HEAD first, while a fast-forward lands
+// the branch — so a seat that committed a credential literal and then stepped
+// HEAD off that commit (`checkout --detach HEAD~1`, which is how a seat
+// "undoes" one) diffed to zero added lines here and landed it. The retired
+// tree workHead's second arm existed for is the same commit either way, a
+// branch ref being what it fell back to.
 //
 // memoryDiff's argv and not a bare `diff`, because every setting that
 // changes what a diff LOOKS like is an input to a credential check and each
@@ -111,12 +115,11 @@ import "fmt"
 // them for the same reason scanMemoryChanges passes it: a context line is a
 // line this branch did not add, and firstCredShapeInDiff's line counter only
 // advances on `+`.
-func credentialOnBranch(t *SessionTree) (what, file string, line int, err error) {
-	head, ok := workHead(t)
-	if !ok {
+func credentialOnBranch(t *SessionTree, tip string) (what, file string, line int, err error) {
+	if tip == "" {
 		return "", "", 0, nil
 	}
-	out, err := gitRaw(t.Repo, memoryDiff("--unified=0", t.Base+"..."+head)...)
+	out, err := gitRaw(t.Repo, memoryDiff("--unified=0", t.Base+"..."+tip)...)
 	if err != nil {
 		return "", "", 0, err
 	}

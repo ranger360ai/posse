@@ -60,7 +60,7 @@ func TestQAConstitutionArmsEquivalenceNoteAsksItsEvidenceToo(t *testing.T) {
 
 	// PREMISE 1: the branch really does touch the constitution class, which
 	// is what routes it to the arm under test.
-	hit, why := constitutionOnBranch(tr)
+	hit, why := constitutionOnBranch(tr, refSHA(tr.Repo, tr.Branch))
 	if why != "" || len(hit) == 0 {
 		t.Fatalf("fixture: the branch must reach the constitution arm, got hit=%v why=%q", hit, why)
 	}

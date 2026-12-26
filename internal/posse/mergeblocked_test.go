@@ -770,7 +770,7 @@ func mergeBlockedCases() []mergeBlockedCase {
 				_, _, tr := wtTreeWithWork(t)
 				broken := *tr
 				broken.Base = "no-such-base"
-				hit, why := constitutionOnBranch(&broken)
+				hit, why := constitutionOnBranch(&broken, refSHA(broken.Repo, broken.Branch))
 				if why == "" {
 					t.Fatalf("fixture: the diff answered (%v), so this arm was not reached", hit)
 				}
@@ -811,6 +811,34 @@ func mergeBlockedCases() []mergeBlockedCase {
 			reason: func(t *testing.T) string {
 				a, tr := brokenGeneratorTree(t)
 				return mergeBlockedReason(t, a, tr)
+			},
+		},
+		{
+			// worktree.go's regenTip (ranger-base-jkbol): the commit the
+			// reproduction above makes is the one thing on this path that
+			// moves the ref after the gates have read it, so the tip is
+			// re-read — and taken only when the launcher's own commits are
+			// all that moved it. Anything further is a ref something ELSE
+			// moved, carrying commits no gate in this pass read.
+			//
+			// Called directly, for the "git could not read the diff" case's
+			// reason: reaching it through MergeSessionWork means racing a
+			// seat's commit against the launcher's own, inside the launcher
+			// lock, which is a fixture that would pin a hook's timing rather
+			// than this sentence. The operands are what it reads — the tip a
+			// pass read, and how many commits the reproduction made — so
+			// handing it a tip one commit back and a count of zero is the
+			// state exactly.
+			name: "the branch moved while the generated index was reproduced",
+			arm:  "no longer the commit this pass read",
+			reason: func(t *testing.T) string {
+				_, repo, tr := wtTreeWithWork(t)
+				base := mustGit(t, repo, "rev-parse", "main")
+				moved, why := regenTip(tr, base, 0)
+				if why == "" {
+					t.Fatalf("fixture: the re-read accepted %s, so this arm was not reached", moved)
+				}
+				return why
 			},
 		},
 		{
@@ -997,7 +1025,7 @@ func mergeBlockedCases() []mergeBlockedCase {
 				_, _, tr := wtTreeWithWork(t)
 				broken := *tr
 				broken.Base = "no-such-base"
-				why := landingGateReason(&broken)
+				why := landingGateReason(&broken, refSHA(broken.Repo, broken.Branch))
 				if why == "" {
 					t.Fatal("fixture: the gate answered, so this arm was not reached")
 				}
@@ -1032,7 +1060,7 @@ func mergeBlockedCases() []mergeBlockedCase {
 				_, _, tr, _, _ := parkedCarrierTree(t)
 				broken := *tr
 				broken.Base = "no-such-base"
-				ref, sha, why := parkedLanding(&broken)
+				ref, sha, why := parkedLanding(&broken, refSHA(broken.Repo, broken.Branch))
 				if why == "" {
 					t.Fatalf("fixture: the parks answered (%q %q), so this arm was not reached", ref, sha)
 				}
@@ -1065,7 +1093,7 @@ func mergeBlockedCases() []mergeBlockedCase {
 				commitIn(t, tr.Path, "note.md", "the work\n", "s-1: the work")
 				broken := *tr
 				broken.Base = "no-such-base"
-				what, _, _, err := credentialOnBranch(&broken)
+				what, _, _, err := credentialOnBranch(&broken, refSHA(broken.Repo, broken.Branch))
 				if err == nil {
 					t.Fatalf("fixture: the diff answered (what=%q), so this arm was not reached", what)
 				}
@@ -1098,7 +1126,7 @@ func mergeBlockedCases() []mergeBlockedCase {
 				commitIn(t, tr.Path, "work.md", "the work\n", beadLandID+": the fix")
 				broken := *tr
 				broken.Base = "no-such-base"
-				sha, n, err := beadlessOnBranch(&broken)
+				sha, n, err := beadlessOnBranch(&broken, refSHA(broken.Repo, broken.Branch))
 				if err == nil {
 					t.Fatalf("fixture: the range answered (sha=%q n=%d), so this arm was not reached", sha, n)
 				}

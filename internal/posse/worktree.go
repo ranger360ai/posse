@@ -1813,13 +1813,51 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		// tree instead of guessing.
 		return landed(o, t), nil
 	}
+	// THE COMMIT THIS LANDING TAKES, RESOLVED ONCE (ranger-base-jkbol, from
+	// the re-verify on ranger-base-q4p06).
+	//
+	// Every content gate below used to read workHead — the WORKTREE's HEAD
+	// first and the branch only for a retired tree — while the thing that
+	// lands is `merge --ff-only <branch>`. Those are the same commit for a
+	// tree sitting on its own branch and for a tree that is gone, which is
+	// nearly every session, and they are different commits the moment a seat
+	// steps HEAD off the tip it committed: MEASURED 2026-12-26, plain git, a
+	// scratch repo — commit a credential-shaped line on `sess`, then
+	// `git checkout --detach HEAD~1` in the worktree, and `base...HEAD` has
+	// zero added lines while `merge --ff-only sess` puts the line on main.
+	// Every gate green over a diff that was not the landing's.
+	//
+	// Who could reach it: any seat that can write its own refs/heads/<branch>
+	// — a shim or degraded seat. A walled seat cannot, because its branch
+	// moves only by spliceDetachedWork, which takes the tree's HEAD.
+	//
+	// So the tip is read HERE, from the ref the merge moves, after the splice
+	// has put a detached tree's work on it — and it is read ONCE and threaded,
+	// not re-asked per gate: three reads of a ref a seat can still move are
+	// three different answers, and the one that matters is the one the merge
+	// takes. Which is why the merge takes this SHA and not the name, on both
+	// arms: between the last gate and the fast-forward the ref can move again,
+	// and a landing of a commit no gate read is the whole of this bead.
+	//
+	// The retired tree workHead's second arm existed for is covered by
+	// construction — a branch ref is what it fell back to. What is NOT covered
+	// is the tree's own HEAD off that ref, which no content gate can answer
+	// for; that is asked below, before anything merges.
+	//
+	// "" after branchExists said yes is the branch going between two reads
+	// (`branch -D` in the shared checkout, which is nobody's to serialize),
+	// and landed() already words a session whose branch is gone.
+	tip := refSHA(t.Repo, t.Branch)
+	if tip == "" {
+		return landed(o, t), nil
+	}
 	o.Dirty = dirtyPaths(t.Path)
-	n, err := git(t.Repo, "rev-list", "--count", t.Base+".."+t.Branch)
+	n, err := git(t.Repo, "rev-list", "--count", t.Base+".."+tip)
 	if err != nil {
 		return o, err
 	}
 	if o.Commits, err = strconv.Atoi(n); err != nil {
-		return o, Die("git rev-list --count %s..%s: unreadable answer %q", t.Base, t.Branch, n)
+		return o, Die("git rev-list --count %s..%s: unreadable answer %q", t.Base, tip, n)
 	}
 	if o.Commits == 0 {
 		// Nothing ahead of the base ON THE BRANCH is not nothing ahead of it
@@ -1855,7 +1893,7 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 	// other shas is reported blocked rather than Merged, so its tree is not
 	// retired while a park stands over it — exactly the state ranger-base-zlvyk
 	// measured a re-landing out of.
-	if ref, sha, why := parkedLanding(t); why != "" {
+	if ref, sha, why := parkedLanding(t, tip); why != "" {
 		o.Reason = why
 		return o, nil
 	} else if ref != "" {
@@ -1869,7 +1907,7 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 	// base then fails on. Asked of the BRANCH, which is what every landing
 	// arm below moves the base to — the splice above has already put a
 	// detached tree's work there.
-	if why := landingGateReason(t); why != "" {
+	if why := landingGateReason(t, tip); why != "" {
 		o.Reason = why
 		return o, nil
 	}
@@ -1898,11 +1936,11 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 	// they have read the diff. That is the intended workflow rather than a
 	// degradation of it — ADR 0015 §3 makes putting constitution prose in
 	// force the operator's act, and an unattended fast-forward is not that.
-	if hit, why := constitutionOnBranch(t); why != "" {
+	if hit, why := constitutionOnBranch(t, tip); why != "" {
 		o.Reason = why
 		return o, nil
 	} else if len(hit) > 0 {
-		if alreadyOnBase(t, &o) {
+		if alreadyOnBase(t, tip, &o) {
 			return o, nil
 		}
 		o.Reason = constitutionLandRefusal(a, t, hit)
@@ -1926,11 +1964,11 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 	// choose. Asked AFTER the constitution gate so a branch holding both
 	// keeps the refusal it has always had, and before every fast-forward
 	// below, which is both arms.
-	if what, file, line, err := credentialOnBranch(t); err != nil {
+	if what, file, line, err := credentialOnBranch(t, tip); err != nil {
 		o.Reason = credentialDiffRefusal(t, err)
 		return o, nil
 	} else if what != "" {
-		if alreadyOnBase(t, &o) {
+		if alreadyOnBase(t, tip, &o) {
 			return o, nil
 		}
 		o.Reason = credentialLandRefusal(t, what, file, line)
@@ -1955,15 +1993,50 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 	// sharper refusal, and above the arm split with it: a gate that reads
 	// commits runs above the split (ADR 0101 D3), and the incident landed
 	// through the unreplayed fast-forward.
-	if sha, n, err := beadlessOnBranch(t); err != nil {
+	if sha, n, err := beadlessOnBranch(t, tip); err != nil {
 		o.Reason = beadlessLogRefusal(t, err)
 		return o, nil
 	} else if sha != "" {
-		if alreadyOnBase(t, &o) {
+		if alreadyOnBase(t, tip, &o) {
 			return o, nil
 		}
 		o.Reason = beadlessLandRefusal(t, sha, n)
 		return o, nil
+	}
+	// AND THE TREE'S OWN HEAD IS ASKED BEFORE ANYTHING MOVES
+	// (ranger-base-jkbol, the other half of the tip above). Every gate from
+	// here up now reads the commit the merge takes, which is the branch —
+	// so nothing above this line reads the tree at all, and a tree sitting
+	// on work that is off its own branch would have the branch landed under
+	// it and the rest stranded. landed() has said that in words since
+	// ranger-base-dybv; it said it AFTER the merge, where "nothing was
+	// landed" is already false. Asked here, nothing is.
+	//
+	// The question is `reaches(t.Branch, head)` and not `head != tip`, and
+	// the difference is a race this box runs all day: a seat that commits
+	// between the tip above and this line leaves HEAD AHEAD of the tip on
+	// its own branch, which is ordinary work and not a strand — that commit
+	// simply lands on the next pass, over gates that have read it. Only a
+	// HEAD the branch does not reach at all is the anomaly, and it is the
+	// same threshold removalTips and nothingToLand already use.
+	//
+	// landed() and not a sentence of its own: it asks equivalentOnBase for
+	// itself, so a detached tree whose work the base already holds under
+	// other shas still reports as landed (ranger-base-d8o6) instead of
+	// gaining a refusal reprinted every pass forever.
+	//
+	// ON THE ARM THAT IS ABOUT TO MERGE, and only it. The REPLAY arm refuses
+	// this very shape before its own merge and in sharper words
+	// (attachForReplay, ranger-base-wg4z1: the replay moves whatever HEAD
+	// names, and a tip that disagrees with HEAD holds work only a human can
+	// attribute) — so asking here on that arm would take a refusal that names
+	// the rebase and replace it with one that does not. `reaches(branch, base)`
+	// is the same question refreshGeneratedIndex asks below for the same
+	// reason: it is true exactly when the next step is the fast-forward.
+	if reaches(t.Repo, t.Branch, t.Base) {
+		if head, ok := workHead(t); ok && !reaches(t.Repo, t.Branch, head) {
+			return landed(o, t), nil
+		}
 	}
 	// A GENERATED FILE IS REPRODUCED, NEVER REPLAYED (ranger-base-7h8k4). The
 	// fast-forward below is the whole of the landing for a branch the base has
@@ -1977,8 +2050,28 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		return o, nil
 	} else if len(regen) > 0 {
 		o.Regenerated, o.Commits = addPath(o.Regenerated, regen...), o.Commits+len(regen)
+		// THE ONE THING ON THIS PATH THAT MOVES THE REF ON PURPOSE
+		// (ranger-base-jkbol). The call above commits the reproduced index ON
+		// the branch, so the tip the gates read is no longer the tip, and a
+		// fast-forward to the gates' sha would drop the very commit it just
+		// made — main's index stale again, which is ranger-base-7h8k4's whole
+		// defect. So the ref is re-read, and taken only when the launcher's own
+		// commits are all that moved it.
+		moved, why := regenTip(t, tip, len(regen))
+		if why != "" {
+			o.Reason = why
+			return o, nil
+		}
+		tip = moved
 	}
-	if _, err := git(t.Repo, "merge", "--ff-only", t.Branch); err == nil {
+	// THE SHA AND NOT THE NAME, on this arm and the replay's (ranger-base-jkbol):
+	// a landing of a commit no gate in this pass read is what the tip above
+	// exists to prevent, and `merge --ff-only <branch>` would take wherever the
+	// ref is NOW. git refuses this exactly as it refuses the name — a sha the
+	// base does not reach is not a fast-forward — and a seat that moved its ref
+	// after the gates ran simply lands the read tip, with the rest left for the
+	// next pass to read.
+	if _, err := git(t.Repo, "merge", "--ff-only", tip); err == nil {
 		return landed(o, t), nil
 	} else if IsGitHang(err) {
 		o.Reason = mergeHangReason(t, err)
@@ -2167,6 +2260,18 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		//
 		// It blocks on one case and one only: the replay is red where the base
 		// is green. Everything else lands, and the ⚠ is how it says so.
+		// THE TIP THIS SWAP TAKES, read at that same last moment
+		// (ranger-base-jkbol). The gate below judges the session TREE, which
+		// attachForReplay has put on this branch, so the branch ref and what is
+		// judged are one commit HERE and need not be one by the time git is
+		// asked to merge. Reading it now and landing the sha is what makes "what
+		// is judged and what lands are the same bytes" a property of the code
+		// rather than of the window. "" is the branch going mid-replay, which is
+		// landed()'s sentence and not this arm's.
+		replayed := refSHA(t.Repo, t.Branch)
+		if replayed == "" {
+			return landed(o, t), nil
+		}
 		blocked, said, landWarn := landCheckGate(t, pre, wasAt)
 		o.LandCheckWarning = landWarn
 		if blocked {
@@ -2181,7 +2286,7 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 			// landing, which this is not. The Reason says it was reset.
 			return o, nil
 		}
-		_, err := git(t.Repo, "merge", "--ff-only", t.Branch)
+		_, err := git(t.Repo, "merge", "--ff-only", replayed)
 		if err == nil {
 			return landed(o, t), nil
 		}
@@ -2231,21 +2336,29 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 // The three-dot form, so a base that moved on carrying somebody else's
 // constitution commit is not this branch's to answer for.
 //
-// The head is workHead's and not a sha read on the way in, for one reason
-// that survives: when the WORKTREE is gone, workHead falls back to the branch
-// ref, and a retired tree's branch is exactly the population the landing
-// sweep exists for (landsweep.go). The neighbouring case — a tree whose HEAD
-// is detached off its own branch (ranger-base-dybv) — never reaches here:
-// notOnBase refuses it first, and for a better reason.
-func constitutionOnBranch(t *SessionTree) ([]string, string) {
-	head, ok := workHead(t)
-	if !ok {
+// THE TIP IS THE CALLER'S AND IT IS THE BRANCH'S (ranger-base-jkbol). This
+// read workHead — the WORKTREE's HEAD first — while what lands is the branch,
+// and a tree whose HEAD is off the tip it committed had its diff read over the
+// wrong commit: MEASURED, a constitution edit committed on the branch and then
+// stepped off with `checkout --detach HEAD~1` diffs to nothing here and lands
+// unrefused. The retired tree workHead's second arm existed for is the same
+// commit either way — a branch ref is what it fell back to — so nothing this
+// gate was written to catch is given up, and MergeSessionWork's own header
+// says why the sha is resolved once and threaded.
+//
+// The neighbouring case, a tree whose HEAD is off its own branch
+// (ranger-base-dybv), is not this gate's and never was: notOnBase is about the
+// REPO's checkout and answers nothing about the session tree, which is what the
+// sentence here used to claim. MergeSessionWork asks it directly, below this
+// gate and above every merge.
+func constitutionOnBranch(t *SessionTree, tip string) ([]string, string) {
+	if tip == "" {
 		return nil, ""
 	}
-	out, err := git(t.Repo, "diff", "--name-only", "-z", "--no-renames", t.Base+"..."+head)
+	out, err := git(t.Repo, "diff", "--name-only", "-z", "--no-renames", t.Base+"..."+tip)
 	if err != nil {
 		return nil, fmt.Sprintf("git could not diff %s...%s in %s (%v), so whether %s touches the constitution is unknown — nothing lands on an unread diff (ADR 0015 §2/§3)",
-			t.Base, abbrevSHA(head), AbbrevHome(t.Repo), err, t.Branch)
+			t.Base, abbrevSHA(tip), AbbrevHome(t.Repo), err, t.Branch)
 	}
 	var paths []string
 	for _, p := range strings.Split(out, "\x00") {
@@ -2269,12 +2382,16 @@ func constitutionOnBranch(t *SessionTree) ([]string, string) {
 // of them to stop taking the escape while the other still does — which from
 // the outside looks like a gate that refuses some work forever and not like
 // a gate missing a clause.
-func alreadyOnBase(t *SessionTree, o *MergeOutcome) bool {
-	head, ok := workHead(t)
-	if !ok {
+// THE SAME COMMIT THE GATE REFUSED ABOUT (ranger-base-jkbol). It asked
+// workHead, which from here is a second opinion about a different tip: a gate
+// that refuses over the branch and an escape that forgives over the tree's HEAD
+// are two readings of "this is already landed", and the pair is only ever
+// consulted together.
+func alreadyOnBase(t *SessionTree, tip string, o *MergeOutcome) bool {
+	if tip == "" {
 		return false
 	}
-	eq := equivalentOnBase(t.Repo, t.Base, head)
+	eq := equivalentOnBase(t.Repo, t.Base, tip)
 	if len(eq) == 0 {
 		return false
 	}
@@ -3628,8 +3745,11 @@ const dirtyBlockMark = "which git will not rebase over"
 // Three results rather than a (hold, why) pair because the two halves of the
 // answer are read by two different sentences and neither is the other's
 // default: ("", "", "") is the ordinary landing.
-func parkedLanding(t *SessionTree) (string, string, string) {
-	ref, sha, err := parkedInRange(t.Repo, t.Base, t.Branch)
+// The tip and not the branch NAME (ranger-base-jkbol): the range this asks
+// about has to be the range the merge takes, or a park is read over commits
+// that are not the ones landing.
+func parkedLanding(t *SessionTree, tip string) (string, string, string) {
+	ref, sha, err := parkedInRange(t.Repo, t.Base, tip)
 	if err != nil {
 		return "", "", fmt.Sprintf("the parks in %s could not be read (%s) — a landing that cannot be asked about them is refused, and nothing was landed",
 			AbbrevHome(t.Repo), gitSaid(err))
@@ -3654,8 +3774,11 @@ func parkLandRefusal(t *SessionTree, ref, sha string) string {
 // (ranger-base-xcucy; missingObjects, seatimport.go, is the reading). Here
 // and not beside that reading because every merge refusal is written in this
 // file, where TestQAEveryMergeRefusalSentenceHasACase can count it.
-func landingGateReason(t *SessionTree) string {
-	missing, err := missingObjects(t.Repo, "refs/heads/"+t.Branch, t.Base)
+// Of the TIP, for parkedLanding's reason one gate down (ranger-base-jkbol):
+// the objects that have to be readable are the objects the fast-forward takes,
+// and the ref can move between this read and that one.
+func landingGateReason(t *SessionTree, tip string) string {
+	missing, err := missingObjects(t.Repo, tip, t.Base)
 	if err != nil {
 		return fmt.Sprintf("whether %s names only objects %s holds cannot be read (%s), so nothing is landed",
 			t.Branch, AbbrevHome(t.Repo), gitSaid(err))
@@ -3677,6 +3800,57 @@ func landingGateReason(t *SessionTree) string {
 	}
 	return fmt.Sprintf("%s names %d object(s) %s does not hold (%s%s) — the seat's store did not import them, and a landing would put history on %s that nobody can read, so nothing is landed",
 		t.Branch, len(missing), AbbrevHome(t.Repo), strings.Join(names, " "), more, orDetached(t.Base))
+}
+
+// regenTip is the tip after refreshGeneratedIndex committed on the branch:
+// the sha the fast-forward should take now, or the sentence to refuse with
+// (ranger-base-jkbol).
+//
+// It exists because the launcher's own commit is the one thing on the landing
+// path that moves the ref AFTER the gates have read it, so the tip has to be
+// re-read — and a bare re-read is the hole this bead closes, handed back. What
+// makes it safe is that the move is KNOWN: `n` commits, each one this call's,
+// on top of the tip the gates read. So both halves are asserted — the new tip
+// still reaches the old one, and the distance is exactly the count
+// refreshGeneratedIndex reported — and anything else is a ref something ELSE
+// moved, whose commits no gate in this pass has read.
+//
+// A refusal and not a silent fall back to the gates' tip, which was the
+// alternative: that tip is vetted and would land, but it does not carry the
+// index this pass reproduced, so main's generated file would go stale with
+// o.Regenerated claiming otherwise — ranger-base-7h8k4's defect with a report
+// over it. Landing nothing costs one pass, and the next one resolves a fresh
+// tip and reads every commit on it.
+//
+// An unreadable count is an unanswered question and so a refusal, by the rule
+// every gate above it keeps: nothing lands on a range nobody read. It shares
+// the one sentence rather than taking a second — the two differ in what the
+// parenthetical SAYS and not in what was decided, and every merge refusal
+// needs a case in mergeBlockedCases that a fixture can actually drive.
+func regenTip(t *SessionTree, tip string, n int) (string, string) {
+	moved := refSHA(t.Repo, t.Branch)
+	said := "the branch does not resolve at all"
+	switch {
+	case moved == "":
+		// Said above: the branch went between the commit and this read.
+	case !reaches(t.Repo, moved, tip):
+		said = fmt.Sprintf("%s does not reach the tip this pass read", abbrevSHA(moved))
+	default:
+		c, err := git(t.Repo, "rev-list", "--count", tip+".."+moved)
+		got, cerr := strconv.Atoi(c)
+		switch {
+		case err != nil:
+			said = gitSaid(err)
+		case cerr != nil:
+			said = fmt.Sprintf("git answered %q when asked how far it moved", c)
+		case got == n:
+			return moved, ""
+		default:
+			said = fmt.Sprintf("it is %d commit(s) past the tip this pass read and the reproduction made %d", got, n)
+		}
+	}
+	return "", fmt.Sprintf("%s was reproduced on %s and the branch is no longer the commit this pass read (%s), so a fast-forward would take commits no gate in this pass has read — nothing was landed, and the next pass reads the branch again",
+		notesIndexPath, t.Branch, said)
 }
 
 // reaches is the fast-forward precondition, asked of git rather than assumed

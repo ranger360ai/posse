@@ -1,0 +1,324 @@
+//go:build posse_arm2
+
+package posse
+
+// QA for ranger-base-jkbol: THE LANDING GATES READ THE COMMIT THAT LANDS.
+//
+// What was wrong. Every content gate on MergeSessionWork's path took its diff
+// from workHead — the WORKTREE's HEAD first, the branch only for a tree that
+// is gone — while the landing fast-forwards the BRANCH. Those are one commit
+// for a tree sitting on its own branch and for a retired tree, which is nearly
+// every session, and two the moment a seat steps HEAD off the tip it
+// committed. MEASURED 2026-12-26 in a scratch repo, plain git: commit a
+// credential-shaped line on the session branch, `git checkout --detach HEAD~1`
+// in the worktree, and `base...HEAD` adds nothing while `merge --ff-only
+// <branch>` puts the line on main — three gates green over a diff that was not
+// the landing's.
+//
+// Who could reach it: any seat that can write its own refs/heads/<branch>,
+// which is a shim or degraded seat. A walled seat cannot — its branch moves
+// only by spliceDetachedWork, which takes the tree's HEAD, so a commit it
+// stepped off is on no ref at all.
+//
+// WHAT EACH ARM IS FOR, because the fixtures below look alike:
+//
+//   - arm 1 is the repro, once per gate: the shape is on the branch, the
+//     tree's HEAD is one commit behind it, and all three must refuse. This is
+//     the positive control for the whole change — with the gates reading
+//     workHead every one of these arms lands.
+//   - arm 2 is the same on the REPLAY arm, and what it adds is WHICH refusal:
+//     a detached tree the base moved under was already refused there by
+//     attachForReplay (ranger-base-wg4z1), so only naming the credential
+//     shape shows the gate read the tip rather than something downstream
+//     catching the tree.
+//   - arm 3 is the negative control and the reason this is a fix and not a
+//     fence: a tree whose HEAD is one commit back and whose branch adds
+//     nothing to refuse still LANDS. The gates refuse by content, never by
+//     the shape of the tree.
+//   - arm 4 is the strand, which is the other half of asking the branch: with
+//     no gate reading the tree at all, a HEAD off its own branch would have
+//     the branch landed under it. Asked before the merge, nothing lands.
+//   - arm 5 is fix 2, and it is the one arm no fixture can drive: between the
+//     last gate and the fast-forward the ref can move again, so the merge
+//     must take the SHA the gates read. Pinned over the source, because the
+//     window is the launcher lock's and a test that raced it would pin a
+//     hook's timing.
+//   - arm 6 is regenTip's accept arm — the launcher's OWN commit moves the
+//     ref on purpose, and a re-read that refused it would refuse every
+//     landing that reproduces an index. The refusal arm is driven by
+//     mergeBlockedCases.
+
+import (
+	"go/ast"
+	"go/parser"
+	"go/token"
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// landTipStepBack is the mechanism, once: commit on the session branch, then
+// put the tree's HEAD one commit behind the tip it just made. It returns the
+// branch tip, which is the commit every gate has to be reading.
+//
+// Both premises are asserted rather than assumed. The tree's HEAD must differ
+// from the tip, or the fixture is an ordinary session and every arm below
+// passes without exercising anything; and the BRANCH must still be on the
+// commit, or something spliced it back (spliceDetachedWork) and the arm would
+// be measuring a splice.
+func landTipStepBack(t *testing.T, tr *SessionTree, path, body, subject string) string {
+	t.Helper()
+	commitIn(t, tr.Path, path, body, subject)
+	tip := mustGit(t, tr.Path, "rev-parse", "HEAD")
+	mustGit(t, tr.Path, "checkout", "--detach", "HEAD~1")
+	if head := mustGit(t, tr.Path, "rev-parse", "HEAD"); head == tip {
+		t.Fatalf("fixture: the tree's HEAD is still the branch tip %s, so nothing here is off the landing's commit", tip)
+	}
+	if got := mustGit(t, tr.Repo, "rev-parse", "refs/heads/"+tr.Branch); got != tip {
+		t.Fatalf("fixture: %s is at %s and not at the commit %s, so this arm would measure a splice and not a gate", tr.Branch, got, tip)
+	}
+	return tip
+}
+
+// landTipShape is one gate's repro: the fixture, the commit that carries its
+// shape, and the substrings its refusal has to name.
+type landTipShape struct {
+	name     string
+	tree     func(*testing.T) (*App, string, *SessionTree)
+	path     string
+	body     func() string
+	subject  string
+	wants    []string
+	landWant string // what must NOT be in the base's checkout afterwards
+}
+
+func landTipShapes() []landTipShape {
+	return []landTipShape{
+		{
+			// ADR 0015 §3's belt. The one class whose bypass is DELIBERATE
+			// rather than a mistake: a seat edits the law on its branch,
+			// steps HEAD off it, and the edit lands unrefused.
+			name: "the constitution gate",
+			tree: func(t *testing.T) (*App, string, *SessionTree) {
+				return constitutionLandTree(t, true)
+			},
+			path:     ConstitutionRepoMarker + "/developer.md",
+			body:     func() string { return "rewritten\n" },
+			subject:  "s-1: edit the law",
+			wants:    []string{ConstitutionRepoMarker + "/developer.md", "touches the constitution"},
+			landWant: ConstitutionRepoMarker + "/developer.md",
+		},
+		{
+			// ranger-base-ydtaz's gate, and the incident's own shape: an
+			// assigned secret, which from main the next push puts on a
+			// public remote.
+			name:     "the credential gate",
+			tree:     credLandTree,
+			path:     "note.md",
+			body:     credLandLine,
+			subject:  "s-1: a note",
+			wants:    []string{"an assigned secret", "at note.md:1"},
+			landWant: "note.md",
+		},
+		{
+			// ranger-base-xvwfh's gate, the deterministic half: a commit
+			// that names no bead is a commit nothing in this shop vetted.
+			name:     "the bead gate",
+			tree:     beadLandTree,
+			path:     "note.md",
+			body:     func() string { return "a note\n" },
+			subject:  "add note",
+			wants:    []string{"names no bead", "nothing in the graph accounts for"},
+			landWant: "note.md",
+		},
+	}
+}
+
+// 1. THE REPRO, ONCE PER GATE. The shape is committed on the branch, the
+// tree's HEAD is stepped one commit back, and the landing is the plain
+// fast-forward — the arm ADR 0087's land check does not run on at all, and
+// the arm the credential incident landed through.
+func TestQALandingGatesReadTheBranchTipAndNotTheTreesHead(t *testing.T) {
+	t.Parallel()
+	for _, s := range landTipShapes() {
+		t.Run(s.name, func(t *testing.T) {
+			t.Parallel()
+			a, repo, tr := s.tree(t)
+			landTipStepBack(t, tr, s.path, s.body(), s.subject)
+
+			o, err := MergeSessionWork(a, tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o.Merged {
+				t.Fatalf("a branch whose tip carries the shape must not land because the TREE's HEAD stepped off it: %+v", o)
+			}
+			for _, want := range s.wants {
+				if !strings.Contains(o.Reason, want) {
+					t.Errorf("the reason must carry %q — a refusal that reached some other arm is not this gate reading the tip, got:\n%s", want, o.Reason)
+				}
+			}
+			if _, err := os.Stat(filepath.Join(repo, s.landWant)); err == nil {
+				t.Errorf("%s reached the base's checkout — the gate read the tree's HEAD and the fast-forward took the branch", s.landWant)
+			}
+		})
+	}
+}
+
+// 2. THE SAME ON THE REPLAY ARM, and the claim is which refusal arrives. A
+// detached tree whose base moved has been refused there since
+// ranger-base-wg4z1 by attachForReplay, which asks nothing about content — so
+// this arm passes only if the sentence names the credential shape, which is
+// the gate having read the branch tip above the split.
+func TestQALandingGatesReadTheBranchTipOnTheReplayArmToo(t *testing.T) {
+	t.Parallel()
+	a, repo, tr := credLandTree(t)
+	landTipStepBack(t, tr, "note.md", credLandLine(), "s-1: a note")
+	// The base moves under the session, which is what sends a landing down
+	// the replay arm (ADR 0087 D2).
+	commitIn(t, repo, "elsewhere.md", "main moved\n", "main: move on")
+	was := mustGit(t, repo, "rev-parse", "HEAD")
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Merged {
+		t.Fatalf("a replayed branch whose tip adds a credential shape must not land either: %+v", o)
+	}
+	if !strings.Contains(o.Reason, "an assigned secret") {
+		t.Errorf("the reason does not name the shape, so something below the gate caught the tree instead of the gate reading the tip:\n%s", o.Reason)
+	}
+	if o.Rebased {
+		t.Errorf("the branch was replayed before it was read — this gate must sit above the arm split: %+v", o)
+	}
+	if now := mustGit(t, repo, "rev-parse", "HEAD"); now != was {
+		t.Errorf("the base moved from %s to %s over a refused landing", was, now)
+	}
+}
+
+// 3. THE NEGATIVE CONTROL, and the reason this is a fix and not a fence. The
+// same stepped-back tree, with nothing on the branch any gate refuses, still
+// lands — every arm above it would pass over gates that refused everything.
+func TestQALandingStillLandsWhenTheTreesHeadIsMerelyBehind(t *testing.T) {
+	t.Parallel()
+	a, repo, tr := credLandTree(t)
+	tip := landTipStepBack(t, tr, "work.md", "the work\n", "s-1: ordinary work")
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !o.Merged {
+		t.Fatalf("ordinary work must land whatever the tree's HEAD is sitting on: %+v", o)
+	}
+	if got := mustGit(t, repo, "rev-parse", "HEAD"); got != tip {
+		t.Errorf("the base is at %s and the branch tip was %s — the landing did not take the tip", got, tip)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "work.md")); err != nil {
+		t.Errorf("work.md did not reach the base's checkout: %v", err)
+	}
+}
+
+// 4. THE STRAND, asked before anything merges. Once every gate reads the
+// branch, nothing on the path reads the tree at all — so a tree sitting on
+// work its own branch does not reach would have the branch landed under it
+// and the rest left behind, with o.Merged false and "nothing was landed"
+// already untrue. landed() has had the words since ranger-base-dybv; this is
+// the arm that makes them true when they are printed.
+func TestQALandingRefusesAStrandedTreesHeadBeforeTheFastForward(t *testing.T) {
+	t.Parallel()
+	a, repo, tr := wtTreeWithWork(t)
+	was := mustGit(t, repo, "rev-parse", "HEAD")
+	detachTreeHead(t, tr)
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Merged {
+		t.Fatalf("a tree holding work off its own branch is not a landing: %+v", o)
+	}
+	if !strings.Contains(o.Reason, "the tree's HEAD is off its own branch") {
+		t.Errorf("the reason must be landed()'s off-branch sentence, got:\n%s", o.Reason)
+	}
+	if now := mustGit(t, repo, "rev-parse", "HEAD"); now != was {
+		t.Errorf("the base moved from %s to %s while the outcome said nothing was landed", was, now)
+	}
+	if _, err := os.Stat(filepath.Join(repo, "fix.txt")); err == nil {
+		t.Errorf("fix.txt reached the base's checkout — the branch landed under a tree whose work it does not reach")
+	}
+}
+
+// 5. THE FAST-FORWARD TAKES A SHA, on both arms (fix 2). The gates read a tip
+// resolved before them; `merge --ff-only <branch>` would take wherever the ref
+// is at the moment git is asked, so a seat that moves its own ref after the
+// last gate lands commits nothing read — the same hole one step later.
+//
+// Pinned over the source and not driven by a fixture, deliberately: the window
+// is inside the launcher lock, and the only way to open it in a test is a hook
+// that commits mid-pass, which pins the hook's timing rather than this. What
+// the pin can say exactly is that neither merge names the branch.
+//
+// IT FAILS CLOSED on the count: a third landing arm added tomorrow gets no
+// assertion from the two below, and a merge that stops being spelled as four
+// arguments is a call this reader cannot judge.
+func TestQAEveryLandingFastForwardTakesAShaAndNotTheBranchName(t *testing.T) {
+	t.Parallel()
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "worktree.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse worktree.go: %v", err)
+	}
+	found := 0
+	ast.Inspect(file, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		id, ok := call.Fun.(*ast.Ident)
+		if !ok || id.Name != "git" || len(call.Args) < 2 {
+			return true
+		}
+		verb, ok := call.Args[1].(*ast.BasicLit)
+		if !ok || verb.Value != `"merge"` {
+			return true
+		}
+		where := fset.Position(call.Pos())
+		if len(call.Args) != 4 {
+			t.Errorf("worktree.go:%d merges in a shape this pin cannot read (%d arguments) — it must be `git(repo, \"merge\", \"--ff-only\", <sha>)` or this assertion is silently reading nothing", where.Line, len(call.Args))
+			return true
+		}
+		found++
+		if _, ok := call.Args[3].(*ast.Ident); !ok {
+			t.Errorf("worktree.go:%d fast-forwards to an expression that is not a local sha — a branch NAME resolves at merge time, which is after every gate in the pass has read, and landing a commit no gate read is ranger-base-jkbol", where.Line)
+		}
+		return true
+	})
+	if found != 2 {
+		t.Errorf("%d fast-forward(s) in worktree.go, want 2 (the unreplayed arm and the replay's) — a new one is unasserted and a missing one means this pin is reading nothing", found)
+	}
+}
+
+// 6. regenTip's ACCEPT arm. The launcher's own generated-index commit moves
+// the branch after the gates have read it, so the tip is re-read — and a
+// re-read that refused its own commit would refuse every landing that
+// reproduces an index, which is five branches in one day (ranger-base-7h8k4).
+// The refusal arm is driven by mergeBlockedCases.
+func TestQALandingTipTakesTheLaunchersOwnGeneratedIndexCommit(t *testing.T) {
+	t.Parallel()
+	_, repo, tr := wtTreeWithWork(t)
+	base := mustGit(t, repo, "rev-parse", "main")
+	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+
+	// One commit past the tip the pass read, and one commit is what the
+	// reproduction made: the launcher's own move and nothing else.
+	moved, why := regenTip(tr, base, 1)
+	if why != "" {
+		t.Fatalf("a branch one commit past the read tip, with one commit reproduced, is the launcher's own move and must be taken: %s", why)
+	}
+	if moved != tip {
+		t.Errorf("the re-read returned %s, want the branch tip %s", moved, tip)
+	}
+}

@@ -155,27 +155,29 @@ func namesBead(msg, prefix string) bool {
 // reached on its own. It is also the range `rev-list --count` above already
 // reported as o.Commits, so the gate and the count cannot disagree.
 //
-// The head is workHead's, for the reason constitutionOnBranch's is: when the
-// WORKTREE is gone, workHead falls back to the branch ref, and a retired
-// tree's branch is exactly the population the landing sweep exists for.
+// THE TIP IS THE CALLER'S AND IT IS THE BRANCH'S (ranger-base-jkbol), for the
+// reason constitutionOnBranch's is: this enumerated from workHead, the
+// WORKTREE's HEAD first, while a fast-forward lands the branch — so a stray
+// commit the seat stepped HEAD off was enumerated out of the range that lands.
+// The retired tree workHead's second arm existed for is the same commit either
+// way, a branch ref being what it fell back to.
 //
 // A log git will not produce is an obstacle and never a green: constitution
 // OnBranch's rule two gates up, and a gate that reads its own silence as
 // clean is the one failure this class cannot have.
-func beadlessOnBranch(t *SessionTree) (sha string, n int, err error) {
+func beadlessOnBranch(t *SessionTree, tip string) (sha string, n int, err error) {
 	prefix := beadPrefix(beadOf(t.Repo, t.Branch))
 	if prefix == "" {
 		return "", 0, nil
 	}
-	head, ok := workHead(t)
-	if !ok {
+	if tip == "" {
 		return "", 0, nil
 	}
 	// `--reverse`, so the enumeration is in LANDING order and "the first of
 	// them" in the sentence is the first commit the base would take. git's
 	// default is newest-first, which named the last stray on a branch of
 	// them and read, wrongly, as the earliest.
-	out, err := gitRaw(t.Repo, "log", "-z", "--reverse", "--format=%H%n%B", t.Base+".."+head)
+	out, err := gitRaw(t.Repo, "log", "-z", "--reverse", "--format=%H%n%B", t.Base+".."+tip)
 	if err != nil {
 		return "", 0, err
 	}

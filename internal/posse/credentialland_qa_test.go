@@ -280,7 +280,7 @@ func TestQACredentialLandRefusesWhenGitWillNotProduceTheDiff(t *testing.T) {
 	broken := *tr
 	broken.Base = "refs/heads/no-such-base"
 
-	what, _, _, err := credentialOnBranch(&broken)
+	what, _, _, err := credentialOnBranch(&broken, refSHA(broken.Repo, broken.Branch))
 	if err == nil {
 		t.Fatalf("an unreadable diff read as an answer (what=%q) — a gate that reads its own silence as green is the one failure this class cannot have", what)
 	}

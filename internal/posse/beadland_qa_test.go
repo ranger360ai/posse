@@ -280,7 +280,7 @@ func TestQABeadLandRefusesWhenGitWillNotListTheRange(t *testing.T) {
 	broken := *tr
 	broken.Base = "refs/heads/no-such-base"
 
-	sha, n, err := beadlessOnBranch(&broken)
+	sha, n, err := beadlessOnBranch(&broken, refSHA(broken.Repo, broken.Branch))
 	if err == nil {
 		t.Fatalf("an unreadable range read as an answer (sha=%q n=%d) — a gate that reads its own silence as green is the one failure this class cannot have", sha, n)
 	}
