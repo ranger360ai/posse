@@ -106,6 +106,23 @@ reading taken an hour earlier at a different load (33.41s and 4.82s), while the
 race-arm pair moves 4x between those same two shapes. A quantity that does not
 track the box is one a busy box can still price.
 
+## And under the 300s line
+
+The last reading taken here is the one ir5rx's title was about. Full `make
+test`, all three arms, green, 14:21-14:48 EST; arm 1's own `test-times` block:
+
+```
+   273.3s  18% of budget  internal/posse
+   200.3s  13% of budget  internal/treepins
+   137.0s   9% of budget  cmd/posse
+test-times: 5 package(s) timed, 0 over the 300s line
+```
+
+**200.3s**, against jgq56's 300.1s and ir5rx's 282.80s. It is a different run
+shape — the package inside arm 1's `go test ./...`, not the priced route — so
+it moves no row, and it was not taken beside a stated load. What it is good for
+is the headline: the package is back under the line that filed this chain.
+
 ## Not closed here
 
 - internal/treepins' 396 `t.Parallel`-eligible unmarked tests, worth ~50-60s
