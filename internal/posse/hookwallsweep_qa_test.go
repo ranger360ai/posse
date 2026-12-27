@@ -242,6 +242,15 @@ func TestHookWallSweepSeparatesAbsentReposFromFindings(t *testing.T) {
 	if !strings.Contains(out, "nothing measured") {
 		t.Fatalf("with no repo present the sweep claimed something:\n%s", out)
 	}
+	// And WHICH of them, with the reason (ranger-base-m97o0). `0 of 2 …
+	// nothing measured` is a count over a list whose entries it does not
+	// name, and this is the branch whose reader is most likely to be holding
+	// the config they are about to edit.
+	for _, name := range []string{"priv", "gone"} {
+		if !strings.Contains(out, dirs[name]+"\n    absent") {
+			t.Fatalf("declared repo %s was not named with its reason on the nothing-measured branch:\n%s", name, out)
+		}
+	}
 }
 
 // THE SCOPE OF THE CLEAN LINE'S CLAIM (ranger-base-9asz6). The clean line was
@@ -283,6 +292,79 @@ func TestHookWallSweepCleanLineNamesTheListItSwept(t *testing.T) {
 	// that is not on the list is reached by nothing here.
 	if !strings.Contains(out, "a clone that list does not name is swept by nothing") {
 		t.Fatalf("the clean line states a coverage claim without stating its scope — the whole of ranger-base-9asz6:\n%s", out)
+	}
+}
+
+// THE GAP THE DENOMINATOR OPENS (ranger-base-m97o0). The pin above asserts
+// that the clean line carries `of %d declared` — and that denominator, on its
+// own, is a second unstated thing: `1 repo(s) carry this binary's render — of
+// 2 declared` reads as "one declared repo does NOT carry the wall", which is a
+// finding, and a finding is precisely what the clean branch has just
+// established there isn't. MEASURED 2026-12-26 before this pin: against the
+// fixture above the whole report was the clean line and the undeclared arm,
+// and the `gone` repo appeared in neither.
+//
+// It escaped because the pin above constructs the divergent state as its
+// FIXTURE — it removes a declared repo so Declared and Measured differ — and
+// then asserts the ratio without reading what else the branch said about the
+// repo it had just removed. So this pin is the same fixture read the other
+// way round: not what the numerator claims, but whether the arithmetic closes.
+// Measured + Managed + unmeasured == Declared, with every unmeasured repo
+// named by the key the operator typed and the reason it was skipped.
+//
+// BOTH skip reasons, because the arm's filter is `r.Skip == ""` and not a
+// reason: `absent — no such directory` from a declared repo that is gone, and
+// `not a git repository` from a declared path that exists and never was one.
+// The second is appended to the config the fixture wrote rather than declared
+// through it — hwsFixture installs this build's hooks into everything it
+// declares, and a plain directory takes none.
+func TestHookWallSweepCleanLineAccountsForTheGapInItsDenominator(t *testing.T) {
+	a, dirs := hwsFixture(t, map[string]string{"priv": VisibilityPrivate, "gone": VisibilityPrivate}, "priv", "gone")
+	if err := os.RemoveAll(dirs["gone"]); err != nil {
+		t.Fatal(err)
+	}
+	plain := filepath.Join(filepath.Dir(dirs["priv"]), "plain")
+	if err := os.MkdirAll(plain, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	cfg, err := os.ReadFile(a.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.ConfigPath, append(cfg, []byte("  "+plain+": "+VisibilityPrivate+"\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := a.SweepHookWall()
+	if s.Declared != 3 || s.Measured != 1 || s.Managed != 0 || s.Findings != 0 {
+		t.Fatalf("declared=%d measured=%d managed=%d findings=%d, want 3/1/0/0 — the fixture is not the divergent state this pin is about",
+			s.Declared, s.Measured, s.Managed, s.Findings)
+	}
+
+	out, found := hwsReport(t, a, "pin")
+	if found {
+		t.Fatalf("a skipped repo turned into a finding:\n%s", out)
+	}
+	if !strings.Contains(out, "1 repo(s) carry this binary's render — of 3 declared") {
+		t.Fatalf("clean line missing or counting something else:\n%s", out)
+	}
+	// The arithmetic, said out loud. Without this line the reader of the ratio
+	// above has no way to learn that the other two were never measured at all.
+	if !strings.Contains(out, "2 of 3 declared in config beads_visibility: were not measured at all") {
+		t.Fatalf("the clean line's denominator is 2 larger than its numerator and nothing accounts for the gap:\n%s", out)
+	}
+	// And each one by name and reason, so the account is a thing a reader can
+	// act on rather than a second count.
+	if !strings.Contains(out, dirs["gone"]+"\n    absent") {
+		t.Fatalf("the declared repo that is gone is not named with its reason:\n%s", out)
+	}
+	if !strings.Contains(out, plain+"\n    not a git repository") {
+		t.Fatalf("the declared path that is not a repo is not named with its reason:\n%s", out)
+	}
+	// Not as a finding, and not as a repo that carries the wall: the counts
+	// the ratio is built from must not have moved to make the gap close.
+	if strings.Contains(out, "do NOT carry this binary's render") {
+		t.Fatalf("an unmeasured repo was reported as a stale wall:\n%s", out)
 	}
 }
 

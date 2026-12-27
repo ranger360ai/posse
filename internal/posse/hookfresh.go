@@ -345,6 +345,11 @@ func (a *App) ReportHookWall(w io.Writer, where string) bool {
 	}
 	if s.Measured == 0 && s.Managed == 0 {
 		fmt.Fprintf(w, "hook wall (%s): 0 of %d repo(s) in config beads_visibility: are present and git — nothing measured\n", where, s.Declared)
+		// Which ones, and why. The count alone says the whole list went
+		// unmeasured without saying what is now wrong with any entry of it,
+		// and this is the branch whose reader is most likely to be holding a
+		// config they are about to edit.
+		hookWallSkipRows(w, s)
 		// And the undeclared arm anyway: "nothing measured" is a verdict
 		// about the config list, and a box whose declared repos have all
 		// gone is exactly where the repos nobody declared are the whole of
@@ -376,6 +381,24 @@ func (a *App) ReportHookWall(w io.Writer, where string) bool {
 				"  re-render each from this binary and re-run `make verify-hook-freshness` in the posse checkout.\n")
 		}
 	}
+	// THE REST OF THE DENOMINATOR (ranger-base-m97o0). The clean line above
+	// carries a ratio — `1 repo(s) carry this binary's render — of 2 declared`
+	// — and until this arm existed nothing printed the gap between the two.
+	// The natural reading of that ratio is "one declared repo does NOT carry
+	// the wall", which is a finding, and a finding is the one thing the clean
+	// branch has just established there isn't. So every declared repo the
+	// sweep did not measure is named here with its reason, in the shape the
+	// Managed arm below already uses, and the arithmetic closes:
+	// Measured + Managed + these == Declared.
+	//
+	// Not folded into the clean branch: the degraded branch prints a
+	// denominator of Measured and so hides the same repos, and a reader there
+	// is no better served by silence. The one branch that does not reach here
+	// is `Measured == 0 && Managed == 0`, which prints these rows itself.
+	if n := s.Declared - s.Measured - s.Managed; n > 0 {
+		fmt.Fprintf(w, "hook wall (%s): %d of %d declared in config beads_visibility: were not measured at all — no verdict either way, and config outliving a checkout is not a stale wall\n", where, n, s.Declared)
+		hookWallSkipRows(w, s)
+	}
 	// Printed rather than counted silently: a repo the operator declared and
 	// posse deliberately does not install into is exactly the thing a reader
 	// would otherwise go looking for a missing finding about.
@@ -389,6 +412,26 @@ func (a *App) ReportHookWall(w io.Writer, where string) bool {
 	}
 	reportUndeclared(w, where, s)
 	return s.Findings > 0 || s.Unwalled > 0
+}
+
+// hookWallSkipRows prints one row per declared repo the sweep did not measure
+// and that is not Managed — the config key as the operator typed it, and the
+// reason (`absent — no such directory`, `not a git repository`).
+//
+// The config key and not Dir: Dir is absResolve'd, so on a box whose home or
+// temp root is behind a symlink it is not the string in the file the reader
+// would go and edit.
+//
+// Managed rows are excluded because the Managed arm prints them with their own
+// heading, which says the thing a reader needs about them and this heading
+// does not: posse declines to write there, and nothing of ours is going stale.
+func hookWallSkipRows(w io.Writer, s HookWallSweep) {
+	for _, r := range s.Repos {
+		if r.Managed || r.Skip == "" {
+			continue
+		}
+		fmt.Fprintf(w, "  %s\n    %s\n", r.Config, r.Skip)
+	}
 }
 
 // reportUndeclared prints the arm that can disagree with the declared list,

@@ -386,6 +386,63 @@ func TestQAHookWallSweepStillFindsAWritableForeignHooksPath(t *testing.T) {
 	}
 }
 
+// THE UNMEASURED ARM AND THE MANAGED ARM ARE DISJOINT (ranger-base-m97o0).
+// The report accounts for every repo in its denominator —
+// Measured + Managed + unmeasured == Declared — and a managed repo belongs to
+// exactly one of those terms. It is the arm this pin exists for: the sibling
+// in hookwallsweep_qa_test.go reads a fixture with no managed repo in it, so
+// an arm that subtracted only Measured, or a row filter that did not exclude
+// Managed, passes there and is a defect here.
+//
+// Two declared repos, one managed and one absent. The managed one must be
+// counted and printed under the ADR 0052 heading, which says the thing a
+// reader needs about it and the unmeasured heading does not — nothing of
+// posse's is there to go stale, and nothing will be written. The absent one
+// is the whole of the unmeasured count.
+func TestQAHookWallReportCountsAManagedRepoUnderNeitherSkipHeadingTwice(t *testing.T) {
+	t.Parallel()
+	repo, managed := mhpFixture(t)
+	qaGit(t, repo, "config", "core.hooksPath", managed)
+	mhpLock(t, managed)
+	gone := filepath.Join(filepath.Dir(repo), "retired")
+
+	home := t.TempDir()
+	a := NewAppAt(home)
+	if err := os.WriteFile(a.ConfigPath, []byte("beads_visibility:\n  "+repo+": "+VisibilityPrivate+"\n  "+gone+": "+VisibilityPrivate+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := a.SweepHookWall()
+	if s.Declared != 2 || s.Managed != 1 || s.Measured != 0 || s.Findings != 0 {
+		t.Fatalf("sweep counts %+v — want 2 declared, 1 managed, 0 measured, 0 findings", s)
+	}
+
+	var b strings.Builder
+	if a.ReportHookWall(&b, "pin") {
+		t.Error("a managed repo beside an absent one was reported as a finding")
+	}
+	out := b.String()
+	// The managed repo is NOT in the unmeasured count: Declared - Measured
+	// alone would say 2 here and print one row.
+	if !strings.Contains(out, "1 of 2 declared in config beads_visibility: were not measured at all") {
+		t.Errorf("the unmeasured count swallowed the managed repo, so the arithmetic does not close:\n%s", out)
+	}
+	if !strings.Contains(out, gone+"\n    absent") {
+		t.Errorf("the absent repo is not named with its reason:\n%s", out)
+	}
+	// And the managed repo is printed exactly once, under its own heading.
+	// A row filter that did not exclude Managed would print its line twice —
+	// once saying posse writes nothing there, once saying it was skipped for
+	// a reason the reader is meant to go and fix.
+	if n := strings.Count(out, "managed hooks path"); n != 2 {
+		// Two: the heading's own words and the one row beneath it.
+		t.Errorf("the managed line appears %d times, want 2 (its heading and its single row):\n%s", n, out)
+	}
+	if !strings.Contains(out, "1 repo(s) dispatch from a managed hooks path") {
+		t.Errorf("the managed heading is missing or counts something else:\n%s", out)
+	}
+}
+
 // ─── caller: session create ──────────────────────────────────────────────────
 
 // A launch into a managed repo installs NOTHING — not the two renders, not a
