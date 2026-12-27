@@ -73,9 +73,9 @@ repositories. One hop froze 0 out-of-scope open beads on the same snapshot.
 One hop reaches the whole chain the ADR was written for because the middle link
 is posse's own: a seat files its finding `--deps discovered-from:<verify bead>`
 and verify-after puts the freeze label on the verify bead it files (D4,
-ranger-base-wpiwa, not landed). So the finding is one hop from a labelled bead,
-never two. Until D4 lands, the chain still needs its middle link labelled by
-whoever arms the freeze.
+ranger-base-wpiwa, landed later the same day). So the finding is one hop from a
+labelled bead, never two. Between this landing and that one the chain needed
+its middle link labelled by whoever armed the freeze; it does not now.
 
 ## "If a parent cannot be read" is three readings, and all three hold
 
