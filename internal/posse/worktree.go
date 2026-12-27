@@ -783,6 +783,16 @@ func spliceDetachedWork(t *SessionTree) error {
 // fast-forward lands. In the field it is what stranded ranger-base-cq3vi's
 // work pass after pass while recovering ranger-base-3iybl.
 //
+// THE REPLAY RUNS DETACHED NOW, AND THAT MEASUREMENT IS WHY IT STILL ENDS
+// ATTACHED (ranger-base-ty6di). `git rebase <base>` resolving HEAD for itself
+// was the hole: the operand is handed to git as a sha, so the replay switches
+// to it detached and leaves the branch alone, and replaySwap moves the ref
+// with a compare-and-swap afterwards and puts HEAD back. What this function
+// does is unchanged and so is every reason below for doing it — the GUARD is
+// the load-bearing half (a tree whose HEAD and branch hold different work is
+// refused here and nowhere else), and the attach is what resetReplay's undo
+// and refreshGeneratedIndex's commit both need to find.
+//
 // IT REACHED BOTH KINDS OF DETACH. The accidental one gets here the moment the
 // off-branch refusal's own cure is run (offBranchCure, which is why that cure
 // now re-attaches); the DESIGNED one gets here on every container-tier session
@@ -2210,11 +2220,31 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 	// commits the fast-forward lands, are the ones at `pre`. Every content gate
 	// read `tip`. replayStartRefusal says why a difference between the two can
 	// only be a foreign move, and why it is refused rather than reset.
+	//
+	// IT IS A PRE-CHECK AND NOT THE BIND, which is ranger-base-ty6di: the
+	// compare reads a sha, and `git rebase <base>` names no commit at all — so
+	// the commits it replays are whatever HEAD resolves to AT ITS OWN
+	// INVOCATION, and a seat looping `update-ref refs/heads/<branch>` does not
+	// have to win a window between two calls to be replayed. What binds is
+	// below: the operand is NAMED to git, and the branch is moved onto the
+	// result by a compare-and-swap. This stays because it is the cheap answer
+	// — it refuses before a rebase runs at all, and it is where ADR 0087 D5's
+	// `pre` is checked.
 	if why := replayStartRefusal(t, pre, tip); why != "" {
 		o.Reason = why
 		return o, nil
 	}
 	preRegen, preCommits := append([]string(nil), o.Regenerated...), o.Commits
+
+	// THE COMMIT THE REPLAY IS HANDED, and the whole of ranger-base-ty6di's
+	// fix: a value this pass holds, written into the rebase's argv, rather
+	// than a ref the rebase resolves for itself. On the first attempt it is
+	// the tip every content gate read; on a later one it is the previous
+	// attempt's own replay, re-read and checked by replayTipRefusal before
+	// this loop goes round again — which is the half the compare above cannot
+	// reach, because it is asked once and attempt N+1's input is a commit
+	// that did not exist when it was asked.
+	from := tip
 
 	// The rebase and the fast-forward under it are ONE compare-and-swap on
 	// the base's ref: the rebase computes a new tip from the base it read,
@@ -2260,7 +2290,27 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		// process's own identity is the operator's, who did not make them.
 		// Each replayed commit's AUTHOR is the persona's and stays so;
 		// gitAsLauncher has the ruling and the measurement.
-		if _, err := gitAsLauncher(t.Path, "rebase", t.Base); err != nil {
+		//
+		// AND FROM A SHA, NOT FROM WHATEVER HEAD NAMES (ranger-base-ty6di).
+		// `git rebase <base>` replays `<base>..HEAD`, resolved inside git at
+		// this call — so every compare posse makes above it is a sample of a
+		// ref the operand is read from again here, which is the check-then-act
+		// shape (CWE-367) against the one population this family is written
+		// for: a seat that can write its own refs/heads/<branch> and is alive
+		// at landing. `git rebase <base> <from>` is the same replay with the
+		// start named: git switches to `from` itself, detached, and replays
+		// `<base>..<from>`. MEASURED 2026-12-27 (linux 7.2.15, git 2.56.0),
+		// fixture both ways with the branch pointed at a seat's own commit
+		// after the gates read: the unnamed form replays that commit and
+		// fast-forwards it onto the base; the named form replays the tip the
+		// gates read and leaves the seat's commit where it is.
+		//
+		// What it costs is the ref: a detached replay moves no branch
+		// (ranger-base-wg4z1 measured what that does to the fast-forward), so
+		// replaySwap below puts the branch on the result — the same
+		// compare-and-swap git itself makes at the end of an attached rebase,
+		// with an expected value this pass named instead of one git resolved.
+		if _, err := gitAsLauncher(t.Path, "rebase", t.Base, from); err != nil {
 			// A REPLAY POSSE STOPPED HEARING FROM is not a conflicted one
 			// and must not be worded as one (ranger-base-zfza8): the child
 			// was signalled part-way through rewriting the session's only
@@ -2320,14 +2370,27 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 			}
 		}
 		o.Rebased = true
-		// THE TIP THE REPLAY LEFT, read straight after the rebase that wrote
-		// it (ranger-base-x6t0h). It is one of the two commits the re-read
-		// below is allowed to be at, and this is the only place it can be
-		// taken: `git rebase` prints no sha, the resolution above commits too,
-		// and every line from here down is a chance for something else to move
-		// the ref. `pre` is not it — that is the tip the SEAT left, which the
-		// rebase has just rewritten.
-		rebased := refSHA(t.Repo, t.Branch)
+		// THE TIP THE REPLAY LEFT, and the branch put onto it
+		// (ranger-base-x6t0h for the operand, ranger-base-ty6di for the swap).
+		// It is one of the two commits the re-read below is allowed to be at,
+		// and this is the only place it can be taken: `git rebase` prints no
+		// sha, the resolution above commits too, and every line from here down
+		// is a chance for something else to move the ref. `pre` is not it —
+		// that is the tip the SEAT left, which the rebase has just rewritten.
+		//
+		// It used to be `refSHA(t.Repo, t.Branch)`, because an attached rebase
+		// moved the branch itself and a read of the ref was all there was. The
+		// replay is handed a sha now and leaves its output on a DETACHED HEAD,
+		// so the sha is posse's to put on the branch — and a value this pass
+		// wrote is a stronger operand for the compare below than a reading of
+		// the ref it wrote it to, which is ranger-base-fejz6's own lesson on
+		// the sibling operand: a compare that asks a re-read whether it equals
+		// a re-read checks nothing.
+		rebased, why := replaySwap(t, from, wasAt)
+		if why != "" {
+			o.Reason = why
+			return o, nil
+		}
 		// The rebase is the slow half, and the operator can switch branches
 		// during it. Ask again rather than trust the answer from before it.
 		if why := notOnBase(t); why != "" {
@@ -2438,6 +2501,15 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 				t.Base, mergeRebaseAttempts, abbrevSHA(wasAt), abbrevSHA(nowAt), t.Branch)
 			return o, nil
 		}
+		// AND THE NEXT ATTEMPT IS HANDED THIS ONE'S OUTPUT (ranger-base-ty6di).
+		// The base moved, so the branch is replayed again — from the commit
+		// this attempt made, which `replayed` is: the re-read every line above
+		// has already checked against the sha the swap wrote and the sha the
+		// reproduction committed. Without this the second attempt's `git
+		// rebase <base>` resolved the ref for itself, which is the same
+		// unnamed operand one pass further on and the half the compare above
+		// the loop cannot answer for.
+		from = replayed
 	}
 }
 
@@ -4139,6 +4211,87 @@ func replayStartRefusal(t *SessionTree, pre, tip string) string {
 	}
 	return fmt.Sprintf("%s moved on and %s is not at the tip the gates in this pass read (%s), so replaying it would rebase and land commits nothing in this pass has read — nothing was landed, and the next pass reads the branch again",
 		t.Base, t.Branch, said)
+}
+
+// replaySwap puts the branch on what the replay left, and it is the half that
+// BINDS the operand replayStartRefusal only samples (ranger-base-ty6di, the
+// residual ranger-base-stxck left). It answers the tip the branch now names,
+// or the sentence to refuse with.
+//
+// WHY A COMPARE ABOVE THE REBASE WAS NOT ENOUGH. `git rebase <base>` names no
+// commit: it replays `<base>..HEAD`, resolved inside git at its own
+// invocation, and attachForReplay has put HEAD on the branch. So every sha
+// posse compared before it was a SAMPLE of the ref the operand is read from
+// again — check-then-act (CWE-367) against a population that does not have to
+// win a two-call window to beat it, because a seat looping `update-ref
+// refs/heads/<branch> <its commit>` is read by whichever pass comes next. The
+// standard answer is not a narrower window; it is to stop resolving the ref at
+// use time, which is what `git rebase <base> <from>` does.
+//
+// WHAT THE SWAP IS. A detached replay moves no branch, and ranger-base-wg4z1
+// measured what that does downstream — the output on no ref at all while the
+// fast-forward takes a branch the rebase never touched, one unreferenced
+// commit per pass and no landing ever. So the ref move comes back here as
+// `update-ref <ref> <new> <old>`, git's own compare-and-swap, with `old` the
+// sha this pass HANDED the rebase. MEASURED 2026-12-27 (linux 7.2.15, git
+// 2.56.0) in a linked worktree, which is what a session tree is: with the
+// branch at the sha the replay started from the swap takes it and the
+// fast-forward lands; with the branch at a seat's own commit git refuses the
+// lock, naming both shas, and nothing lands.
+//
+// It is the same swap git makes for itself. MEASURED the same day: an attached
+// `git rebase <base>` whose branch moved mid-replay fails with `cannot lock
+// ref ... is at <theirs> but expected <ours>` — git resolves the operand once
+// and will not update a ref that moved under it. The defect was never that
+// half; it was that git's expected value came from a ref the seat can write
+// and posse's compare could not reach the resolution. Here the expected value
+// is posse's.
+//
+// THE TIP IS CHECKED BEFORE IT IS TAKEN, for regenTip's reason: a read says
+// what a ref IS and never who moved it. A replay that ran onto `wasAt` leaves
+// a commit that reaches `wasAt` — always, including the case where every
+// commit was dropped and HEAD is the base itself — so a HEAD that does not is
+// not this rebase's output and the swap must not carry it onto the branch.
+// What this compare settles is that, and no more than that:
+// ranger-base-cfg3o.
+//
+// THE RE-ATTACH IS NOT A FORMALITY. refreshGeneratedIndex below asks
+// `symbolic-ref HEAD` before it commits at all, and resetReplay refuses over a
+// detached tree and lands unjudged rather than undoing a block (landcheck.go).
+// Both need the tree back on its branch, and after the swap that costs
+// nothing: HEAD and the branch are the same commit, so the HEAD file is
+// rewritten and no tree or index is touched (MEASURED, a clean `git status`
+// after it).
+//
+// A REFUSAL AND NOT A RESET, for replayTipRefusal's reason said once more: the
+// commit the branch is at cannot be attributed by this pass, and a launcher
+// that discards work it cannot attribute is worse than one that lands nothing.
+// The replay's own output is left on the tree's detached HEAD, where the next
+// pass's attachForReplay reads it and says the two hold different work.
+//
+// One sentence for all three refusing arms, by regenTip's rule: they differ in
+// what the parenthetical SAYS and not in what was decided, and every merge
+// refusal needs a case in mergeBlockedCases a fixture can actually drive.
+func replaySwap(t *SessionTree, from, wasAt string) (string, string) {
+	ref := "refs/heads/" + t.Branch
+	left := refSHA(t.Path, "HEAD")
+	said := ""
+	switch {
+	case left == "":
+		said = "the tip the replay left could not be read at all"
+	case wasAt != "" && !reaches(t.Repo, left, wasAt):
+		said = fmt.Sprintf("%s is not on %s, so it is not what this replay produced", abbrevSHA(left), abbrevSHA(wasAt))
+	default:
+		if _, err := git(t.Path, "update-ref", ref, left, from); err != nil {
+			said = fmt.Sprintf("git would not move it from %s to the replay (%s)", abbrevSHA(from), gitSaid(err))
+		} else if _, err := git(t.Path, "symbolic-ref", "HEAD", ref); err != nil {
+			said = fmt.Sprintf("the branch is on the replay at %s and git would not put %s back on it (%s)", abbrevSHA(left), AbbrevHome(t.Path), gitSaid(err))
+		} else {
+			return left, ""
+		}
+	}
+	return "", fmt.Sprintf("%s was replayed onto %s and the branch could not be moved onto what the replay left (%s), so a fast-forward would take commits no gate in this pass has read — nothing was landed, and the next pass reads the branch again",
+		t.Branch, t.Base, said)
 }
 
 // reaches is the fast-forward precondition, asked of git rather than assumed

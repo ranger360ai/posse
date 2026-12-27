@@ -909,6 +909,39 @@ func mergeBlockedCases() []mergeBlockedCase {
 			},
 		},
 		{
+			// The FOURTH operand on the same call path (ranger-base-ty6di,
+			// worktree.go's replaySwap), and the one the three rows above
+			// cannot reach: the commit the rebase is HANDED. `git rebase
+			// <base>` named none, so it resolved the ref again at its own
+			// invocation and the compare above the loop was a sample. The
+			// start is named to git now, which leaves the replay detached —
+			// so the branch is moved onto it by git's own compare-and-swap,
+			// from the sha this pass handed over, and a branch something else
+			// moved meanwhile is refused here.
+			//
+			// Called directly, for the reason the three rows above give in the
+			// same words: reaching it through MergeSessionWork means moving
+			// the branch between two of the launcher's own git calls, inside
+			// the launcher lock. The operands are what it reads — the tip the
+			// replay started from, the base this attempt replayed onto, and
+			// the tree's own HEAD — so a branch pointed at a commit that is
+			// neither is the state exactly. landingtip_qa_test.go's arms 15
+			// and 16 drive the decision, the ref and the tree over real
+			// objects, with a real rebase in front of them.
+			name: "the branch moved under the replay",
+			arm:  "could not be moved onto what the replay left",
+			reason: func(t *testing.T) string {
+				_, repo, tr := wtTreeWithWork(t)
+				base := mustGit(t, repo, "rev-parse", "main")
+				tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+				swapped, why := replaySwap(tr, base, base)
+				if why == "" {
+					t.Fatalf("fixture: the swap took %s onto a branch at %s, so this arm was not reached", swapped, tip)
+				}
+				return why
+			},
+		},
+		{
 			// ADR 0087's ratchet (ranger-base-ej47m, landcheck.go): the replay
 			// fails the repo's own check where the base passes it, so the
 			// replay is reset and the landing refused. The fixture is in
