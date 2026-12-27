@@ -414,7 +414,7 @@ func TestLiveBwrapPushDeniedSeatReadsNoConfiguredSSHKey(t *testing.T) {
 		// fatal below would report it as a wall finding (ADR 0097 D3/D5).
 		bgSeatAbstainIfOutside(t, "the key-reading seat inside the rendered wall", err, string(out))
 		if err != nil {
-			t.Fatalf("bwrap: %v\n%s", err, out)
+			t.Fatalf("bwrap: %s", bgSeatAccount(err, string(out)))
 		}
 		res := map[string]string{}
 		for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {

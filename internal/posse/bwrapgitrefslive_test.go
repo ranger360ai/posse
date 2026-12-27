@@ -378,7 +378,49 @@ func bgSeatAccount(err error, out string) string {
 // them apart nor needs to. The third is the one to keep in mind when reading a
 // green seat — it is also why packUnderALiveSeat's inner line execs, so that
 // the commit's own death is the sandbox child's death and cannot be masked.
-func bgSeatEndedFromOutside(err error, out string) bool {
+// AND IT READS NO WORDS AT ALL, which is ranger-base-7kpjp and the one place
+// this criterion differs from the watcher's (bgSeatStatusFromOutside below).
+// The silence conjunct was HERE too until then, and for a seat that STREAMS
+// its account it is unreachable: the endpoint probe in bwraphide_qa_test.go
+// echoes one line per socket inside the wall, so a seat the box ends partway
+// through that loop has said something, the conjunction "silence AND
+// 128+SIGKILL" cannot hold for it, and the member reds. That is the sixth
+// shape of this class and the first in a runner that ALREADY routes — the
+// escape was the criterion itself and not the routing (ranger-base-ussk1's
+// per-path rule and ranger-base-3shug's unrouted path would both have been
+// green).
+//
+// WHOSE WORDS THEY ARE is the distinction, and it is why the split is here
+// and not a widening of the shared core. What this door is handed is the
+// output of the process that DIED: a supervisor's signal says that run did
+// not finish, so whatever it managed to print is a partial reading and not an
+// answer about the wall. What the watcher door is handed is a SURVIVOR's pane
+// — runWallWatch returned a value and wrote its own verdict into it — so
+// there, words mean the supervisor explained the death and a member can read
+// it.
+//
+// MEASURED 2026-12-27 on this box (linux 7.2.15-1-omarchy, go1.27.3,
+// bubblewrap 0.13.1), which is what decided the split rather than the prose.
+// Dropping the silence conjunct from the SHARED core — both doors at once —
+// turns TestLiveWallWatchKillsASeatItsBwrapLeftRunning's `its bwrap is killed
+// under a live leader` arm into a permanent SKIP, because that arm EXPECTS
+// 137 with the watcher's own `KILLED seat seat-o` line in the pane. That is
+// ADR 0097 D3's exit 3 nailed open, the one direction D5's ratchet cannot
+// see. Dropping it HERE alone leaves the whole member set green: 57 PASS, 0
+// SKIP, 0 FAIL, 85.2s against an 88.8s baseline, over `go test
+// ./internal/posse -run '^Test(QA)?Live(Bwrap|Wall)'`.
+//
+// WHAT NOW HOLDS THE OTHER DIRECTION, since the silence conjunct used to be a
+// second line of defence for it: a status read after THIS test killed a seat
+// it had just found alive is OURS, and abstaining on it would read every real
+// hang as an outside kill. The first line of defence is the per-path rule —
+// bgaAccountFails and wallseatabstain_qa_test.go's arm 4 refuse a path that
+// both kills the seat and routes — and it is now the ONLY one. MEASURED under
+// ranger-base-ussk1: with `killed` loosened to credit a kill of any spelling,
+// the live member set stayed green, so no routed path in the set has a kill
+// of any kind before it. A new deadline branch that kills and then routes is
+// the shape to refuse, and that pin is where it is refused.
+func bgSeatEndedFromOutside(err error) bool {
 	if err == nil {
 		return false
 	}
@@ -388,8 +430,31 @@ func bgSeatEndedFromOutside(err error, out string) bool {
 	}
 	// bwrap itself signalled: ExitCode is -1 and err reads `signal: killed`.
 	ws, isWait := ee.Sys().(syscall.WaitStatus)
-	return bgSeatStatusFromOutside(ee.ExitCode(), isWait && ws.Signaled(), out)
+	return bgSupervisorSignal(ee.ExitCode(), isWait && ws.Signaled())
 }
+
+// bgSupervisorSignal is the SIGNAL half of the criterion, shared by both doors
+// and spelled once (ranger-base-7kpjp): bwrap propagated 128+9 or 128+15 from
+// inside the sandbox, or bwrap itself was signalled. It is everything the seat
+// door asks and half of what the watcher door asks, and the range is the
+// narrow one the paragraphs above bgSeatEndedFromOutside measured — `exit
+// status 128` is git at `cannot lock ref`, one below it; SIGSYS's 159 is a
+// seccomp kill, which is the wall's own doing and stays red.
+func bgSupervisorSignal(code int, signalled bool) bool {
+	if signalled {
+		return true
+	}
+	switch code {
+	case 128 + int(syscall.SIGKILL), 128 + int(syscall.SIGTERM):
+		return true
+	}
+	return false
+}
+
+// bgSeatSaidNothing is the SILENCE half, strings.Fields because that is
+// wwOneLine's and bgSeatAccount's own emptiness test — "said nothing" means
+// the same thing wherever this package asks it.
+func bgSeatSaidNothing(out string) bool { return len(strings.Fields(out)) == 0 }
 
 // bgSeatStatusFromOutside is that SAME criterion over the two things a status
 // reduces to — the code, and whether a signal produced it — and it exists
@@ -418,25 +483,34 @@ func bgSeatEndedFromOutside(err error, out string) bool {
 // WaitStatus off: `signalled` is false at every one of those call sites and
 // the code carries the whole answer.
 //
-// THE CONJUNCTION IS UNCHANGED, and that is the point of sharing it rather
-// than writing a second one: silence AND a supervisor's signal number. The
-// watcher's own refusals exit 1 and 2 and every one of them writes a line to
-// the pane first (wallwatch_linux.go's refuse(), ranger-base-r9slg), so a
+// THE CONJUNCTION IS THE WATCHER'S, AND IT IS WHY IT STILL HAS ONE
+// (ranger-base-7kpjp). Silence AND a supervisor's signal number — the shared
+// half is bgSupervisorSignal and the silence half is asked HERE and not in
+// the seat door, because what this function is handed is a pane a SURVIVOR
+// wrote. runWallWatch returned a value to say the status, and its own verdict
+// is in those words, so a 137 with words in the pane is a death the
+// supervisor explained. TestLiveWallWatchKillsASeatItsBwrapLeftRunning's
+// first arm is exactly that and EXPECTS 137 — its leader was alive when its
+// bwrap died, and the watcher's `KILLED seat seat-o` line is what says so —
+// and MEASURED 2026-12-27, taking this conjunct out turns that arm into a
+// permanent SKIP: ADR 0097 D3's exit 3 nailed open, which is the one
+// direction D5's ratchet cannot see.
+//
+// The watcher's own refusals exit 1 and 2 and every one of them writes a line
+// to the pane first (wallwatch_linux.go's refuse(), ranger-base-r9slg), so a
 // refusal is never silent and never abstains; a seat's own 7 is not in the
 // range; 128 and SIGSYS's 159 stay red here for the reasons the paragraphs
 // above this function give.
+//
+// WHAT THIS CONJUNCT CANNOT SEE, said here rather than left for the next
+// reader to find: the pane carries the watcher's words AND its bwrap's, the
+// seat inheriting those fds, so a watcher-run seat that CHATTERS would defeat
+// the silence half here exactly as the endpoint probe defeated it in the seat
+// door. No member runs a chatty seat under a watcher today — every one of
+// them writes to a file and says nothing on the pane — so this is a residual
+// and not a finding: there is nothing in the tree to measure it on.
 func bgSeatStatusFromOutside(code int, signalled bool, out string) bool {
-	if len(strings.Fields(out)) != 0 {
-		return false
-	}
-	if signalled {
-		return true
-	}
-	switch code {
-	case 128 + int(syscall.SIGKILL), 128 + int(syscall.SIGTERM):
-		return true
-	}
-	return false
+	return bgSeatSaidNothing(out) && bgSupervisorSignal(code, signalled)
 }
 
 // bgSeatAbstain is the one place that spends the abstention, so the line a
@@ -519,11 +593,17 @@ func bgSeatAbstainAccount(t *testing.T, what, account string) {
 // wallVenueMemberPattern and reds a bwrap seat run whose enclosing function
 // does not call this. That is the positive control the per-runner census in
 // bwrapgitrefsaccount_qa_test.go gives this file and nothing gave the other
-// 23 — the branch is reached only by a real silent supervisor kill, which no
-// fixture manufactures inside a runner, so no live arm can grade it.
+// 23 — the branch is reached only by a real supervisor kill, which no fixture
+// manufactures inside a runner, so no live arm can grade it.
+//
+// IT STILL TAKES `out`, and that is for the ACCOUNT and not the criterion
+// (ranger-base-7kpjp): bgSeatEndedFromOutside reads the status alone now, and
+// the seat's words are what the NOTHING MEASURED line carries — the status,
+// and whatever partial reading the seat managed before the box ended it,
+// folded onto the one line a bead gets.
 func bgSeatAbstainIfOutside(t *testing.T, what string, err error, out string) {
 	t.Helper()
-	if bgSeatEndedFromOutside(err, out) {
+	if bgSeatEndedFromOutside(err) {
 		bgSeatAbstain(t, what, err, out)
 	}
 }
@@ -971,35 +1051,65 @@ func TestBgSeatEndedFromOutsideReadsOnlyASupervisorSignalOverSilence(t *testing.
 		return err
 	}
 
+	// THE SEAT DOOR READS THE STATUS ALONE (ranger-base-7kpjp), so every row
+	// here is paired: the same error with the seat SILENT and with the seat
+	// having said something, asserting the SAME answer. That pairing IS the
+	// claim — a supervisor's signal says the run did not finish, so a partial
+	// reading is not an answer about the wall — and it is what the silence
+	// conjunct made impossible for a seat that streams its account (the
+	// endpoint probe in bwraphide_qa_test.go echoes one line per socket). The
+	// `out` column is still here because the FAILURE message names it; it no
+	// longer reaches the function.
 	for _, c := range []struct {
 		name string
 		err  error
 		out  string
 		want bool
 	}{
-		// The two rows this bead measured.
+		// The three rows ranger-base-evx07 measured.
 		{"silent 137 — bwrap propagating SIGKILL from inside the sandbox", exited(128 + int(syscall.SIGKILL)), "", true},
 		{"silent 143 — the same for SIGTERM", exited(128 + int(syscall.SIGTERM)), "", true},
 		{"silent `signal: killed` — bwrap itself ended", signalled(), "", true},
 
-		// The rows that must keep REDDING. Each is a thing the wall, git or
-		// the sandbox said, and an abstention would bury it.
+		// AND THE SAME THREE FROM A SEAT THAT TALKED, which is this bead. A
+		// probe killed partway through its loop has echoed some of its
+		// endpoints and none of the rest; what it printed is a reading that
+		// was cut, and a member that reports it as a wall finding files a P1
+		// against whoever landed last.
+		{"137 from a seat that had printed part of its reading", exited(128 + int(syscall.SIGKILL)), "/run/user/1001/bus=absent\n", true},
+		{"143 from the same", exited(128 + int(syscall.SIGTERM)), "DBUS=unset\n", true},
+		{"`signal: killed` from a seat that had printed", signalled(), "bwrap: execvp failed", true},
+
+		// The rows that must keep REDDING. Each is a status the wall, git or
+		// the sandbox produced ITSELF, inside the range or below it, and an
+		// abstention would bury it. These are what keep the widening above
+		// bounded: it reaches the two supervisor signals and nothing else.
 		{"128 is git at `cannot lock ref` — the wall's own answer, one below the range", exited(128), "", false},
+		{"and 128 with git's words on it", exited(128), "fatal: cannot lock ref", false},
 		{"159 is SIGSYS: a seccomp kill is the wall's doing, not a supervisor's", exited(128 + 31), "", false},
+		{"159 with the sandbox's words on it", exited(128 + 31), "bad system call", false},
 		{"a plain exit 1", exited(1), "", false},
-		{"137 with the seat SAYING something is not silent", exited(128 + int(syscall.SIGKILL)), "fatal: cannot lock ref", false},
-		{"a signalled seat that still printed is not silent", signalled(), "bwrap: execvp failed", false},
-		{"whitespace is silence, the same as bgSeatAccount reads it", exited(128 + int(syscall.SIGKILL)), " \n\t ", true},
+		{"whitespace said is still no answer, and reads the same as silence", exited(128 + int(syscall.SIGKILL)), " \n\t ", true},
 		{"exit 0 with no error", nil, "", false},
+		{"exit 0 with words", nil, "it worked", false},
 		{"an error that is not an ExitError at all", errors.New("fork/exec bwrap: no such file or directory"), "", false},
 	} {
-		if got := bgSeatEndedFromOutside(c.err, c.out); got != c.want {
-			t.Errorf("%s: bgSeatEndedFromOutside(%v, %q) = %v, want %v", c.name, c.err, c.out, got, c.want)
+		if got := bgSeatEndedFromOutside(c.err); got != c.want {
+			t.Errorf("%s: bgSeatEndedFromOutside(%v) = %v, want %v (the seat had said %q, which this door no longer reads — ranger-base-7kpjp)", c.name, c.err, got, c.want, c.out)
 		}
 	}
 
-	// THE WATCHER-RUN SPELLING (ranger-base-jqdm2), over the shared core the
-	// function above now defers to. These rows are an int and a pane, not an
+	// THE WATCHER-RUN SPELLING (ranger-base-jqdm2), over the SIGNAL half the
+	// function above shares with it and the SILENCE half it does not
+	// (ranger-base-7kpjp). The two doors answer differently on one row and
+	// that row is the split: `137 with the pane carrying the watcher's KILLED
+	// verdict` is FALSE here and the seat door's `137 from a seat that had
+	// printed part of its reading` is TRUE, because a watcher that returned a
+	// value survived to explain the death and a seat that was signalled did
+	// not. TestLiveWallWatchKillsASeatItsBwrapLeftRunning is the live member
+	// that needs the false one.
+	//
+	// These rows are an int and a pane, not an
 	// error: seven members run their seat through runWallWatch, which renders
 	// a signalled bwrap as 128+WTERMSIG itself and otherwise hands back
 	// bwrap's own code, so `signalled` is false at every one of those call
@@ -1049,20 +1159,40 @@ func TestBgSeatEndedFromOutsideReadsOnlyASupervisorSignalOverSilence(t *testing.
 // shell that exits 7 after its child was SIGKILLed, against rc 137 when the
 // killed process is the one bwrap waits on). That is why packUnderALiveSeat's
 // inner line execs too.
+//
+// AND THE CHATTY ARM IS ranger-base-7kpjp's, measured in the same render for
+// the same reason: the incident was a probe seat the box ended partway through
+// a loop that echoes one line per endpoint, and a unit row can assert what
+// this door does with a status but not that bubblewrap really propagates
+// 128+9 for a seat that had already written to the pipe. `echo` then `kill -9`
+// is that seat in two words.
 func TestLiveBwrapGitRefsReadsAnOutsideKillAsNothingMeasured(t *testing.T) {
 	t.Parallel()
 	bgLiveSkip(t)
 	f := bgLiveFixture(t)
 	cmd := exec.Command("bwrap", append(append([]string{}, f.argv...), "sh", "-c", `exec sh -c "kill -9 $$"`)...)
 	out, err := cmd.CombinedOutput()
-	if !bgSeatEndedFromOutside(err, string(out)) {
+	if !bgSeatEndedFromOutside(err) {
 		t.Fatalf("a seat SIGKILLed inside the rendered wall read as: %s — so the ranger-base-evx07 abstention never fires and an outside kill still reaches a bead as a wall regression (ADR 0097 D5's ratchet) instead of as exit 3", bgSeatAccount(err, string(out)))
 	}
-	// And the control for the sentence above: the SAME render, the same
-	// silence, an ordinary non-zero exit — this must still red.
+	// THE CHATTY SEAT (ranger-base-7kpjp): the same render, the same kill, and
+	// a line on the pipe before it. This is the shape the silence conjunct
+	// could not abstain on, so the two things it pins are that bwrap still
+	// propagates 128+9 when the sandbox child had written, and that the seat
+	// door now reads it.
+	cmd = exec.Command("bwrap", append(append([]string{}, f.argv...), "sh", "-c", `echo PARTIAL=reading; exec sh -c "kill -9 $$"`)...)
+	out, err = cmd.CombinedOutput()
+	if !strings.Contains(string(out), "PARTIAL=reading") {
+		t.Fatalf("CONTROL: the chatty seat printed nothing, so this arm is the silent one again and measures nothing new: %s", bgSeatAccount(err, string(out)))
+	}
+	if !bgSeatEndedFromOutside(err) {
+		t.Fatalf("a seat SIGKILLed inside the rendered wall AFTER it had printed read as: %s — that is ranger-base-7kpjp, the endpoint probe's own shape: a seat the box ends partway through a loop that echoes as it goes is not silent, so the conjunction the criterion used to be could never fire for it and the member red instead of abstaining", bgSeatAccount(err, string(out)))
+	}
+	// And the control for all three: the SAME render, an ordinary non-zero
+	// exit — this must still red.
 	cmd = exec.Command("bwrap", append(append([]string{}, f.argv...), "sh", "-c", "exit 128")...)
 	out, err = cmd.CombinedOutput()
-	if bgSeatEndedFromOutside(err, string(out)) {
+	if bgSeatEndedFromOutside(err) {
 		t.Fatalf("a seat that exited 128 silently — git's own answer at `cannot lock ref` — read as ended-from-outside: %s. That is the widening the criterion exists to refuse; a wall regression would now abstain instead of redding", bgSeatAccount(err, string(out)))
 	}
 }

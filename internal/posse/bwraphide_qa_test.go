@@ -302,7 +302,7 @@ echo "SSH=${SSH_AUTH_SOCK-unset}"`
 	// ratchet files as a P1 against whoever landed last. Exit 3 instead.
 	bgSeatAbstainIfOutside(t, "the endpoint probe seat inside the rendered wall", err, string(out))
 	if err != nil {
-		t.Fatalf("bwrap %v: %v\n%s", argv, err, out)
+		t.Fatalf("bwrap %v: %s", argv, bgSeatAccount(err, string(out)))
 	}
 	res := map[string]string{}
 	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {
@@ -412,7 +412,7 @@ echo "USERNS=$(readlink /proc/self/ns/user)"`
 		// exits 128+9.
 		bgSeatAbstainIfOutside(t, "the /proc road probe seat ("+wwOneLine(strings.Join(prefix, " "))+")", err, string(out))
 		if err != nil {
-			t.Fatalf("%v: %v\n%s", prefix, err, out)
+			t.Fatalf("%v: %s", prefix, bgSeatAccount(err, string(out)))
 		}
 		res := map[string]string{}
 		for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {

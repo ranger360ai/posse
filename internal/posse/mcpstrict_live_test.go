@@ -138,7 +138,7 @@ func TestLiveWallStrictMCPStartsOnlyTheLineServers(t *testing.T) {
 	// and a kill this process sent is not a kill from outside it.
 	if out, err := walled(context.Background(), plant).CombinedOutput(); err != nil {
 		bgSeatAbstainIfOutside(t, "the control seat planting the mcp config files under the wall", err, string(out))
-		t.Fatalf("CONTROL: the plant was refused under the wall, so the strict arm below would pass for the wrong reason — the seat's .claude.json must stay writable (ADR 0080 D19): %v\n%s", err, out)
+		t.Fatalf("CONTROL: the plant was refused under the wall: %s\nso the strict arm below would pass for the wrong reason — the seat's .claude.json must stay writable (ADR 0080 D19)", bgSeatAccount(err, string(out)))
 	}
 	// And the legitimate file is outside the write set, by the wall and by
 	// the launch's own check.

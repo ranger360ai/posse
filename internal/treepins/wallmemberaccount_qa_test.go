@@ -3132,6 +3132,365 @@ func bgSeatAccount(err error, out string) string {
 	}
 }
 
+// ─── the account spread over two raw arguments (ranger-base-7kpjp) ──────────
+
+// WHAT THIS ADDS TO ARM 2, which is kept and not replaced. Arm 2's subject is
+// an ACCOUNT: a value the house's fold produced, by one of four routes. A
+// message that renders the seat's STATUS and the seat's WORDS as two separate
+// raw arguments has an account too — it is bgSeatAccount's own pair, written
+// out by hand instead of folded — and no route of that key can see it, so
+// nothing asked where either half lands.
+//
+// WHAT IT COST, MEASURED 2026-12-27 on this box (linux 7.2.15-1-omarchy,
+// go1.27.3, bubblewrap 0.13.1). internal/posse/bwraphide_qa_test.go:305 is
+//
+//	t.Fatalf("bwrap %v: %v\n%s", argv, err, out)
+//
+// and its member reached a P1 bead as `bwrap [--die-with-parent --ro-bind / /
+// …]: exit status 137` — the argv, the status, and nothing else. `out`, the
+// only account of WHY, was behind the newline, which is what `evidence()`
+// drops (ADR 0097 D3). The red did not reproduce, so that tail was the only
+// account there was ever going to be. That is ranger-base-a688i's class read
+// at a FOURTH member, after three beads pinned it one named file at a time
+// and this census was written to stop exactly that.
+//
+// WHY THIS IS THE RULE AND NOT A WIDER ONE. The head comment's own reading
+// stands: the wide rule ("no format string in a member file carries a
+// newline") reads 178 occurrences in 22 of the 24 member files, and narrowing
+// it by PROSE SHAPE does not converge. This narrows by SUBJECT the same way
+// arm 2 does — the seat's status and its words, which is the one value a
+// reader cannot re-derive after the fact — and it asks nothing about whether
+// a first line is a good one. A message that renders the status and not the
+// words is arm 1's business and not this arm's; a message that renders the
+// words and no status is not reporting the run, and the member sets where
+// that happens (wallclaudesessionstate_qa_test.go's nine `\n script: %s\n
+// out: %s` rows, whose own first line carries the finding) stay out of reach
+// by construction rather than by a row saying so.
+//
+// AND THE FRAME IS THE UNIT, which is what keeps those nine out. The status is
+// read in the message's OWN frame — a FuncDecl body or a FuncLit body, never
+// descending into a nested closure — because `err` is a file-wide name that a
+// host `os.ReadFile` rebinds in the same test. The LAUNCH is read over the
+// enclosing FuncDecl, for wmaUnfoldedLocals' own reason one key over: the
+// file where this class has now been found launches its seat from a closure,
+// so a frame-scoped launch would miss mcpstrict_live_test.go's builder.
+// MEASURED over the member set with the frame reading: the nine rows above
+// are not graded and the launches through a builder are.
+
+// wmaRawPair is one member message that writes bgSeatAccount's pair out by
+// hand: where it is, which argument is the seat's status, which is its words,
+// and how each is spelled.
+type wmaRawPair struct {
+	file      string
+	line      int
+	verb      string
+	text      string
+	statusAt  int
+	wordsAt   int
+	status    string
+	words     string
+	frame     string
+	ellipsis  bool
+	unfolded  []int // the words' own positions, for wmaAccountBeforeNewline
+	latestArg int   // the later of the two: where the account is COMPLETE
+}
+
+// wmaFrameBodies is every frame in a file: each FuncDecl body and each FuncLit
+// body, with the enclosing FuncDecl's name. A closure is its own frame for the
+// reason arm 6's wmaFuncSpans says — go test's own reading of one — and here
+// because a local bound in a closure is not bound in its enclosing body.
+func wmaFrameBodies(f wmaFile) []struct {
+	body  *ast.BlockStmt
+	fn    *ast.FuncDecl
+	frame string
+} {
+	type entry = struct {
+		body  *ast.BlockStmt
+		fn    *ast.FuncDecl
+		frame string
+	}
+	var out []entry
+	for _, fn := range wmaDecls(f.ast) {
+		if fn.Body == nil {
+			continue
+		}
+		out = append(out, entry{fn.Body, fn, fn.Name.Name})
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			if fl, ok := n.(*ast.FuncLit); ok && fl.Body != nil {
+				out = append(out, entry{fl.Body, fn, fn.Name.Name + "'s func literal"})
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// wmaInspectFrame walks a frame without descending into a nested function
+// literal.
+func wmaInspectFrame(body *ast.BlockStmt, f func(ast.Node) bool) {
+	ast.Inspect(body, func(n ast.Node) bool {
+		if fl, ok := n.(*ast.FuncLit); ok && fl.Body != body {
+			return false
+		}
+		return f(n)
+	})
+}
+
+// wmaFrameChild are the names this frame binds a seat waiter's WORDS and
+// STATUS to, in one statement or in several. The words are the non-last
+// results of a waiter that answers with output, and the status is the last
+// result of any waiter — the same split wmaUnfoldedLocals and wmaChildErrs
+// read one key over, scoped to the frame for the reason the section comment
+// gives.
+func wmaFrameChild(body *ast.BlockStmt) (words, status map[string]bool) {
+	words, status = map[string]bool{}, map[string]bool{}
+	wmaInspectFrame(body, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok || len(as.Rhs) != 1 {
+			return true
+		}
+		c, ok := as.Rhs[0].(*ast.CallExpr)
+		if !ok || !wmaWaiters[wmaCallee(c)] {
+			return true
+		}
+		for i, l := range as.Lhs {
+			id, ok := l.(*ast.Ident)
+			if !ok || id.Name == "_" {
+				continue
+			}
+			if i == len(as.Lhs)-1 {
+				status[id.Name] = true
+			} else {
+				words[id.Name] = true
+			}
+		}
+		return true
+	})
+	return words, status
+}
+
+// wmaRawPairMessages reads those messages out of one member file. A call that
+// already carries an account by one of arm 2's four routes is NOT one: that is
+// the shape ADR 0097 D3 prescribes — the folded account in front, the raw
+// output and the prose behind it — and arm 2 grades it.
+func wmaRawPairMessages(f wmaFile) (pairs []wmaRawPair, frames int) {
+	runner, folded := wmaAccountLocals(f), wmaFoldLocals(f)
+	param := wmaParamAccounts(f, runner, folded)
+	for _, fr := range wmaFrameBodies(f) {
+		if !wmaLaunchesSeat(fr.fn) {
+			continue
+		}
+		words, status := wmaFrameChild(fr.body)
+		if len(words) == 0 || len(status) == 0 {
+			continue
+		}
+		frames++
+		wmaInspectFrame(fr.body, func(n ast.Node) bool {
+			c, ok := n.(*ast.CallExpr)
+			if !ok || len(c.Args) < 2 {
+				return true
+			}
+			sel, ok := c.Fun.(*ast.SelectorExpr)
+			if !ok || !wmaFormatVerbs[sel.Sel.Name] {
+				return true
+			}
+			text, ok := wmaFormat(c.Args[0])
+			if !ok {
+				return true
+			}
+			statusAt, wordsAt := -1, -1
+			var statusName, wordsName string
+			for i, a := range c.Args[1:] {
+				if _, _, isAccount := wmaAccountArg(a, runner, folded, param); isAccount {
+					// The folded shape. Arm 2 owns this message.
+					statusAt, wordsAt = -1, -1
+					return true
+				}
+				if id, isID := a.(*ast.Ident); isID && status[id.Name] && statusAt < 0 {
+					statusAt, statusName = i, id.Name
+				}
+				if name, is := wmaUnfoldedArg(a, words); is && wordsAt < 0 {
+					wordsAt, wordsName = i, name
+				}
+			}
+			if statusAt < 0 || wordsAt < 0 {
+				return true
+			}
+			latest := statusAt
+			if wordsAt > latest {
+				latest = wordsAt
+			}
+			// The words are the one argument in this subject that carries
+			// newlines by construction, so an UNESCAPED rendering of them in
+			// front of the status ends the line exactly as a literal newline
+			// does — arm 2's wmaLineUnfolded, over the same reader.
+			var raw []int
+			if verb, _ := wmaVerbAt(text, wordsAt); !wmaVerbEscapes(verb) {
+				raw = append(raw, wordsAt)
+			}
+			pairs = append(pairs, wmaRawPair{
+				file: f.path, line: f.fset.Position(c.Pos()).Line, verb: sel.Sel.Name, text: text,
+				statusAt: statusAt, wordsAt: wordsAt, status: statusName, words: wordsName,
+				frame: fr.frame, ellipsis: c.Ellipsis.IsValid(), unfolded: raw, latestArg: latest,
+			})
+			return true
+		})
+	}
+	return pairs, frames
+}
+
+// ARM 8 — A MESSAGE THAT WRITES THE PAIR OUT BY HAND CARRIES BOTH HALVES ON
+// THE LINE THE BEAD GETS. ranger-base-7kpjp; see the section comment above for
+// what it adds to arm 2 and why the rule is this narrow.
+func TestQAEveryWallMemberRawSeatPairLandsOnTheFirstLine(t *testing.T) {
+	t.Parallel()
+	files := wmaMemberFiles(t)
+	frames, graded := 0, 0
+	var read []string
+	for _, f := range files {
+		ps, n := wmaRawPairMessages(f)
+		frames += n
+		for _, p := range ps {
+			graded++
+			read = append(read, fmt.Sprintf("%s:%d %s(%s@%d, %s@%d)", p.file, p.line, p.verb, p.status, p.statusAt, p.words, p.wordsAt))
+			cause, firstLine := wmaAccountBeforeNewline(p.text, p.latestArg, p.unfolded)
+			if p.ellipsis {
+				cause = wmaLineUnreadable
+			}
+			if cause == wmaLineOK {
+				continue
+			}
+			t.Errorf("%s:%d: this t.%s reports a seat run as %s and %s — which is %s's own pair, the status and the seat's words, written out by hand — and the later of them does not reach the line a bead gets (%s). `scripts/posse-wall-check` carries the FIRST `file.go:NN:` line and nothing after it (ADR 0097 D3) and the launcher puts that one line on a P1 bead, so this message arrives as %q with half its account missing. That is ranger-base-7kpjp: bwraphide_qa_test.go:305 reached a bead as the argv and `exit status 137`, with the seat's own words — the only account of WHY, and unreproducible once the red has gone — dropped in transit. Fold the two into one argument (%s(%s, %s)) and put the prose behind the newline, where D3 says it costs nothing.",
+				p.file, p.line, p.verb, p.status, p.words, wmaAccountFunc, cause, firstLine,
+				wmaAccountFunc, p.status, p.words)
+		}
+	}
+	// THE CONTROL IS ON THE FRAMES AND NOT ON THE FINDINGS, because the
+	// findings go to zero when the tree is clean and a floor on them would
+	// then be a floor on a defect. What goes to zero when this KEY breaks is
+	// how many seat-running frames it can see at all — a frame that launches a
+	// bwrap seat and binds both its words and its status — and that number is
+	// a property of the member set, not of anybody's prose.
+	if frames < 16 {
+		t.Errorf("this arm found %d frame(s) in the member set that launch a bwrap seat and bind both its words and its status, want at least 16 (24 on 2026-12-27). That count is what this arm reads the tree through: with none of them it grades nothing and is green over a member set that could carry ranger-base-7kpjp's shape in every file. The launch is read over the enclosing FuncDecl (wmaLaunchesSeat) and the two bindings over the message's own frame — if a member really has stopped spelling a seat run that way, say so and lower this; do not leave the key reading nothing.", frames)
+	}
+	t.Logf("%d member file(s), %d seat-running frame(s), %d message(s) writing the account's pair out by hand: %v", len(files), frames, graded, read)
+}
+
+// ARM 9 — ARM 8'S RULE SAYS WHAT THIS FILE SAYS IT SAYS, hermetically, through
+// the same reader, with the negative cases that decide it. Arm 3's reason a
+// third time: the live set goes clean and then nothing but this holds the rule.
+func TestQATheWallMemberRawPairRuleMatchesWhatItClaims(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name  string
+		src   string
+		want  []string // one entry per graded message, "status@n words@n cause"
+		frame int
+	}{
+		{"ranger-base-7kpjp's own shape: the words behind the newline", `func probe(t *testing.T, argv []string) {
+	cmd := exec.Command("bwrap", argv...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("bwrap %v: %v\n%s", argv, err, out)
+	}
+}`, []string{"err@1 out@2 behind a newline in the format"}, 1},
+
+		{"the same pair folded onto one line is not this arm's", `func probe(t *testing.T, argv []string) {
+	cmd := exec.Command("bwrap", argv...)
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("bwrap %v: %s", argv, bgSeatAccount(err, string(out)))
+	}
+}`, nil, 1},
+
+		{"both halves on the first line, the words quoted so they cannot break it", `func probe(t *testing.T) {
+	cmd := exec.Command("bwrap", "--version")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("bwrap: %v: %q", err, out)
+	}
+}`, []string{"err@0 out@1 "}, 1},
+
+		{"the words UNESCAPED in front of the status end the line inside them", `func probe(t *testing.T) {
+	cmd := exec.Command("bwrap", "--version")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("bwrap said %s and exited %v", out, err)
+	}
+}`, []string{"err@1 out@0 unfolded words before the account"}, 1},
+
+		{"a frame that runs no seat is not read, however its message is written", `func gitIn(t *testing.T, dir string) {
+	cmd := exec.Command("git", "-C", dir, "status")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("git %v: %v\n%s", dir, err, out)
+	}
+}`, nil, 0},
+
+		{"a status bound in ANOTHER frame is not this frame's, which is the nine-row shape", `func TestLiveWallX(t *testing.T) {
+	try := func(script string) (bool, string) {
+		out, err := exec.Command("bwrap", "sh", "-c", script).CombinedOutput()
+		return err == nil, string(out)
+	}
+	_, out := try("echo x")
+	if b, err := os.ReadFile("/tmp/x"); err != nil {
+		t.Errorf("the peer's file changed on the host (%q, %v)\n script: %s\n out: %s", b, err, "echo x", out)
+	}
+}`, nil, 1},
+
+		{"a seat launched from a BUILDER closure is still this test's seat", `func TestLiveWallX(t *testing.T) {
+	walled := func(script string) *exec.Cmd {
+		return exec.Command("bwrap", "sh", "-c", script)
+	}
+	if out, err := walled("echo x").CombinedOutput(); err != nil {
+		t.Fatalf("CONTROL: the plant was refused: %v\n%s", err, out)
+	}
+}`, []string{"err@0 out@1 behind a newline in the format"}, 1},
+
+		{"a message rendering the words and no status is not reporting the run", `func probe(t *testing.T) {
+	cmd := exec.Command("bwrap", "--version")
+	out, err := cmd.CombinedOutput()
+	_ = err
+	t.Logf("claude output:\n%s", out)
+}`, nil, 1},
+
+		{"a message rendering the status and no words is arm 1's and not this arm's", `func probe(t *testing.T) {
+	cmd := exec.Command("bwrap", "--version")
+	out, err := cmd.CombinedOutput()
+	_ = out
+	if err != nil {
+		t.Fatalf("could not start the walled seat:\n%v", err)
+	}
+}`, nil, 1},
+
+		{"an indexed verb reorders the arguments, so the positions cannot be read", `func probe(t *testing.T) {
+	cmd := exec.Command("bwrap", "--version")
+	out, err := cmd.CombinedOutput()
+	if err != nil {
+		t.Fatalf("bwrap %[2]v\n%[1]s", out, err)
+	}
+}`, []string{"err@1 out@0 unreadable verb positions"}, 1},
+	} {
+		_, f := wmaFixture(t, c.src, "")
+		pairs, frames := wmaRawPairMessages(f)
+		var got []string
+		for _, p := range pairs {
+			cause, _ := wmaAccountBeforeNewline(p.text, p.latestArg, p.unfolded)
+			if p.ellipsis {
+				cause = wmaLineUnreadable
+			}
+			got = append(got, fmt.Sprintf("%s@%d %s@%d %s", p.status, p.statusAt, p.words, p.wordsAt, cause))
+		}
+		if strings.Join(got, " | ") != strings.Join(c.want, " | ") {
+			t.Errorf("%s: wmaRawPairMessages read %v, want %v\n%s", c.name, got, c.want, c.src)
+		}
+		if frames != c.frame {
+			t.Errorf("%s: wmaRawPairMessages found %d seat-running frame(s), want %d — that count is arm 8's only control, so a row whose frame count is wrong is a row that says nothing about what the arm reads\n%s", c.name, frames, c.frame, c.src)
+		}
+	}
+}
+
 // wmaBodyCalls reports whether fn's body calls the named function.
 func wmaBodyCalls(fn *ast.FuncDecl, name string) bool {
 	found := false

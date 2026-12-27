@@ -351,7 +351,7 @@ echo "tmpdir=${TMPDIR-unset}"`
 	// put it on a P1 bead as one (ADR 0097 D3/D5).
 	bgSeatAbstainIfOutside(t, "the /tmp probe seat inside the rendered wall", err, string(out))
 	if err != nil {
-		t.Fatalf("bwrap %v: %v\n%s", argv, err, out)
+		t.Fatalf("bwrap %v: %s", argv, bgSeatAccount(err, string(out)))
 	}
 	res := map[string]string{}
 	for _, l := range strings.Split(strings.TrimSpace(string(out)), "\n") {

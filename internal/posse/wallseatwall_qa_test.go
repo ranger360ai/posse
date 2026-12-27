@@ -472,7 +472,7 @@ func TestLiveBwrapFollowsATmpSourceLinkAndTheRenderRefusesIt(t *testing.T) {
 	// D3's exit 3 instead.
 	bgSeatAbstainIfOutside(t, "the control seat writing through the tmp source link", err, string(out))
 	if err != nil {
-		t.Fatalf("bwrap %v: %v\n%s", argv, err, out)
+		t.Fatalf("bwrap %v: %s", argv, bgSeatAccount(err, string(out)))
 	}
 	b, rerr := os.ReadFile(filepath.Join(victim, "planted"))
 	if rerr != nil || !strings.Contains(string(b), "seat-wrote") {

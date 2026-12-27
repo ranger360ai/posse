@@ -2065,7 +2065,7 @@ func TestLiveWallX(t *testing.T) {
 		{"the criterion's own pin is not a finding", head + `
 func TestLiveWallX(t *testing.T) {
 	out, err := exec.Command("bwrap", "sh", "-c", "x").CombinedOutput()
-	if !bgSeatEndedFromOutside(err, string(out)) { t.Fatal("x") }
+	if !bgSeatEndedFromOutside(err) { t.Fatal("x") }
 }`, 0},
 		{"a closure runner is read, not its test", head + `
 func TestLiveWallX(t *testing.T) {
@@ -2338,7 +2338,7 @@ func TestLiveWallX(t *testing.T) {
 		{"the criterion's own pin is graded nowhere", head + `
 func TestLiveWallX(t *testing.T) {
 	out, err := exec.Command("bwrap", "sh", "-c", "x").CombinedOutput()
-	if !bgSeatEndedFromOutside(err, string(out)) { t.Fatalf("x: %v", err) }
+	if !bgSeatEndedFromOutside(err) { t.Fatalf("x: %v", err) }
 }`, 0, 0, 0},
 	} {
 		got, graded, credited := wsaPathUnrouted(t, "planted.go", c.src)

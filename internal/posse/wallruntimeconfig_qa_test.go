@@ -319,7 +319,7 @@ func TestLiveWallRuntimeConfigEachCLIRunsWithItsConfigReadOnly(t *testing.T) {
 		bgSeatAbstainIfOutside(t, "the real "+name+" seat completing a turn under the rendered wall", err, string(out))
 		t.Logf("%s (%s) under the rendered wall: err=%v, reply seen=%v", name, bin, err, strings.Contains(string(out), wrcReply))
 		if err != nil || !strings.Contains(string(out), wrcReply) {
-			t.Errorf("%s did not complete a turn with config.toml read-only under the rendered wall: %v\n%s", name, err, out)
+			t.Errorf("%s did not complete a turn with config.toml read-only under the rendered wall: %s", name, bgSeatAccount(err, string(out)))
 		}
 		if after, _ := os.ReadFile(cfg); string(after) != string(before) {
 			t.Errorf("%s: config.toml changed under the wall:\n%s", name, after)
@@ -662,7 +662,7 @@ func TestLiveWallRuntimeConfigCodexRunsWithEphemeralDirsReadOnly(t *testing.T) {
 	bgSeatAbstainIfOutside(t, "the real codex seat completing a turn with tmp/ and shell_snapshots/ read-only", err, string(out))
 	t.Logf("codex with tmp/ and shell_snapshots/ read-only: err=%v, reply seen=%v, aliases refused=%v", err, strings.Contains(string(out), wrcReply), strings.Contains(string(out), "PATH aliases"))
 	if err != nil || !strings.Contains(string(out), wrcReply) {
-		t.Errorf("codex did not complete a turn with tmp/ and shell_snapshots/ read-only (the seatbelt reading): %v\n%s", err, out)
+		t.Errorf("codex did not complete a turn with tmp/ and shell_snapshots/ read-only (the seatbelt reading): %s", bgSeatAccount(err, string(out)))
 	}
 	for _, d := range eph {
 		if ents, _ := os.ReadDir(d); len(ents) != 0 {
