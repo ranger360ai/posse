@@ -160,7 +160,10 @@ func TestQAGuardRefusesACleanRevertAndNamesTheWayThrough(t *testing.T) {
 		t.Skip("no git")
 	}
 	repo := gitTempDir(t)
-	env := []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo, "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
+	// HOME is a scratch dir and not `repo`: the guard's scan caches under
+	// $HOME, and this pin asserts `git status` over the repo —
+	// guardFixtureHome (ranger-base-xkf7z).
+	env := []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
 		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	git := func(extra []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
@@ -288,7 +291,7 @@ func TestQAGuardRevertParagraphSurvivesAPathWithNoCmp(t *testing.T) {
 		t.Skip("no git")
 	}
 	repo := gitTempDir(t)
-	env := []string{"PATH=" + pathWithoutCmp(t), "HOME=" + repo, "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
+	env := []string{"PATH=" + pathWithoutCmp(t), "HOME=" + guardFixtureHome(t), "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
 		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	git := func(extra []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)

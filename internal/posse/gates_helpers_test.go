@@ -198,6 +198,51 @@ func installCommitGuard(dir string) (string, error) {
 	return p, err
 }
 
+// guardFixtureHome is the $HOME a commit-guard fixture hands the git
+// children it then asserts over, and its whole content is that it is NOT
+// that fixture's repo.
+//
+// THE DEFECT (ranger-base-xkf7z). Six pins over the guard's revert arms set
+// `HOME=<the fixture repo>`, and four of them went on to assert
+// `git status --porcelain` over that same work tree. An installed guard is
+// not inert text: a public-stamped repo's prepare-commit-msg calls
+// `posse gates vuln-private-scan` on every commit (check 4,
+// ranger-base-ihp7y), and an unmarked fixture repo is stamped public
+// (installCommitGuard's comment above). That verb and its bd child both
+// cache under $HOME, so an untracked `.cache/` turned up inside the tree the
+// pin was reading:
+//
+//	gateschain_qa_test.go:213: the refusal leaves exactly the revert
+//	  staged, got "D  b.txt\n?? .cache/"
+//
+// MEASURED 2026-12-27 on this box (git 2.56.0, bd 0.50.3, strace -f over the
+// arm-3 binary): TWO writers under the one $HOME, either enough on its own —
+// `posse gates vuln-private-scan --message` writes
+// `$HOME/.cache/posse/hook-sightings` (the sighting record, ADR 0092 D10.1),
+// and `bd --no-daemon list --json` writes `$HOME/.cache/beads/wasm`
+// whatever it then exits (measured separately: exit 1 for a cwd with no
+// store, directory created anyway). So the red is as old as the hook's scan
+// call, 2026-11-12, and not as old as the sighting it also now writes.
+//
+// AND IT IS NOT A BOX THE SUITE CAN COUNT ON EITHER WAY. The hook guards
+// that call with `command -v posse`, so a box with no installed posse on
+// PathOutsideGates runs no scan, writes nothing under $HOME and passes.
+// ci.yml installs neither posse nor bd — its arm jobs are `make test-armN`
+// over a checkout — so every CI leg is such a box, and these four pins were
+// red on a dispatched seat while the legs that are supposed to catch a red
+// stayed green.
+//
+// A scratch dir of its own keeps everything `HOME=<repo>` was there for: git
+// reads no global config of the operator's, and the hook's children cache
+// somewhere this process owns and removes. Inheriting the real $HOME is the
+// other wrong answer — the sighting store is a governance input (ADR 0092
+// D10.2, G12) and a throwaway fixture repo has no business filing a record
+// in it.
+func guardFixtureHome(t *testing.T) string {
+	t.Helper()
+	return gitTempDir(t)
+}
+
 // qaNoHome is the App a byte-exact FIXTURE renders the commit guard from.
 // It has no Home, so commitGuardHomeStamp renders no `# posse-home:` line
 // (ADR 0081 D2) and the body is the one every pin here was written against —
