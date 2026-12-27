@@ -196,6 +196,22 @@ the same way twice:
   `git diff <last-promoted>..HEAD -- <constitution paths>` so the
   operator ratifies a diff, not a vibe.
 
+  *Amended 2026-12-27 (ranger-base-4zwz8).* "`state/`, which stays
+  session-writable" is no longer true, and the placement does not
+  move. Since ranger-base-6akzw (finding ranger-base-y438o)
+  `SeatbeltWritable` has not granted posse's state dir, and bwrap
+  builds its write set from the same function. What a seat writes
+  under `state/` is its own gates dir and that dir's two audit logs,
+  and nothing else. Every other writer of a StateDir member is the
+  launcher or the dispatcher (`seatbelt.go`, the census paragraph
+  where the grant used to be). The manifest belongs beside the
+  promoted copy now for a stronger reason than before: `state/` holds
+  what the launcher writes and then trusts outside every wall, and
+  the manifest is not that.
+
+  Not closed here:
+  - ranger-base-2tc4f
+
   **Plus its own writer** *(amended 2026-09-02, ranger-base-39jnl)*:
   `posse` — `VersionString()` of the binary that wrote it — and `set`,
   that binary's `PromotedPaths`. Both are additive at manifest version
@@ -241,6 +257,14 @@ the same way twice:
   (seatbelt never grants the home's constitution area; only
   `home/state` and the persona's own memory dir) covers the promoted
   copy for every caged session.
+
+  *Amended 2026-12-27 (ranger-base-4zwz8).* "only `home/state` and the
+  persona's own memory dir" is out of date. Since ranger-base-6akzw,
+  the two home members `SeatbeltWritable` names are the persona's own
+  memory dir and its own `state/gates/<persona>` dir. The claim this
+  paragraph rests on, that the constitution area is never granted, did
+  not change. `ConstitutionGrants` still checks it rather than
+  asserting it.
 
   **The anchor itself, tier-conditioned** *(amended 2026-08-31,
   ranger-base-zio33, from ranger-base-bejb — the sentence above was
@@ -729,6 +753,11 @@ each point **MEASURED** 2026-08-26:
   rangerhq-f2b); and the seatbelt writable set includes `state/` but
   never `envs/` (`seatbelt.go:122`), so for caged sessions the same
   wall that covers the promoted copy covers the secrets.
+  *(Amended 2026-12-27, ranger-base-4zwz8: the writable set has not
+  included `state/` since ranger-base-6akzw, and `seatbelt.go:122` no
+  longer points at that line. The grant now lives in `SeatbeltWritable`.
+  `envs/` was never granted, `ConstitutionGrants` checks that, and the
+  argument here stands.)*
 - `posse init` already seeds `envs/` from embedded examples with the
   modes set (`init.go`) — the fresh-box path never needed promote.
 
