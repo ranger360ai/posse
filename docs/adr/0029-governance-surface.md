@@ -1,6 +1,6 @@
 # ADR 0029 — Shared governance observations and explicit pause intent
 
-*Status: accepted; simplified 2026-09-05 · ADR simplification, operator ruling 2026-09-05 · descriptive consolidation, no required runtime removal · amended 2026-10-09 for G12-G15 (bead ranger-base-wmaf9, from github.com/ranger360ai/posse/issues/3) · G16 row recorded 2026-11-08 (ranger-base-71goc; the row is ADR 0072 D5's, built 2026-10-12).*
+*Status: accepted; simplified 2026-09-05 · ADR simplification, operator ruling 2026-09-05 · descriptive consolidation, no required runtime removal · amended 2026-10-09 for G12-G15 (bead ranger-base-wmaf9, from github.com/ranger360ai/posse/issues/3) · G16 row recorded 2026-11-08 (ranger-base-71goc; the row is ADR 0072 D5's, built 2026-10-12) · G17-G19 rows recorded 2026-12-26 (ranger-base-jrazw; the rows are ADR 0083 D7's, ADR 0092 D6's and `unprompted.go`'s).*
 
 ## Decision
 
@@ -34,6 +34,9 @@ the vocabulary is closed at nine or that every process has identical inputs.
 | G14 / `memory-unlanded:<persona>` | A persona memory dir holding lines no commit holds, with no live session for that persona — the landing runs at a kill (`memoryland.go`), so this is a landing that already ran and left them, or was refused. Owner: the personas checkout, read in one `git status` for the whole dir | LANE |
 | G15 / `session-degraded:<name>` | A live, non-foreign session whose meta carries `degraded:` — the gates its wall does not realize, which `posse ls` has marked ⚠️degraded since the parity check shipped. Reported, never alarmed: consent was given once with `--allow-degraded` and is re-armed by every relaunch from the meta | LANE |
 | G16 / `bd-line-cliff:<id>` · `bd-line-warn:<id>` | One row per issue line in the census (`issues.jsonl`) of each distinct `beadsHome` over `BeadsDirs()` whose length reaches `BdLineWarn` (49152 B): past `BdLineLimit` (65536, bd's scanner limit) it is `bd-line-cliff`, below it `bd-line-warn`. An absent census is not a finding; an unreadable one is a partial view. Predicate, owner and the reason it is the only signal for SQLite mode are ADR 0072 D5's | URGENT for `bd-line-cliff`; LANE for `bd-line-warn` |
+| G17 / `cage-realize:<goos>` | ONE standing row while this OS's promoted `cage_realize_<goos>:` map lowers any demanded cage tier, read from the config and so true with no session on the box; G15 stands down for the sessions the map marks. A map this reader cannot parse is a partial view, never clear. Predicate, owner and class are ADR 0083 D7's | LANE |
+| G18 / `dispatch-image:<pid>:<dev:ino>` | This home's `dispatch --watch` loop executes an image whose (dev, inode) is no longer what its start path names — `/proc/<pid>/exe` where readable, else the identity the loop stamps into `dispatch-watch.pid`. One instance's loop, per tick; an unreadable or unattributable loop is an abstention. G11's other half: G11 clears the moment an install lands, which is the moment this opens. Predicate and remedy are ADR 0092 D6's, scope D8's (`watchimage.go`) | LANE |
+| G19 / `unprompted:<session>` | A live, non-foreign, non-crew session whose run record carries `bead:`, no `prompted:` stamp, and a `launched:` stamp older than `unpromptedGrace` (15m, a measured bound, no config key); an unreadable record or no launch stamp abstains. Predicate, owner, scope, class and the incident are at `unpromptedSeat` (`unprompted.go`) — no ADR | LANE |
 | `unpushed:<repo>:<n>` | Local git upstream comparison for configured bead repositories; no upstream yields no finding | Existing carry-over, no G id |
 | `no-live:<persona>` | Missing delivery target, only when pulse is armed and a target exists | Existing carry-over, no G id |
 | `backup-stale` | Armed backup policy and archive observation under ADR 0036; no archive is stale | LANE, no G id |
@@ -166,6 +169,18 @@ LANE.
 A later row designed elsewhere owes this table the same one line and a
 lineage entry; the owning ADR keeps the argument.
 
+G17, G18 and G19 are three such rows, built without the line and given it
+after the fact (ranger-base-jrazw). The table above is only their index. G17's
+argument is [ADR 0083](0083-the-main-crew-moves-to-the-always-on-linux-host.md)
+D7: a ratified posture that no launch asks about again. G18's is
+[ADR 0092](0092-install-is-delegated-to-one-persona-through-a-verb-of-the-installed-binary.md)
+D6, as amended by ranger-base-rrgnc: the install's rename leaves the loop on
+its old inode. Its per-instance scope is D8's. G19's lives only in
+`internal/posse/unprompted.go` (ranger-base-p51zu), because no ADR owns the
+launch path it watches; a comment is a weaker home than an ADR, and the row
+says so. All three are LANE on the G11 rule: in each, the shop is still
+dispatching.
+
 G4's streak is process-local and resets on restart. A fresh status process
 cannot infer two hours of skips from one reading and reports no G4. G7 is
 several observations of delivery health, not a pidfile assertion: test the
@@ -239,5 +254,8 @@ observation scopes prevents a fresh shell from inventing missing history.
 | Operator ruling 2026-09-06 (ranger-base-0x1wc) | G10 live-box verdict with a mandatory freshness rule and a named-bead suppression |
 | Issue #3 / ranger-base-wmaf9 (2026-10-08) | G12-G15: a degraded wall, a queue that cannot take the projection, unlanded persona memory and a degraded session are conditions, not readings somebody else prints |
 | ADR 0072 D5 / ranger-base-zufew (2026-10-12); row recorded here by ranger-base-71goc (2026-11-08) | G16: a census line near or past bd's 64 KB scanner limit, warned at 48 KB and urgent past the cliff |
+| ADR 0083 D7 / ranger-base-1155n (2026-11-08); row recorded here by ranger-base-jrazw (2026-12-26) | G17: a promoted cage map that lowers a tier is one standing row for the home, not one per seat |
+| ADR 0092 D6, D8 / ranger-base-rrgnc (2026-11-21); row recorded here by ranger-base-jrazw (2026-12-26) | G18: a dispatch loop still running the image an install replaced renders the old walls, and says so |
+| `unprompted.go` / ranger-base-p51zu (2026-11-22), no ADR; row recorded here by ranger-base-jrazw (2026-12-26) | G19: a dispatched seat that never got its work prompt is a fact its run record already holds |
 
 Prior tables and evidence: the page as it stood before this simplification is in git history, `git show c86a6b8:docs/adr/0029-governance-surface.md` (the dated copies were dropped by operator ruling 2026-09-05; git history is the record).
