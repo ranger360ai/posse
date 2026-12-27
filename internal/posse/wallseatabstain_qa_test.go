@@ -44,6 +44,16 @@ package posse
 // path and found a second one; the section it opens says what it grades, what
 // it credits and what it deliberately cannot see.
 //
+// THE WATCHER HALF IS READ PER PATH TOO (ranger-base-6krjw). Arm 3's reading
+// was the same per-function one, with the same two escapes — a route written
+// AFTER the arm that compares the code, and one of two reads in one function
+// left unrouted while its sibling routes — and the router's own docstring is
+// where the order it was not reading is written down. Arm 5 reads it. Both
+// escapes were planted in a live member and MEASURED 2026-12-27: each reds arm
+// 5 at its own line while arm 3 stays green, which is the whole claim. No
+// member takes either shape today, so the rule's negative case is the planted
+// table's, and seven of this arm's nine mutants leave the live set green.
+//
 // WHAT A SEAT RUN IS SPELLED LIKE, which this pin got wrong once
 // (ranger-base-8752f, found by ranger-base-udagn's verify of
 // ranger-base-k2quj). Arm 1's key was `exec.Command` whose argv[0] is the
@@ -931,8 +941,29 @@ func wsaApply(s ast.Node, in wsaFlow, drained bool, r wsaSeatRead) wsaFlow {
 	return out
 }
 
-// wsaGradePaths walks one runner's body by path and returns every failure that
-// reads the seat's status, with what its path had done first.
+// wsaPathHooks is what ONE per-path arm gives the walk below. There are two
+// of them now — arm 4 over the seat runs and arm 5 over the watcher runs
+// (ranger-base-6krjw) — and they read the SAME paths: the same branch merge,
+// the same terminating branch, the same loop that carries nothing out, the
+// same FuncLit skip. What differs is only what a statement does to a flow and
+// what each arm grades on one, so the walk is one function and "what is a path
+// here" has one answer. Two walks would be two answers, which is the same
+// argument wsaSeatRe makes about two spellings of a seat launch.
+type wsaPathHooks[F any] struct {
+	fork  func(F) F
+	merge func([]F) F
+	// apply is one statement's effect where the statement is not a path of
+	// its own: an `if`'s or a `switch`'s init, and a select clause's comm.
+	// `drained` says the statement sits in a select's `default` past a
+	// receive, which is arm 4's kill credit and nothing to arm 5.
+	apply func(s ast.Node, in F, drained bool) F
+	// grade reads one ordinary statement's own frame and records what it
+	// finds there. It answers the flow the statement leaves and whether the
+	// statement ENDS the path.
+	grade func(s ast.Stmt, in F, drained bool) (F, bool)
+}
+
+// wsaScan walks one owner's body by path.
 //
 // A BRANCH THAT ENDS THE PATH DOES NOT DILUTE THE ONES THAT DO NOT, which is
 // the one place this walk is cleverer than bgaAccountFails' strictly one-way
@@ -940,11 +971,10 @@ func wsaApply(s ast.Node, in wsaFlow, drained bool, r wsaSeatRead) wsaFlow {
 // `select { case <-done: route; case <-time.After(90s): kill; t.Fatalf }`
 // followed by `if runErr != nil { t.Fatalf(…bgSeatAccount…) }`. The only path
 // that REACHES that fatal is the routed one, and a one-way walk reds it.
-func wsaGradePaths(body *ast.BlockStmt, fset *token.FileSet, r wsaSeatRead) []wsaPathFail {
-	var out []wsaPathFail
-	var scan func(stmts []ast.Stmt, in wsaFlow, drained bool) (wsaFlow, bool)
-	clauses := func(list []ast.Stmt, in wsaFlow, drained bool) (wsaFlow, bool) {
-		var surv []wsaFlow
+func wsaScan[F any](body *ast.BlockStmt, zero F, h wsaPathHooks[F]) {
+	var scan func(stmts []ast.Stmt, in F, drained bool) (F, bool)
+	clauses := func(list []ast.Stmt, in F, drained bool) (F, bool) {
+		var surv []F
 		dflt := false
 		for _, cl := range list {
 			cc, ok := cl.(*ast.CaseClause)
@@ -954,7 +984,7 @@ func wsaGradePaths(body *ast.BlockStmt, fset *token.FileSet, r wsaSeatRead) []ws
 			if cc.List == nil {
 				dflt = true
 			}
-			if nxt, term := scan(cc.Body, in.fork(), drained); !term {
+			if nxt, term := scan(cc.Body, h.fork(in), drained); !term {
 				surv = append(surv, nxt)
 			}
 		}
@@ -964,32 +994,32 @@ func wsaGradePaths(body *ast.BlockStmt, fset *token.FileSet, r wsaSeatRead) []ws
 		if len(surv) == 0 {
 			return in, true
 		}
-		return wsaMergeFlows(surv), false
+		return h.merge(surv), false
 	}
-	scan = func(stmts []ast.Stmt, in wsaFlow, drained bool) (wsaFlow, bool) {
+	scan = func(stmts []ast.Stmt, in F, drained bool) (F, bool) {
 		// Forked and not aliased: this walk is the only writer of its own
-		// status map, and a caller's must survive the branch it handed here.
-		cur := in.fork()
+		// flow, and a caller's must survive the branch it handed here.
+		cur := h.fork(in)
 		for _, s := range stmts {
 			switch v := s.(type) {
 			case *ast.ReturnStmt, *ast.BranchStmt:
 				return cur, true
 			case *ast.BlockStmt:
-				nxt, term := scan(v.List, cur.fork(), drained)
+				nxt, term := scan(v.List, h.fork(cur), drained)
 				if term {
 					return cur, true
 				}
 				cur = nxt
 			case *ast.IfStmt:
 				if v.Init != nil {
-					cur = wsaApply(v.Init, cur, drained, r)
+					cur = h.apply(v.Init, cur, drained)
 				}
-				var surv []wsaFlow
-				if nxt, term := scan(v.Body.List, cur.fork(), drained); !term {
+				var surv []F
+				if nxt, term := scan(v.Body.List, h.fork(cur), drained); !term {
 					surv = append(surv, nxt)
 				}
 				if v.Else != nil {
-					if nxt, term := scan([]ast.Stmt{v.Else}, cur.fork(), drained); !term {
+					if nxt, term := scan([]ast.Stmt{v.Else}, h.fork(cur), drained); !term {
 						surv = append(surv, nxt)
 					}
 				} else {
@@ -998,24 +1028,24 @@ func wsaGradePaths(body *ast.BlockStmt, fset *token.FileSet, r wsaSeatRead) []ws
 				if len(surv) == 0 {
 					return cur, true
 				}
-				cur = wsaMergeFlows(surv)
+				cur = h.merge(surv)
 			case *ast.ForStmt:
 				// A loop may run zero times, so nothing it does is carried out
 				// of it: the strict direction again.
-				scan(v.Body.List, cur.fork(), drained)
+				scan(v.Body.List, h.fork(cur), drained)
 			case *ast.RangeStmt:
-				scan(v.Body.List, cur.fork(), drained)
+				scan(v.Body.List, h.fork(cur), drained)
 			case *ast.SelectStmt:
 				recv := bgaSelectReceives(v)
-				var surv []wsaFlow
+				var surv []F
 				for _, cl := range v.Body.List {
 					cc, ok := cl.(*ast.CommClause)
 					if !ok {
 						continue
 					}
-					c2 := cur.fork()
+					c2 := h.fork(cur)
 					if cc.Comm != nil {
-						c2 = wsaApply(cc.Comm, c2, drained, r)
+						c2 = h.apply(cc.Comm, c2, drained)
 					}
 					if nxt, term := scan(cc.Body, c2, cc.Comm == nil && recv); !term {
 						surv = append(surv, nxt)
@@ -1024,10 +1054,10 @@ func wsaGradePaths(body *ast.BlockStmt, fset *token.FileSet, r wsaSeatRead) []ws
 				if len(surv) == 0 {
 					return cur, true
 				}
-				cur = wsaMergeFlows(surv)
+				cur = h.merge(surv)
 			case *ast.SwitchStmt:
 				if v.Init != nil {
-					cur = wsaApply(v.Init, cur, drained, r)
+					cur = h.apply(v.Init, cur, drained)
 				}
 				nxt, term := clauses(v.Body.List, cur, drained)
 				if term {
@@ -1047,33 +1077,48 @@ func wsaGradePaths(body *ast.BlockStmt, fset *token.FileSet, r wsaSeatRead) []ws
 				}
 				cur = nxt
 			default:
-				stop := false
-				wsaInspectHere(s, func(n ast.Node) bool {
-					c, ok := n.(*ast.CallExpr)
-					if !ok {
-						return true
-					}
-					sel, ok := c.Fun.(*ast.SelectorExpr)
-					if !ok {
-						return true
-					}
-					if wsaFailVerbs[sel.Sel.Name] && wsaReadsStatus(c, r, cur.status) {
-						out = append(out, wsaPathFail{fset.Position(c.Pos()).Line, sel.Sel.Name, cur.routed, cur.killed})
-					}
-					if wsaStopVerbs[sel.Sel.Name] {
-						stop = true
-					}
-					return true
-				})
-				cur = wsaApply(s, cur, drained, r)
-				if stop {
+				nxt, term := h.grade(s, cur, drained)
+				cur = nxt
+				if term {
 					return cur, true
 				}
 			}
 		}
 		return cur, false
 	}
-	scan(body.List, wsaFlow{status: map[string]bool{}}, false)
+	scan(body.List, zero, false)
+}
+
+// wsaGradePaths walks one runner's body by path and returns every failure that
+// reads the seat's status, with what its path had done first.
+func wsaGradePaths(body *ast.BlockStmt, fset *token.FileSet, r wsaSeatRead) []wsaPathFail {
+	var out []wsaPathFail
+	wsaScan(body, wsaFlow{status: map[string]bool{}}, wsaPathHooks[wsaFlow]{
+		fork:  func(f wsaFlow) wsaFlow { return f.fork() },
+		merge: wsaMergeFlows,
+		apply: func(s ast.Node, in wsaFlow, drained bool) wsaFlow { return wsaApply(s, in, drained, r) },
+		grade: func(s ast.Stmt, cur wsaFlow, drained bool) (wsaFlow, bool) {
+			stop := false
+			wsaInspectHere(s, func(n ast.Node) bool {
+				c, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				sel, ok := c.Fun.(*ast.SelectorExpr)
+				if !ok {
+					return true
+				}
+				if wsaFailVerbs[sel.Sel.Name] && wsaReadsStatus(c, r, cur.status) {
+					out = append(out, wsaPathFail{fset.Position(c.Pos()).Line, sel.Sel.Name, cur.routed, cur.killed})
+				}
+				if wsaStopVerbs[sel.Sel.Name] {
+					stop = true
+				}
+				return true
+			})
+			return wsaApply(s, cur, drained, r), stop
+		},
+	})
 	return out
 }
 
@@ -1251,15 +1296,7 @@ func wsaChanIntNames(f *ast.File) map[string]bool {
 func wsaWatcherSites(f *ast.File, fset *token.FileSet) []wsaSite {
 	chans := wsaChanIntNames(f)
 	// The runs whose value is handed to a channel: producers, not sites.
-	handedOn := map[ast.Node]bool{}
-	ast.Inspect(f, func(n ast.Node) bool {
-		if s, ok := n.(*ast.SendStmt); ok {
-			if c, ok := s.Value.(*ast.CallExpr); ok {
-				handedOn[c] = true
-			}
-		}
-		return true
-	})
+	handedOn := wsaWatcherHandedOn(f)
 
 	type frame struct {
 		node  ast.Node
@@ -1317,6 +1354,12 @@ func wsaWatcherSites(f *ast.File, fset *token.FileSet) []wsaSite {
 // wsaWatcherUnrouted is the watcher half of the rule, over one parsed source,
 // and a function for the same reason wsaUnrouted is: the controls drive it
 // over planted source with no bwrap and no fixture.
+//
+// IT READS THE FUNCTION AND wsaWatcherPathUnrouted READS EACH OF ITS PATHS
+// (ranger-base-6krjw), and both stay for the reason arm 1 and arm 4 both stay:
+// this one demands that a reader route AT ALL — which a read nothing compares
+// would otherwise owe nobody — and that one demands the route come before the
+// arm that spends it.
 func wsaWatcherUnrouted(t *testing.T, name, src string) (unrouted []string, sites int) {
 	t.Helper()
 	fset := token.NewFileSet()
@@ -1343,6 +1386,331 @@ func wsaWatcherUnrouted(t *testing.T, name, src string) (unrouted []string, site
 		unrouted = append(unrouted, name+":"+strconv.Itoa(s.line)+" ("+s.owner+")")
 	}
 	return unrouted, sites
+}
+
+// ─── the watcher half read PER PATH (ranger-base-6krjw) ──────────────────────
+
+// WHAT THIS ADDS TO ARM 3, which is kept and not replaced. wsaWatcherUnrouted
+// asks whether the function that READ a watcher's status calls
+// wwAbstainIfOutside anywhere in its body, which is the per-FUNCTION reading
+// ranger-base-ussk1 replaced in arm 1 and has the same two escapes: a route
+// written AFTER the arm that compares the code, and one of two reads in one
+// function left unrouted while its sibling routes. The router's own docstring
+// is where the order is written down — "CALL IT BEFORE ANY ARM READS THE
+// CODE" — and until this arm nothing read it.
+//
+// WHAT IT GRADES, and it is narrower than arm 4's because arm 3's site IS the
+// status read: there is no builder to step out of, no error-versus-output
+// position and no Start to exclude. A watcher status is what
+// wsaWatcherSites already calls a site — a LIVE runWallWatch whose value is
+// used in place, or a receive from one of this file's `chan int` — and the
+// path binds it to the name the read was assigned to. A failure that NAMES an
+// open status, or that holds a read in its own arguments, must have had that
+// status routed first on its own path.
+//
+// NO KILL CREDIT, and that is this arm's one measured departure from arm 4.
+// Arm 4 must credit a kill past a drain, or a hung seat the house ended
+// abstains forever (ADR 0097 D3's exit 3 nailed open). Nothing here needs it:
+// runWallWatch runs IN PROCESS, so a member holds no watcher to signal and
+// can only kill the seat's bwrap or its leader — and the watcher then writes
+// its own KILLED line to the pane, which bgSeatStatusFromOutside reads as
+// words and refuses to abstain on. So routing a status this house produced is
+// free here rather than fatal, and the one live arm that kills its own bwrap
+// routes on purpose (wallwatchlive_test.go:735, whose comment says exactly
+// that). MEASURED 2026-12-27: no watcher arm in the member set needs an
+// exemption, and the planted row below asserts that an unrouted read after a
+// kill is still the finding. If one ever does, it goes to
+// wsaWatcherSiteRegister with its reason, as grokleader's row does for arm 2.
+//
+// WHAT IT DELIBERATELY DOES NOT READ, so the next reader does not come back to
+// it. A status carried out of a closure by its RETURN value is not followed:
+// arm 4 does not grade a nested closure either, and the one member that
+// transports a status that way is the criterion's own pin, which this arm
+// escapes exactly as arm 3 does. A failure that reads the code through a copy
+// under another name is not graded — the walk follows the read's own binding
+// and nothing else. A read inside a loop is not carried out of it, so a read
+// in a loop whose route is after the loop is arm 3's reading and not this
+// one's. A read bound to NO name is graded only where it sits in a failure's
+// own arguments: a code the fixture never named is a code the router cannot
+// have been handed, and the one place to say so is where an arm spends it —
+// which means a read in an `if` or `switch` CONDITION is not seen at all,
+// the same boundary arm 4 draws when it declines to read a guard. And a read
+// nothing ever compares owes this arm no route: it is arm 3 that demands a
+// reader route AT ALL, and a code no arm reads cannot be mis-reported. All of
+// them under-grade and none of them invent.
+type wsaWatchStat struct {
+	line   int
+	routed bool
+}
+
+// wsaWatchFlow is what a path knows by the time it reaches a statement: the
+// names holding a watcher's exit status, where each was read, and whether the
+// router has been handed it yet.
+type wsaWatchFlow struct{ status map[string]wsaWatchStat }
+
+func (f wsaWatchFlow) fork() wsaWatchFlow {
+	m := make(map[string]wsaWatchStat, len(f.status))
+	for k, v := range f.status {
+		m[k] = v
+	}
+	return wsaWatchFlow{m}
+}
+
+// wsaWatchMerge is wsaMergeFlows' direction said the other way round: a name
+// is a status after a branch if ANY path out of it says so, and it is routed
+// only if every path that has it says so. The lower line wins, so the finding
+// names the read and not the branch.
+func wsaWatchMerge(fs []wsaWatchFlow) wsaWatchFlow {
+	out := wsaWatchFlow{status: map[string]wsaWatchStat{}}
+	for _, f := range fs {
+		for name, st := range f.status {
+			cur, ok := out.status[name]
+			if !ok {
+				out.status[name] = st
+				continue
+			}
+			if st.line < cur.line {
+				cur.line = st.line
+			}
+			cur.routed = cur.routed && st.routed
+			out.status[name] = cur
+		}
+	}
+	return out
+}
+
+// wsaWatchWalk reads one file's watcher owners by path.
+type wsaWatchWalk struct {
+	fset     *token.FileSet
+	owner    string
+	chans    map[string]bool
+	handedOn map[ast.Node]bool
+	found    []wsaWatchFound
+	graded   int
+}
+
+type wsaWatchFound struct {
+	line  int
+	owner string
+}
+
+// reads: is this expression a read of a watcher's exit status? The same two
+// spellings wsaWatcherSites counts as a site, and for its reasons — a run
+// whose value is SENT to a channel is a producer and hands the status on.
+func (w *wsaWatchWalk) reads(x ast.Expr) bool {
+	switch v := x.(type) {
+	case *ast.CallExpr:
+		if w.handedOn[v] {
+			return false
+		}
+		isRun, live, _ := wsaWatcherLiveSeat(v)
+		return isRun && live
+	case *ast.UnaryExpr:
+		if v.Op != token.ARROW {
+			return false
+		}
+		id, ok := v.X.(*ast.Ident)
+		return ok && w.chans[id.Name]
+	}
+	return false
+}
+
+// wsaWatchArgIdents is every identifier named anywhere in a call's ARGUMENTS.
+// The callee is left out on purpose: `t.Errorf` must not count `t`, and
+// `wwAbstainIfOutside`'s own name is not one of the things it was handed.
+func wsaWatchArgIdents(c *ast.CallExpr) map[string]bool {
+	out := map[string]bool{}
+	for _, a := range c.Args {
+		ast.Inspect(a, func(n ast.Node) bool {
+			if id, ok := n.(*ast.Ident); ok {
+				out[id.Name] = true
+			}
+			return true
+		})
+	}
+	return out
+}
+
+// step is one statement's whole effect on the path, in the order ast.Inspect
+// gives it, which is source order: the router closes the names it was handed,
+// a failure that names an OPEN status is the finding, and the statement's own
+// reads are bound last — so a read inside a failure's own arguments is graded
+// at that failure and does not also arrive as an open name.
+func (w *wsaWatchWalk) step(s ast.Node, in wsaWatchFlow) wsaWatchFlow {
+	out := in.fork()
+	bound := map[ast.Expr]string{}
+	bind := func(lhs, rhs []ast.Expr) {
+		if len(lhs) != len(rhs) {
+			return
+		}
+		for i, r := range rhs {
+			if !w.reads(r) {
+				continue
+			}
+			name := ""
+			if id, ok := lhs[i].(*ast.Ident); ok && id.Name != "_" {
+				name = id.Name
+			}
+			bound[r] = name
+		}
+	}
+	report := func(line int) {
+		w.found = append(w.found, wsaWatchFound{line, w.owner})
+	}
+	wsaInspectHere(s, func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.AssignStmt:
+			bind(v.Lhs, v.Rhs)
+			// A name rebound to anything that is not a read stops being a
+			// status, which is wsaSeatRead.bindings' rule in this arm's
+			// much smaller vocabulary.
+			for i, l := range v.Lhs {
+				id, ok := l.(*ast.Ident)
+				if !ok || id.Name == "_" {
+					continue
+				}
+				if len(v.Lhs) == len(v.Rhs) && w.reads(v.Rhs[i]) {
+					continue
+				}
+				delete(out.status, id.Name)
+			}
+		case *ast.ValueSpec:
+			var lhs []ast.Expr
+			for _, id := range v.Names {
+				lhs = append(lhs, id)
+			}
+			bind(lhs, v.Values)
+		case *ast.CallExpr:
+			switch fun := v.Fun.(type) {
+			case *ast.Ident:
+				if fun.Name != wsaWatcherRouter {
+					return true
+				}
+				for name := range wsaWatchArgIdents(v) {
+					if st, ok := out.status[name]; ok {
+						st.routed = true
+						out.status[name] = st
+					}
+				}
+			case *ast.SelectorExpr:
+				if !wsaFailVerbs[fun.Sel.Name] {
+					return true
+				}
+				named := wsaWatchArgIdents(v)
+				for name, st := range out.status {
+					if !named[name] {
+						continue
+					}
+					w.graded++
+					if !st.routed {
+						report(st.line)
+						// Routed from here on, so one unrouted read is one
+						// finding however many arms go on to read it.
+						st.routed = true
+						out.status[name] = st
+					}
+				}
+				// A read in the failure's own arguments is read by it
+				// however it is spelled, and nothing can have routed it.
+				for _, a := range v.Args {
+					ast.Inspect(a, func(x ast.Node) bool {
+						e, ok := x.(ast.Expr)
+						if ok && w.reads(e) {
+							w.graded++
+							report(w.fset.Position(e.Pos()).Line)
+						}
+						return true
+					})
+				}
+			}
+		}
+		return true
+	})
+	for r, name := range bound {
+		if name == "" {
+			continue
+		}
+		out.status[name] = wsaWatchStat{line: w.fset.Position(r.Pos()).Line}
+	}
+	return out
+}
+
+func (w *wsaWatchWalk) hooks() wsaPathHooks[wsaWatchFlow] {
+	return wsaPathHooks[wsaWatchFlow]{
+		fork:  func(f wsaWatchFlow) wsaWatchFlow { return f.fork() },
+		merge: wsaWatchMerge,
+		apply: func(s ast.Node, in wsaWatchFlow, _ bool) wsaWatchFlow { return w.step(s, in) },
+		grade: func(s ast.Stmt, in wsaWatchFlow, _ bool) (wsaWatchFlow, bool) {
+			out := w.step(s, in)
+			stop := false
+			wsaInspectHere(s, func(n ast.Node) bool {
+				c, ok := n.(*ast.CallExpr)
+				if !ok {
+					return true
+				}
+				if sel, ok := c.Fun.(*ast.SelectorExpr); ok && wsaStopVerbs[sel.Sel.Name] {
+					stop = true
+				}
+				return true
+			})
+			return out, stop
+		},
+	}
+}
+
+// wsaWatcherHandedOn is every watcher run whose value is SENT to a channel:
+// a producer and no read at all, read over the whole file because the send is
+// nearly always inside a `go func()` of its own.
+func wsaWatcherHandedOn(f *ast.File) map[ast.Node]bool {
+	out := map[ast.Node]bool{}
+	ast.Inspect(f, func(n ast.Node) bool {
+		if s, ok := n.(*ast.SendStmt); ok {
+			if c, ok := s.Value.(*ast.CallExpr); ok {
+				out[c] = true
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// wsaWatcherPathUnrouted is the watcher half read per path, over one parsed
+// source, and a function for the same reason wsaWatcherUnrouted is: the
+// controls drive it over planted source with no watcher and no fixture. It
+// returns the findings and the number of failures it graded.
+func wsaWatcherPathUnrouted(t *testing.T, name, src string) (unrouted []string, graded int) {
+	t.Helper()
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, name, src, 0)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	w := &wsaWatchWalk{fset: fset, chans: wsaChanIntNames(f), handedOn: wsaWatcherHandedOn(f)}
+	seen := map[ast.Node]bool{}
+	for _, s := range wsaWatcherSites(f, fset) {
+		body, ok := s.body.(*ast.BlockStmt)
+		if !ok || seen[body] {
+			continue
+		}
+		seen[body] = true
+		// The criterion escape is arm 3's, read on the whole test for the
+		// reason wsaSite.top gives. It grades nothing on today's tree — the
+		// criterion's own pin carries its status out through a closure
+		// return, which this walk does not follow — and it is kept because
+		// its REASON is unchanged: a pin whose subject is the decision is
+		// grading the rule rather than spending it.
+		top := qcsCalls(s.top)
+		if qcsHas(top, wsaWatcherCriterion) || qcsHas(top, wsaCriterion) {
+			continue
+		}
+		w.owner = s.owner
+		wsaScan(body, wsaWatchFlow{status: map[string]wsaWatchStat{}}, w.hooks())
+	}
+	sort.Slice(w.found, func(i, j int) bool { return w.found[i].line < w.found[j].line })
+	for _, fd := range w.found {
+		unrouted = append(unrouted, name+":"+strconv.Itoa(fd.line)+" ("+fd.owner+")")
+	}
+	return unrouted, w.graded
 }
 
 // wsaWatcherSiteRegister is the priced table of watcher-run seats whose
@@ -1466,6 +1834,11 @@ func TestQAEveryWallMemberSeatRunRoutesTheAbstention(t *testing.T) {
 	// way: its own unrouted sites, and its own register.
 	wSites := 0
 	var wUnrouted []string
+	// Arm 5 is that watcher half read PER PATH (ranger-base-6krjw): the
+	// failures that name a watcher's status, and whether the router had it
+	// first.
+	wpGraded := 0
+	var wpUnrouted []string
 	// Arm 4 is the same seat runs read PER PATH (ranger-base-ussk1): the
 	// failures that read a seat's own status, and what their path had done.
 	pGraded, pCredited := 0, 0
@@ -1501,6 +1874,10 @@ func TestQAEveryWallMemberSeatRunRoutesTheAbstention(t *testing.T) {
 		wBad, wn := wsaWatcherUnrouted(t, name, string(src))
 		wSites += wn
 		wUnrouted = append(wUnrouted, wBad...)
+
+		wpBad, wpn := wsaWatcherPathUnrouted(t, name, string(src))
+		wpGraded += wpn
+		wpUnrouted = append(wpUnrouted, wpBad...)
 
 		// The watcher half's register: a runWallWatch whose Bwrap is a
 		// variable, so this rule cannot tell whether it starts a seat.
@@ -1583,6 +1960,11 @@ func TestQAEveryWallMemberSeatRunRoutesTheAbstention(t *testing.T) {
 			u, wsaWatcherRun, wsaWatcherRouter)
 	}
 
+	for _, u := range wpUnrouted {
+		t.Errorf("%s is a watcher's exit status read on a path that had not routed the abstention (%s) by the time an arm compared it. The arm above reads the FUNCTION and this one reads each of its paths, because %s's own docstring says CALL IT BEFORE ANY ARM READS THE CODE and a route written after the comparison satisfies the function and not the order: a seat the box ends says NOTHING, the watcher hands that back as 128+9 or 128+15, and a `want 1`, a `want 7` or a `want 137` then reads a death that measured nothing as a wall regression — ADR 0097 D3's exit 1, which ADR 0088 D5's ratchet files as one P1 `-l code` against whoever landed last. ranger-base-jqdm2 was exactly that. The second escape this reads is a function with TWO status reads whose sibling keeps the only route; each read is routed on its own here. The abstention is D3's exit 3: never a pass, never a red.",
+			u, wsaWatcherRouter, wsaWatcherRouter)
+	}
+
 	for _, u := range pUnrouted {
 		t.Errorf("%s reads the status of a seat it ran, on a path that neither routed the abstention (%s) nor ended a seat it had just found alive — a kill in a select's `default` clause past a receive of that status, which is the only way a test knows the thing it signalled was still there. The arm above reads the RUNNER and this one reads each of its PATHS, because a runner that routes on one exit and reports a raw status on another is green there: ranger-base-3shug was exactly that, a P1 `-l code` reading `exit status 137, and the seat said NOTHING` from the one path of an already-routed runner that never asked. A seat the box ends says NOTHING and exits 128+9 or 128+15, and ADR 0088 D5's ratchet files that against whoever landed last. The abstention is D3's exit 3: never a pass, never a red.",
 			u, wsaRouter)
@@ -1646,7 +2028,15 @@ func TestQAEveryWallMemberSeatRunRoutesTheAbstention(t *testing.T) {
 	if pCredited < 1 {
 		t.Errorf("this pin found %d failure(s) on a path that ended the seat after draining its status (1 on 2026-12-27: bgLive.packUnderALiveSeat's deadline in bwrapgitrefslive_test.go) — that is the path this rule must keep UNROUTED, because routing a hung seat we killed ourselves abstains forever (ADR 0097 D3's exit 3 nailed open). With none of it, the credit arm is unexercised", pCredited)
 	}
-	t.Logf("%d members in %d files, %d literal bwrap seat runs, %d un-gradable member tests (%d of them through a wrapper), %d watcher-run sites, %d variable-argv watcher tests, %d status-reading failures graded per path (%d credited to a drained kill)", members, memberFiles, sites, len(found), len(wrapperFound), wSites, len(wFound), pGraded, pCredited)
+	// Arm 5's floor (ranger-base-6krjw). MEASURED 2026-12-27 over the member
+	// set: 8 failures naming a watcher's status, every one of them routed
+	// first. There is no second floor to write, because this arm has no
+	// credit: the docstring above measures why a watcher-run member never
+	// needs one, so the rule's whole negative case is the planted rows.
+	if wpGraded < 5 {
+		t.Errorf("this pin graded %d failure(s) naming a watcher's own status (8 on 2026-12-27) — the read-to-name reading has stopped matching, and an arm that compares a code the router has not been handed yet would now pass. The key is a LIVE runWallWatch used in place or a receive from a chan int, bound to the name it was assigned to and named at the failure", wpGraded)
+	}
+	t.Logf("%d members in %d files, %d literal bwrap seat runs, %d un-gradable member tests (%d of them through a wrapper), %d watcher-run sites, %d variable-argv watcher tests, %d status-reading failures graded per path (%d credited to a drained kill), %d watcher-status failures graded per path", members, memberFiles, sites, len(found), len(wrapperFound), wSites, len(wFound), pGraded, pCredited, wpGraded)
 }
 
 // TestQAWallMemberAbstentionRuleMatchesWhatItClaims drives the rule above
@@ -2160,6 +2550,189 @@ func TestLiveWallX(t *testing.T) {
 		got, _ := wsaWatcherUnrouted(t, "planted.go", c.src)
 		if len(got) != c.want {
 			t.Errorf("%s: the watcher rule found %d unrouted site(s) %v, want %d", c.name, len(got), got, c.want)
+		}
+	}
+
+	// ARM 5'S KEY, over planted source: the watcher half read PER PATH
+	// (ranger-base-6krjw). Each row says how many findings the rule makes and
+	// how many failures it GRADED, both, because the live member set grades
+	// NEITHER escape today — all 9 of its watcher reads are routed before
+	// anything compares them, so a rule that had stopped reading reads would
+	// be green there and only a count says otherwise.
+	for _, c := range []struct {
+		name             string
+		src              string
+		want, wantGraded int
+	}{
+		{"a read routed before the arm that compares it is clean", head + `
+func TestLiveWallX(t *testing.T) {
+	got := runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}, Stdout: &out})
+	wwAbstainIfOutside(t, "x", got, out.String())
+	if got != 7 { t.Errorf("watcher exit = %d, want 7", got) }
+}`, 0, 1},
+		// ranger-base-6krjw's first escape, and arm 3 is green on it: the
+		// route is in the body, one line too late.
+		{"the route written AFTER the comparison is the finding", head + `
+func TestLiveWallX(t *testing.T) {
+	got := runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}, Stdout: &out})
+	if got != 7 { t.Errorf("watcher exit = %d, want 7", got) }
+	wwAbstainIfOutside(t, "x", got, out.String())
+}`, 1, 1},
+		// The second escape: two reads in ONE function, which is the half of
+		// it arm 3's per-function reading cannot see however the arms are
+		// spelled, since the router it wants is right there in the body.
+		{"two reads in one function and only one of them routed", head + `
+func TestLiveWallX(t *testing.T) {
+	code := make(chan int, 1)
+	go func() { code <- runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}}) }()
+	c := <-code
+	wwAbstainIfOutside(t, "x", c, "")
+	if c != 137 { t.Errorf("watcher exit = %d, want 137", c) }
+	c2 := <-code
+	if c2 != 7 { t.Errorf("watcher exit = %d, want 7", c2) }
+}`, 1, 2},
+		{"the same pair with both routed is clean", head + `
+func TestLiveWallX(t *testing.T) {
+	code := make(chan int, 1)
+	go func() { code <- runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}}) }()
+	c := <-code
+	wwAbstainIfOutside(t, "x", c, "")
+	if c != 137 { t.Errorf("watcher exit = %d, want 137", c) }
+	c2 := <-code
+	wwAbstainIfOutside(t, "x", c2, "")
+	if c2 != 7 { t.Errorf("watcher exit = %d, want 7", c2) }
+}`, 0, 2},
+		// ROUTING IS PER NAME and not per path-so-far, which is what makes
+		// the row above a reading: one route handed ONE of the two codes
+		// closes that one and leaves its sibling open, however late the
+		// second read comes.
+		{"one route cannot close two reads", head + `
+func TestLiveWallX(t *testing.T) {
+	code := make(chan int, 1)
+	go func() { code <- runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}}) }()
+	c := <-code
+	c2 := <-code
+	wwAbstainIfOutside(t, "x", c, "")
+	if c != 137 { t.Errorf("x %d", c) }
+	if c2 != 7 { t.Errorf("x %d", c2) }
+}`, 1, 2},
+		// THE FALSE-RED CONTROL, and it is why this arm grades a failure that
+		// NAMES the code rather than every failure that follows a read. A
+		// fixture fatal between the read and the route reads nothing the
+		// criterion could abstain on.
+		{"a failure that does not name the code does not grade the read", head + `
+func TestLiveWallX(t *testing.T) {
+	got := runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}, Stdout: &out})
+	if _, err := os.Stat(ran); err != nil { t.Fatalf("the fixture never wrote %s: %v", ran, err) }
+	wwAbstainIfOutside(t, "x", got, out.String())
+	if got != 7 { t.Errorf("watcher exit = %d, want 7", got) }
+}`, 0, 1},
+		// NO KILL CREDIT, which is this arm's one departure from arm 4 and
+		// the thing the live set cannot say: a member that kills its own
+		// bwrap routes anyway (wallwatchlive_test.go:735), because the
+		// watcher writes a KILLED line and the criterion refuses to abstain
+		// on words. So a kill buys an unrouted read nothing here.
+		{"a kill of the seat does not credit an unrouted read", head + `
+func TestLiveWallX(t *testing.T) {
+	code := make(chan int, 1)
+	go func() { code <- runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}}) }()
+	_ = syscall.Kill(bwrapPid, syscall.SIGKILL)
+	select {
+	case c := <-code:
+		if c != 137 { t.Errorf("watcher exit = %d, want 137", c) }
+	default:
+	}
+}`, 1, 1},
+		// THE MERGE, and the live shape it is taken from: backstopwiring's
+		// deadline arm ends the path, so the arm that falls through keeps
+		// its own reading and the route after the select still counts.
+		{"a branch that ENDS the path does not take the reading of the one that falls through", head + `
+func TestLiveWallX(t *testing.T) {
+	code := make(chan int, 1)
+	go func() { code <- runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}}) }()
+	var c int
+	select {
+	case c = <-code:
+	case <-time.After(10 * time.Second):
+		t.Fatalf("the watcher has not returned: %s", said.String())
+	}
+	wwAbstainIfOutside(t, "x", c, said.String())
+	if c != 1 { t.Errorf("watcher exit = %d, want 1", c) }
+}`, 0, 1},
+		// And the merge's own negative, which the live shape above cannot
+		// make: a terminating branch that binds the SAME name and leaves it
+		// unrouted. The arm that falls through is the only one that reaches
+		// the comparison, so its route is not diluted — and a strictly
+		// one-way walk reds a correct member there. This is arm 4's
+		// wallclaudeprojects_qa_test.go:460 row in this arm's vocabulary.
+		// The fatal says nothing about the code it is holding, which is why
+		// that branch is nobody's finding: this arm grades the failures that
+		// NAME a status and that one names none.
+		{"a terminating branch that binds the status TOO does not dilute the one that falls through", head + `
+func TestLiveWallX(t *testing.T) {
+	code := make(chan int, 1)
+	other := make(chan int, 1)
+	go func() { code <- runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}}) }()
+	var c int
+	select {
+	case c = <-code:
+		wwAbstainIfOutside(t, "x", c, said.String())
+	case c = <-other:
+		t.Fatalf("the other watcher answered first")
+	}
+	if c != 1 { t.Errorf("watcher exit = %d, want 1", c) }
+}`, 0, 1},
+		{"a route on only ONE branch of a fork is no route on the other", head + `
+func TestLiveWallX(t *testing.T) {
+	got := runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}, Stdout: &out})
+	if slow { wwAbstainIfOutside(t, "x", got, out.String()) }
+	if got != 7 { t.Errorf("watcher exit = %d, want 7", got) }
+}`, 1, 1},
+		{"a read in the failure's own arguments can have been routed by nothing", head + `
+func TestLiveWallX(t *testing.T) {
+	code := make(chan int, 1)
+	go func() { code <- runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}}) }()
+	t.Errorf("the watcher exited %d", <-code)
+}`, 1, 1},
+		{"a rebinding of the name clears the status", head + `
+func TestLiveWallX(t *testing.T) {
+	got := runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}, Stdout: &out})
+	wwAbstainIfOutside(t, "x", got, out.String())
+	got = len(out.String())
+	if got != 7 { t.Errorf("the pane is %d bytes, want 7", got) }
+}`, 0, 0},
+		{"a producer is nobody's read", head + `
+func TestLiveWallX(t *testing.T) {
+	code := make(chan int, 1)
+	go func() { code <- runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}}) }()
+	if len(code) != 1 { t.Errorf("x") }
+}`, 0, 0},
+		{"/bin/false starts no seat, so its code is nobody's status", head + `
+func TestLiveWallX(t *testing.T) {
+	got := runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"/bin/false"}}})
+	if got == 0 { t.Errorf("exit = %d", got) }
+}`, 0, 0},
+		{"the criterion's own pin is graded nowhere", head + `
+func TestLiveWallX(t *testing.T) {
+	got := runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}})
+	if !bgSeatStatusFromOutside(got, false, "") { t.Fatalf("x: %d", got) }
+}`, 0, 0},
+		{"a nested closure's read is graded on the closure's own path", head + `
+func TestLiveWallX(t *testing.T) {
+	read := func(code chan int) {
+		c := <-code
+		if c != 7 { t.Errorf("watcher exit = %d, want 7", c) }
+	}
+	got := runWallWatch(wallWatchRun{Opts: wallWatchOpts{Bwrap: []string{"bwrap", "--args", "3"}}, Stdout: &out})
+	wwAbstainIfOutside(t, "x", got, out.String())
+	if got != 7 { t.Errorf("watcher exit = %d, want 7", got) }
+	_ = read
+}`, 1, 2},
+	} {
+		got, graded := wsaWatcherPathUnrouted(t, "planted.go", c.src)
+		if len(got) != c.want || graded != c.wantGraded {
+			t.Errorf("%s: the watcher per-path rule found %d finding(s) %v over %d graded failure(s); want %d and %d",
+				c.name, len(got), got, graded, c.want, c.wantGraded)
 		}
 	}
 
