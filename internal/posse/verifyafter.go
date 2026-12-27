@@ -69,6 +69,32 @@ package posse
 // over a batch filed by that grouping every source has the same count, so
 // the floor is exact.
 //
+// Config `verify_skip: prose` adds the one rule that decides whether a close
+// needs a verify bead AT ALL (ADR 0006 §3a, operator ruling 2026-11-24 via
+// ranger-base-8ne4i, answered 2026-12-26 in ranger-base-a5u24). It is `off`
+// by default, and off is the rule exactly as written above. Under `prose` a
+// candidate is SKIPPED when all four of §3a's conditions hold — no
+// `security`/`vuln-private` label, a commit of its own, every commit that
+// names it touching only `docs/notes.d/**` or `docs/adr/*.md`, and no
+// stranded session branch — and the skip's record is a comment on the close,
+// read back (ADR 0073), so a comment that did not land leaves the close
+// pending for the next pass rather than silently unverified.
+//
+// Deterministic and PRINTED, which is the other half of the ruling: every
+// filed section carries `verify rule: <reason>`, naming the first condition
+// that failed, or `skip off` when the skip is not armed. So every close says
+// which rule decided it, whether or not the skip is on. That line is not a
+// dedupe marker (verifyMarkerPrefix is, and only it).
+//
+// The skip is narrow ON PURPOSE and was priced before it was built: §3a as
+// shipped skips 1.0% of closes with no confirmed false skip, and the
+// ruling's wider example — prose plus tests — would have skipped 17.9% at a
+// false-skip rate of 19-37%, because in this tree a test-only close is a pin
+// delivery and pins are what verifiers kill mutants against (ADR 0006
+// Consequences, scripts/verify-skip-census.py). Nothing else widens it: no
+// `*.md` anywhere (a PID under examples/agents/ is markdown whose deny list
+// a process reads), no glob knob, no docs label, no suite-green clause.
+//
 // It is one query per repo per pass and one rule. It is not a workflow
 // engine: the verify bead never holds the close, and nothing here reopens
 // anything.
@@ -162,6 +188,45 @@ const DefaultVerifyBatchAge = 24 * time.Hour
 const DefaultVerifyChainMax = 3
 
 const (
+	// VerifySkipOff and VerifySkipProse are the two values config
+	// `verify_skip:` takes (ADR 0006 §3a). `off` is this rule with no skip
+	// at all — byte for byte what it did before §3a, but for the one
+	// `verify rule: skip off` line every section now carries. `prose` arms
+	// the skip for a close that shipped only prose.
+	//
+	// Two values and not a glob, a label or a list: the rule is PRICED, and
+	// a knob that let each instance write its own path set would ship an
+	// unpriced rule per instance under a name that says it was measured
+	// (ADR 0006 Consequences, ranger-base-8ne4i).
+	VerifySkipOff   = "off"
+	VerifySkipProse = "prose"
+
+	// DefaultVerifySkip is config `verify_skip:` when the key is absent, and
+	// what an unreadable value reads as: OFF.
+	//
+	// Off is the default even though the rule was measured safe, because the
+	// cost of the two errors is not symmetric. A skip that should not have
+	// happened cannot be recovered — the watermark advances past the close
+	// and nothing re-examines it (the same asymmetry the rejection exemption
+	// below is built around) — while a verify bead nobody needed costs one
+	// session. At 1.0% of closes the saving is small enough that arming it
+	// is the operator's decision to make per instance, and §3a says so: "To
+	// enable, put `verify_skip: prose` in the instance config."
+	DefaultVerifySkip = VerifySkipOff
+
+	// verifySkipSecurityLabel is one half of §3a condition 1, the labels
+	// that ALWAYS verify whatever the close shipped; VulnPrivateLabel is
+	// the other. A vuln-private close's notes are exactly where a public
+	// tree leaks a hole that is still open (AGENTS.md, "A public commit
+	// message or notes fragment"), so "it was only prose" is the one claim
+	// that must not buy a skip there.
+	//
+	// `security` has no constant of its own in this tree — it is a lane
+	// label personas type, read by name in dispatch.go's tier table and
+	// gates.go's where-hints — so it is spelled here beside the one that
+	// does.
+	verifySkipSecurityLabel = "security"
+
 	// DefaultVerifyAssignee is config `verify_assignee:` when unset: nobody.
 	// The harness ships no crew, so it cannot know which persona verifies —
 	// a compiled-in name files at a persona a fresh instance does not have.
@@ -380,6 +445,28 @@ func (a *App) verifyChainMax(errw io.Writer) int {
 	return n
 }
 
+// verifySkip is config `verify_skip:` as ADR 0006 §3a's enum: VerifySkipOff
+// (the default) or VerifySkipProse.
+//
+// Same rule as verifyBatch and verifyChainMax — an unreadable value is named
+// on errw and the default stands — and here the rule is doing more work than
+// visibility. The value this cannot read is the one that would ARM a control
+// suppressor, so reading it as off means a typo for `prose` verifies
+// everything and says so, rather than skipping on a guess. There is no
+// numeric bound to refuse, so the whole refusal is the enum.
+func (a *App) verifySkip(errw io.Writer) string {
+	raw := strings.TrimSpace(YamlGet(a.ConfigPath, "verify_skip"))
+	switch raw {
+	case "":
+		return DefaultVerifySkip
+	case VerifySkipOff, VerifySkipProse:
+		return raw
+	}
+	fmt.Fprintf(errw, "verify-after: config verify_skip: %q is not %q or %q — no close is skipped (%q)\n",
+		raw, VerifySkipOff, VerifySkipProse, DefaultVerifySkip)
+	return DefaultVerifySkip
+}
+
 // verifyPolicy is the config one sweep runs under, read once at the head of
 // the pass: every repo in it is answered by the same rule, and a config typo
 // is named once rather than once per repo.
@@ -388,6 +475,7 @@ type verifyPolicy struct {
 	Batch    int
 	MaxAge   time.Duration
 	ChainMax int
+	Skip     string
 	Now      time.Time
 }
 
@@ -458,7 +546,7 @@ func (a *App) VerifyAfter(bd Bd, dirs []string, out, errw io.Writer) int {
 		return 0 // config says off
 	}
 	pol.Batch, pol.MaxAge, pol.Now = a.verifyBatch(errw), a.verifyBatchAge(errw), time.Now()
-	pol.ChainMax = a.verifyChainMax(errw)
+	pol.ChainMax, pol.Skip = a.verifyChainMax(errw), a.verifySkip(errw)
 	lock, err := lockLaunches(a, out)
 	if err != nil {
 		// One line, like every other failure here. Not acting is the safe
@@ -637,6 +725,13 @@ func (a *App) verifyAfterRepo(bd Bd, dir string, pol verifyPolicy, out, errw io.
 	// chain, by the grouping that files like with like, and by the head line
 	// that tells a verifier which round it is on.
 	chain := map[string][]verifyChainHop{}
+	// Which rule decided each candidate (ADR 0006 §3a): the first of §3a's
+	// four conditions that failed, or the prose-only reason for one that
+	// skipped. Read once here and written into every section this pass
+	// files, so the bead a verifier opens says why it exists. An id with no
+	// entry is a close the skip never read, which is every close when
+	// `verify_skip:` is off — verifySection renders that as `skip off`.
+	rules := map[string]string{}
 	// One walk per repo pass, so no bead's edges are read twice however many
 	// candidates' lineages run through it.
 	walk := newVerifyChainWalk(bd, dir, byID, pol.ChainMax)
@@ -656,6 +751,48 @@ func (a *App) verifyAfterRepo(bd Bd, dir string, pol verifyPolicy, out, errw io.
 		case done:
 			state[i] = vaHandled
 		default:
+			// DOES THIS CLOSE NEED A VERIFY AT ALL (ADR 0006 §3a)? Decided
+			// here, and here for three reasons, each of which the other
+			// candidate placements get wrong.
+			//
+			// AFTER verifyAlreadyFiled: a close that already has its verify
+			// bead — filed by a previous pass, by its own closer, or left as
+			// an orphan by a timed-out create — is not a close to decide
+			// about. Skipping it would comment "no verify bead" on a bead
+			// that has one, and the bead would still be in the queue.
+			//
+			// AFTER the candidate loop above, not inside it: that loop runs
+			// BEFORE the `!seeded` return, so a skip there would comment on
+			// every prose close in a repo's whole closed history the first
+			// time the harness ever saw it. It is also where vaFailed does
+			// not exist, and a skip whose comment did not land has to be
+			// able to hold the watermark.
+			//
+			// BEFORE the chain walk and the bound: §3a says a later-round
+			// close that shipped only prose "skips like any other", and a
+			// skipped close needs no round count — so the walk's bd reads
+			// are not spent on it, and a prose-only close at the bound is
+			// skipped rather than escalated. There is nothing for an
+			// operator to decide about a notes fragment.
+			if pol.Skip == VerifySkipProse {
+				reason, skip := verifySkipReason(dir, is)
+				rules[is.ID] = reason
+				if skip {
+					// The comment IS the record — there is no bead to find
+					// this skip by afterwards — so a write that did not land
+					// leaves the close PENDING and never silently skipped
+					// (§3a, ADR 0073). vaFailed holds the watermark, and the
+					// next pass reads the same four conditions and retries.
+					if err := bd.Comment(dir, is.ID, verifySkipComment(reason), VerifyActor); err != nil {
+						fmt.Fprintf(errw, "verify-after: %s: the skip's own record did not land, so the close stays pending for the next pass: %v\n", is.ID, err)
+						state[i] = vaFailed
+						continue
+					}
+					state[i] = vaHandled
+					fmt.Fprintf(out, "- %-14s no verify bead: %s\n", is.ID, reason)
+					continue
+				}
+			}
 			// How deep is this close's lineage? The bound is on the count,
 			// and a walk bd could not finish gives a FLOOR — named, and
 			// never read as a reason to escalate (verifyChainRounds).
@@ -730,7 +867,7 @@ func (a *App) verifyAfterRepo(bd Bd, dir string, pol verifyPolicy, out, errw io.
 			for _, i := range g.Pending[off:end] {
 				group = append(group, cands[i])
 			}
-			qid, err := a.fileVerifyBead(bd, dir, group, verifyChainHead(group, chain, pol.ChainMax), already, errw)
+			qid, err := a.fileVerifyBead(bd, dir, group, verifyChainHead(group, chain, pol.ChainMax), rules, already, errw)
 			if err != nil {
 				fmt.Fprintf(errw, "verify-after: %s: %v\n", verifyIDList(group), err)
 				for _, i := range g.Pending[off:end] {
@@ -1296,8 +1433,8 @@ func verifyChainHead(group []BdIssue, chain map[string][]verifyChainHop, max int
 // the marker the dedupe reads is still found BY LINE below it. The comment is the provenance that survives: the `discovered-from`
 // edges are the write that may not land at all (verifyMarkerPrefix), and
 // with N of them the walk that fails to terminate has N chances to start.
-func (a *App) fileVerifyBead(bd Bd, dir string, group []BdIssue, head string, already map[string]bool, errw io.Writer) (string, error) {
-	title, desc := verifyGroupTitle(group), head+a.verifyGroupDescription(dir, group)
+func (a *App) fileVerifyBead(bd Bd, dir string, group []BdIssue, head string, rules map[string]string, already map[string]bool, errw io.Writer) (string, error) {
+	title, desc := verifyGroupTitle(group), head+a.verifyGroupDescription(dir, group, rules)
 	// The cheap half of the visibility guard (rangerhq-hrz): this bead is
 	// built out of OTHER beads' titles and descriptions, so it inherits
 	// whatever those carried. Warn, do not refuse — the refusal is the
@@ -1392,14 +1529,14 @@ func verifyTruncate(t string) string {
 // the same sections under one trailer — so the marker, which is the dedupe
 // of record, appears once per close the bead covers and verifiedSources
 // finds all N.
-func (a *App) verifyGroupDescription(dir string, group []BdIssue) string {
+func (a *App) verifyGroupDescription(dir string, group []BdIssue, rules map[string]string) string {
 	if len(group) == 1 {
-		return a.verifyDescription(dir, group[0], verifyCloser(group[0]))
+		return a.verifyDescription(dir, group[0], verifyCloser(group[0]), rules)
 	}
 	var b strings.Builder
 	fmt.Fprintf(&b, "%d closes, batched (config `verify_batch:`). Each section below is one close: verify every one of them, then close this bead once.\n\n", len(group))
 	for _, is := range group {
-		b.WriteString(a.verifySection(dir, is, verifyCloser(is)))
+		b.WriteString(a.verifySection(dir, is, verifyCloser(is), rules))
 		b.WriteString("\n")
 	}
 	b.WriteString("Read each bead itself (`bd show <id>`) and its comments (`bd comments <id>`).\n")
@@ -1410,10 +1547,10 @@ func (a *App) verifyGroupDescription(dir string, group []BdIssue) string {
 
 // verifyDescription is one close's verify bead: its section, then the
 // trailer that says how to answer it.
-func (a *App) verifyDescription(dir string, is BdIssue, closer string) string {
+func (a *App) verifyDescription(dir string, is BdIssue, closer string, rules map[string]string) string {
 	var b strings.Builder
 	id := verifyOneLine(is.ID)
-	b.WriteString(a.verifySection(dir, is, closer))
+	b.WriteString(a.verifySection(dir, is, closer, rules))
 	fmt.Fprintf(&b, "\nRead the bead itself (`bd show %s`) and its comments (`bd comments %s`).\n", id, id)
 	b.WriteString("Close this one with `VERIFIED: <how>`. ")
 	b.WriteString(verifyTrailer(a.verifyLane([]BdIssue{is})))
@@ -1536,7 +1673,7 @@ func verifyClassFields(class string) (labels []string, beadType string) {
 // text is data, wherever it is quoted — and every other field bd hands back
 // is flattened to one line, because in a batched description a newline is a
 // forged marker (verifyOneLine).
-func (a *App) verifySection(dir string, is BdIssue, closer string) string {
+func (a *App) verifySection(dir string, is BdIssue, closer string, rules map[string]string) string {
 	var b strings.Builder
 	// The id is flattened like every other field, and it is the one whose
 	// flattening COSTS something: a poisoned id no longer parses as its own
@@ -1590,7 +1727,34 @@ func (a *App) verifySection(dir string, is BdIssue, closer string) string {
 			fmt.Fprintf(&b, "    %s\n", l)
 		}
 	}
+	// WHICH RULE DECIDED THIS CLOSE (ADR 0006 §3a), last and after the
+	// evidence rather than up with the metadata: three of the reasons name
+	// what the two blocks above just said — `no own commit` and `touches
+	// <path>` are readings of the commit trail, `strand <branch>` of the
+	// branch records — so a reader who has met the evidence meets the
+	// verdict about it next, and the unarmed case (`skip off`) says plainly
+	// that nothing judged it.
+	//
+	// It is NOT a marker. verifyMarkerPrefix is the dedupe of record and the
+	// only line in this section that anything reads back (verifiedSources);
+	// this one is for the person.
+	fmt.Fprintf(&b, "- verify rule: %s\n", verifyRuleFor(rules, is.ID))
 	return b.String()
+}
+
+// verifyRuleFor is the `verify rule:` reason recorded for a close, or
+// `skip off` when none was.
+//
+// The absence IS the answer and not a missing value: verifySkipReason runs
+// only under `verify_skip: prose`, so a close with no entry is a close no
+// condition was ever read for. That is also what keeps every hand-made call
+// of verifySection honest — pass nil and the section says, truthfully, that
+// the skip was off.
+func verifyRuleFor(rules map[string]string, id string) string {
+	if r := strings.TrimSpace(rules[id]); r != "" {
+		return verifyOneLine(r)
+	}
+	return verifySkipOffReason
 }
 
 // verifyOneLine flattens a field bd hands back to a single line. A batched
@@ -1795,6 +1959,79 @@ func gitCommitsFor(dir, id string) ([]string, error) {
 // Best effort in the same shape as gitCommitsFor: no repo, no git, no record
 // for this id, no lines. It never fails the filing.
 func gitBranchLandingFor(dir, id string) []string {
+	recs, more := gitBranchRecordsFor(dir, id, verifyBranchLimit)
+	var lines []string
+	for _, r := range recs {
+		b, tip, base := verifyOneLine(r.Branch), verifyOneLine(r.Tip), verifyOneLine(r.Base)
+		switch r.State {
+		case vbNoBranch:
+			// The record outlives the branch only until someone prunes the
+			// config by hand; say which, rather than dropping the row.
+			lines = append(lines, fmt.Sprintf("%s: no such branch here (the record outlived it)", b))
+		case vbNoBase:
+			lines = append(lines, fmt.Sprintf("%s tip %s — no base recorded and the checkout is detached, so nothing here can say where it lands", b, tip))
+		case vbIsBase:
+			lines = append(lines, fmt.Sprintf("%s tip %s IS %s — worked in the checkout, no merge-back", b, tip, base))
+		case vbBaseGone:
+			lines = append(lines, fmt.Sprintf("%s tip %s — %s is not a branch here, so nothing can say whether it reached", b, tip, base))
+		case vbReached:
+			lines = append(lines, fmt.Sprintf("%s tip %s has reached %s", b, tip, base))
+		default:
+			lines = append(lines, fmt.Sprintf("%s tip %s has NOT reached %s", b, tip, base))
+		}
+	}
+	if more > 0 {
+		lines = append(lines, fmt.Sprintf("(%d more branch record(s) name this bead)", more))
+	}
+	return lines
+}
+
+// verifyBranchState is what one branch.<b>.posseBead record says about where
+// its branch's work went: §5's landing block as a READING rather than as the
+// sentence gitBranchLandingFor writes from it.
+//
+// Only vbStranded is a positive strand, and §3a condition 4 reads exactly
+// that — "no record names a tip that has NOT reached its base, read
+// positively". Every other state is a reason nothing here can say, and §5 is
+// explicit that silence is not evidence of a landing OR of a strand: `git
+// branch -d` takes the record with it, so a session that landed and was
+// tidied up leaves the same nothing a branch cut before the stamp does.
+type verifyBranchState int
+
+const (
+	vbNoBranch verifyBranchState = iota // the record outlived the branch
+	vbNoBase                            // no base recorded and the checkout is detached
+	vbIsBase                            // tip IS base: worked in the checkout, no merge-back
+	vbBaseGone                          // the base is not a branch here
+	vbReached
+	vbStranded
+)
+
+// verifyBranchRecord is one branch.<b>.posseBead record for a bead, read.
+type verifyBranchRecord struct {
+	Branch string
+	Tip    string
+	Base   string
+	State  verifyBranchState
+}
+
+// gitBranchRecordsFor is gitBranchLandingFor's reading, lifted out so the
+// §3a skip predicate can ask the same question without parsing the prose
+// that answers it (ranger-base-3yitq: "reuse gitBranchLandingFor's reading,
+// not its prose"). Two readers of one reading cannot disagree about whether
+// a close is stranded while both look green.
+//
+// `limit` caps how many records are READ and not merely how many are
+// printed, because each costs a `git rev-parse` and up to three more calls:
+// the renderer passes verifyBranchLimit and reports the rest as a count, and
+// the skip predicate passes 0 for no limit — a record it did not read is a
+// strand it could not clear, and the skip must not clear one it never saw.
+// The skip pays for that only on a close that already passed §3a's first
+// three conditions, which is a prose-only close with normally one record.
+//
+// Best effort in the same shape as gitCommitsFor: no repo, no git, no record
+// for this id, no records.
+func gitBranchRecordsFor(dir, id string, limit int) ([]verifyBranchRecord, int) {
 	if dir == "" {
 		dir = "."
 	}
@@ -1808,7 +2045,7 @@ func gitBranchLandingFor(dir, id string) []string {
 	// below says the same thing where it can be read.
 	out, err := git(dir, "config", "--get-regexp", `^branch\.`)
 	if err != nil {
-		return nil
+		return nil, 0
 	}
 	// The spelling comes from beadKey itself (beadKey("") is
 	// "branch.<>.posseBead"), so renaming the key cannot leave this reader
@@ -1833,42 +2070,287 @@ func gitBranchLandingFor(dir, id string) []string {
 	// and a re-file must not shuffle its lines.
 	sort.Strings(branches)
 	fallback := repoBranch(dir)
-	var lines []string
+	var recs []verifyBranchRecord
 	for _, b := range branches {
-		if len(lines) == verifyBranchLimit {
-			lines = append(lines, fmt.Sprintf("(%d more branch record(s) name this bead)", len(branches)-len(lines)))
-			break
+		if limit > 0 && len(recs) == limit {
+			return recs, len(branches) - len(recs)
 		}
+		r := verifyBranchRecord{Branch: b}
 		tip, err := git(dir, "rev-parse", "--short", "refs/heads/"+b)
 		if err != nil {
-			// The record outlives the branch only until someone prunes the
-			// config by hand; say which, rather than dropping the row.
-			lines = append(lines, fmt.Sprintf("%s: no such branch here (the record outlived it)", verifyOneLine(b)))
+			r.State = vbNoBranch
+			recs = append(recs, r)
 			continue
 		}
-		base := baseOf(dir, b, fallback)
+		r.Tip = tip
+		r.Base = baseOf(dir, b, fallback)
 		switch {
-		case base == "":
-			lines = append(lines, fmt.Sprintf("%s tip %s — no base recorded and the checkout is detached, so nothing here can say where it lands",
-				verifyOneLine(b), verifyOneLine(tip)))
-		case b == base:
+		case r.Base == "":
+			r.State = vbNoBase
+		case b == r.Base:
 			// The bead was worked in the shared checkout, on the base itself
 			// (a crew session, or dispatch onto a detached HEAD). There is no
 			// merge-back to be waiting on and no strand to report.
-			lines = append(lines, fmt.Sprintf("%s tip %s IS %s — worked in the checkout, no merge-back",
-				verifyOneLine(b), verifyOneLine(tip), verifyOneLine(base)))
-		case !branchExists(dir, base):
-			lines = append(lines, fmt.Sprintf("%s tip %s — %s is not a branch here, so nothing can say whether it reached",
-				verifyOneLine(b), verifyOneLine(tip), verifyOneLine(base)))
+			r.State = vbIsBase
+		case !branchExists(dir, r.Base):
+			r.State = vbBaseGone
 		default:
-			reached := "has NOT reached"
-			if _, err := git(dir, "merge-base", "--is-ancestor", "refs/heads/"+b, "refs/heads/"+base); err == nil {
-				reached = "has reached"
+			r.State = vbStranded
+			if _, err := git(dir, "merge-base", "--is-ancestor", "refs/heads/"+b, "refs/heads/"+r.Base); err == nil {
+				r.State = vbReached
 			}
-			lines = append(lines, fmt.Sprintf("%s tip %s %s %s", verifyOneLine(b), verifyOneLine(tip), reached, verifyOneLine(base)))
+		}
+		recs = append(recs, r)
+	}
+	return recs, 0
+}
+
+// ─── §3a: does this close need a verify at all? (ranger-base-8ne4i) ─────────
+
+const (
+	// verifySkipOffReason is the `verify rule:` line when `verify_skip:` is
+	// off, which is the default and therefore most sections' reason. It says
+	// the skip never ran, which is different from "it ran and said no".
+	verifySkipOffReason = "skip off"
+	// verifySkipNoOwnCommitReason is §3a condition 2 failing: nothing in
+	// this repo's ancestry has a subject that begins with the id, so either
+	// the work landed in another repository or nothing landed. Either way
+	// this repo's git cannot say what the close shipped, so it cannot say it
+	// shipped only prose.
+	verifySkipNoOwnCommitReason = "no own commit"
+	// verifySkipGitReason is any git failure in the reading. Doubt FILES, as
+	// the ci-red and rejection exemptions above do and for the same reason:
+	// a skip is unrecoverable (the watermark passes the close and nothing
+	// re-examines it), a surplus verify bead costs one session.
+	verifySkipGitReason = "git could not say"
+)
+
+// verifySkipProsePaths are §3a condition 3's path set, verbatim and not a
+// shape: the ONLY two places a close may touch and still skip.
+//
+// It is not `*.md`, and that exclusion was measured rather than assumed: a
+// PID under examples/agents/ is markdown whose deny list a process reads,
+// and AGENTS.md and the runbooks are standing orders — prose that changes
+// what the shop does. Tests are not in it either, for the price in the file
+// header: a test-only close in this tree is a pin delivery, and pins are
+// what verifiers kill mutants against (ADR 0006 Consequences).
+//
+// Not a config knob either. A glob an operator could widen would be an
+// unpriced rule per instance wearing the name of a priced one, so widening
+// the set means amending §3a and re-running the census.
+const (
+	verifyProseNotesPrefix = "docs/notes.d/"
+	verifyProseADRPrefix   = "docs/adr/"
+	// verifyProseBeadsPrefix is IGNORED rather than allowed, and the
+	// difference matters: bd's pre-commit hook flushes the store and stages
+	// `.beads/issues.jsonl` into whatever commit is being made (AGENTS.md,
+	// "MM .beads/issues.jsonl after a clean commit is not work"), so a
+	// prose-only commit in this shop normally carries it and a rule that
+	// read it as a touched path would skip nothing at all.
+	verifyProseBeadsPrefix = ".beads/"
+)
+
+// verifyProsePath reports whether one path a commit touched is prose under
+// §3a condition 3.
+//
+// A path git had to QUOTE (a non-ASCII or control byte in the name) arrives
+// wrapped in double quotes and matches no prefix here, so it files. That is
+// the right direction and is left deliberately unhandled: core.quotePath is
+// the kind of setting a repo can change under us, and a rule that unquoted
+// the name would be deciding this close on a byte sequence nobody can read
+// in the bead it files.
+func verifyProsePath(p string) bool {
+	switch {
+	case strings.HasPrefix(p, verifyProseBeadsPrefix):
+		return true
+	case strings.HasPrefix(p, verifyProseNotesPrefix):
+		// `docs/notes.d/**` — any depth, which is what the ADR writes.
+		return len(p) > len(verifyProseNotesPrefix)
+	case strings.HasPrefix(p, verifyProseADRPrefix):
+		// `docs/adr/*.md` — one level, and markdown. `docs/adr/` holds no
+		// subdirectories today; one added tomorrow is not covered by the
+		// glob the ADR wrote, so it files rather than quietly joining.
+		rest := p[len(verifyProseADRPrefix):]
+		return rest != "" && !strings.Contains(rest, "/") && strings.HasSuffix(rest, ".md")
+	}
+	return false
+}
+
+// verifyProseTrail is what §3a conditions 2 and 3 are read from: the subject
+// of every commit naming the close, and every path those commits touch.
+type verifyProseTrail struct {
+	// Subjects is one per commit, newest first, at most
+	// verifyCommitLimit+1 — the one past the limit being how a trail too
+	// long to read whole is DETECTED rather than silently truncated into a
+	// skip.
+	Subjects []string
+	// Paths is every path those commits touch, in commit order, so the
+	// reason names the FIRST non-prose path a reader would meet.
+	Paths []string
+}
+
+// gitProseTrailFor reads one close's trail twice over, once for subjects and
+// once for paths.
+//
+// TWO execs and not one, which is the whole reason this is not folded into
+// gitCommitsFor. A single `--format=%x1e%h %s --name-only` would carry the
+// subject INSIDE the record stream, and a commit subject is attacker-shaped
+// here — the author of the commit is deciding whether their own close gets
+// verified. A record separator written into a subject would split that
+// commit's record and drop the first path out of the reading, which is
+// exactly the suppression verifyOneLine exists to prevent one field earlier.
+// The paths pass therefore carries ONLY `%h`, a hex sha that cannot hold a
+// separator, so the record stream is unforgeable; the subjects pass is read
+// by line and needs no separator at all.
+//
+// `--diff-merges=first-parent` is §3a's spelling: without it `--name-only`
+// prints nothing for a merge commit, so a merge of a branch full of code
+// would read as touching nothing. A git too old to know the option fails the
+// call, which files (verifySkipGitReason).
+//
+// The error is returned for gitCommitsFor's reason: "git said no" and "git
+// could not say" cannot be read alike, or an unanswerable repo would skip
+// every close in it.
+func gitProseTrailFor(dir, id string) (verifyProseTrail, error) {
+	if dir == "" {
+		dir = "."
+	}
+	n := strconv.Itoa(verifyCommitLimit + 1)
+	var t verifyProseTrail
+	subs, err := protocolCmd(exec.Command("git", "-C", dir, "log", "--grep", id,
+		"--format=%s", "-n", n)).Output()
+	if err != nil {
+		return t, err
+	}
+	for _, l := range strings.Split(string(subs), "\n") {
+		if l = strings.TrimSpace(l); l != "" {
+			t.Subjects = append(t.Subjects, l)
 		}
 	}
-	return lines
+	paths, err := protocolCmd(exec.Command("git", "-C", dir, "log", "--grep", id,
+		"--format=%x1e%h", "--name-only", "--diff-merges=first-parent", "-n", n)).Output()
+	if err != nil {
+		return t, err
+	}
+	for _, rec := range strings.Split(string(paths), "\x1e") {
+		lines := strings.Split(rec, "\n")
+		// lines[0] is the sha; everything after it is a path (git writes a
+		// blank line between the two, and a commit that touched nothing
+		// writes no path lines at all).
+		for _, l := range lines[1:] {
+			if l = strings.TrimSpace(l); l != "" {
+				t.Paths = append(t.Paths, l)
+			}
+		}
+	}
+	return t, nil
+}
+
+// verifySubjectOwns is §3a condition 2's test on one commit subject: the
+// house's provenance spelling, `<id>: <what changed>` (AGENTS.md, "The bead
+// id in the subject is this shop's provenance").
+//
+// The boundary check is the part worth having. A bare `HasPrefix` would let
+// `a-12: …` answer for close `a-1`, and `a-1-b:` and `a-1.2:` are bead ids
+// too — so what follows the id must not be an id character.
+//
+// The alphabet is asked of beadIDRe rather than retyped, so a widening of
+// what a bead id may hold cannot leave this reading one character behind.
+// It is asked with a letter in front because beadIDRe's FIRST character
+// class is the narrow one (`[A-Za-z0-9]`) and its continuation class is the
+// one this needs (`[A-Za-z0-9._-]`): matching the bare character would read
+// `-`, `.` and `_` as boundaries, which is the defect this comment used to
+// describe as fixed.
+func verifySubjectOwns(subject, id string) bool {
+	if id == "" || !strings.HasPrefix(subject, id) {
+		return false
+	}
+	rest := subject[len(id):]
+	if rest == "" {
+		return true
+	}
+	return !beadIDRe.MatchString("a" + rest[:1])
+}
+
+// verifySkipComment is the record a skip leaves on the close — the ONLY
+// record it leaves, since no bead is filed — and the same text goes to
+// stdout (§3a).
+func verifySkipComment(reason string) string { return "verify skipped: " + reason }
+
+// verifySkipReason applies ADR 0006 §3a's four conditions IN ORDER and says
+// which one decided this close: the reason, and whether it skips.
+//
+// The order is the ADR's and is not an optimisation. Condition 1 is a label
+// read and costs nothing; 2 and 3 share one git reading; 4 is the most
+// expensive and runs only for a close the first three have already cleared.
+// The first condition that fails is the reason, so a close is described by
+// the cheapest true thing about it rather than by all of them.
+//
+// Every uncertainty FILES. A git error, a trail too long to read whole, a
+// path git had to quote, a branch record this could not resolve: each ends
+// in a verify bead, because a filed bead is loud and recoverable and a skip
+// is neither (the watermark passes a skipped close and nothing re-examines
+// it). That is the same direction §3's own exemptions err in.
+//
+// Caller contract: `reason` is written into the `verify rule:` line when the
+// close files, and into both the stdout line and the close's comment when it
+// skips — one string, three renderings, so the three cannot disagree.
+func verifySkipReason(dir string, is BdIssue) (string, bool) {
+	// 1. No always-verify label. First because it is the one condition that
+	// is about the close's SUBJECT rather than its diff: a vuln-private
+	// close's notes are where a public tree leaks a hole that is still open,
+	// so "only prose" is precisely the wrong claim there.
+	for _, l := range []string{verifySkipSecurityLabel, VulnPrivateLabel} {
+		if hasLabel(is.Labels, l) {
+			return "label " + l, false
+		}
+	}
+	trail, err := gitProseTrailFor(dir, is.ID)
+	if err != nil {
+		return verifySkipGitReason, false
+	}
+	// 2. The close has its own commit. Nothing landing in THIS repo is not
+	// evidence that nothing was built — verifyNoCommitTrailLine has the
+	// three readings of that silence, one of which is another repository —
+	// and that is exactly why it cannot skip: a reading that cannot see the
+	// work cannot say the work was prose.
+	own := false
+	for _, s := range trail.Subjects {
+		if verifySubjectOwns(s, is.ID) {
+			own = true
+			break
+		}
+	}
+	if !own {
+		return verifySkipNoOwnCommitReason, false
+	}
+	// 3. Every commit that names it touches only prose — EVERY commit, not
+	// just its own. Another bead's commit that cites this id and touches
+	// code makes it file: the citing commit is a reader's reason to think
+	// this close shipped code, and the rule errs toward filing.
+	for _, p := range trail.Paths {
+		if !verifyProsePath(p) {
+			return "touches " + verifyOneLine(p), false
+		}
+	}
+	// Past the limit the trail cannot be read whole, so "every commit"
+	// cannot be answered. Checked after the paths on purpose: when one of
+	// the commits it COULD read touches code, that path is the more useful
+	// thing to say.
+	if len(trail.Subjects) > verifyCommitLimit {
+		return fmt.Sprintf("trail over %d", verifyCommitLimit), false
+	}
+	// 4. No strand: §5's landing block read positively, and read from the
+	// same reading that renders it. UNCAPPED here (gitBranchRecordsFor's
+	// comment) — a record this did not read is a strand it could not clear.
+	recs, _ := gitBranchRecordsFor(dir, is.ID, 0)
+	for _, r := range recs {
+		if r.State == vbStranded {
+			return "strand " + verifyOneLine(r.Branch), false
+		}
+	}
+	n := len(trail.Subjects)
+	return fmt.Sprintf("prose-only (%d %s; ADR 0006 §3a)", n, plural(n, "commit", "commits")), true
 }
 
 func hasAnyLabel(labels, want []string) bool {

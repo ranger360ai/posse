@@ -133,7 +133,7 @@ func TestQAVerifySectionKeepsTheFieldsBesideTheAcceptanceLine(t *testing.T) {
 	is := BdIssue{ID: "a-1", Title: "gate shell", Assignee: "developer",
 		Labels: []string{"code", "debt"}, IssueType: "bug", CloseReason: "fixed",
 		Description: "what it does", ClosedAt: &closed}
-	got := a.verifySection(t.TempDir(), is, verifyCloser(is))
+	got := a.verifySection(t.TempDir(), is, verifyCloser(is), nil)
 
 	prev := -1
 	for _, want := range []string{

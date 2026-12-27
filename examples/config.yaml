@@ -570,6 +570,48 @@ default_emoji: ⚙️
 # one `bd dep list` is made for it.
 # verify_chain_max: 3
 
+# `verify_skip: prose` decides whether a close needs a verify AT ALL, which
+# is the one question the keys above do not ask. `off` is the default and is
+# the rule exactly as written above; there is no third value.
+#
+# Under `prose` a close is skipped only when ALL FOUR hold, read in order,
+# the first that fails filing the bead as usual:
+#   1. it carries neither `security` nor `vuln-private` — a vuln-private
+#      close's notes are where a public tree leaks a hole that is still open,
+#      so "only prose" is the wrong claim there;
+#   2. it has a commit of its OWN (a subject that begins with the bead id) —
+#      a trail that cannot see the work cannot say the work was prose, and
+#      the work may have landed in another repository;
+#   3. EVERY commit naming it — another bead's citing commit included —
+#      touches only `docs/notes.d/**` or `docs/adr/*.md`, with `.beads/`
+#      ignored because the pre-commit flush stages it into everything;
+#   4. no session branch cut for it is stranded short of its base.
+# A skip comments `verify skipped: prose-only (<n> commits; ADR 0006 §3a)` on
+# the close and reads that comment back, so a comment that did not land
+# leaves the close pending for the next pass rather than silently unverified.
+# Every uncertainty files: a git error, a trail longer than ten commits, a
+# path git had to quote. A skip cannot be undone — the watermark passes the
+# close and nothing re-examines it — while a surplus verify bead costs one
+# session, and the whole rule is built around that asymmetry.
+#
+# Whether it is on or off, every filed section now carries one line,
+# `verify rule: <reason>`, naming the first condition above that failed
+# (`skip off`, `label security`, `no own commit`, `touches <path>`,
+# `trail over 10`, `strand <branch>`, `git could not say`). So every close
+# says which rule decided it. It is not a dedupe marker.
+#
+# Measured over one shop's 575 verify-labelled closes in a fourteen-day
+# window: `prose` skips 6 of them (1.0%), and 11 of 908 over two months, with
+# no confirmed false skip. The wider rule the ruling asked to be priced —
+# prose PLUS tests — skips 103 (17.9%) at a false-skip rate of 19-37%,
+# because a test-only close in a tree like this one is a pin delivery and
+# pins are what verifiers kill mutants against. That is why there is no test
+# arm, no `*.md`-anywhere arm (a PID is markdown whose deny list a process
+# reads) and no glob: a path set an operator could widen would be an unpriced
+# rule wearing a priced rule's name. Neither value stops a DRIFTING chain —
+# `verify_chain_max:` above is still the control for that.
+# verify_skip: prose
+
 # ─── ci-watch ────────────────────────────────────────────────────────────────
 # A dispatch pass reads your repo's CI gate on the branch it merges into and
 # files ONE bead when it is red — `-l ci-red,devops`, P1, `-t bug` — then

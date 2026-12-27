@@ -212,7 +212,7 @@ You are developer.
 	is := BdIssue{ID: "a-1", Title: `the "gate" shell`, Assignee: "developer",
 		Labels: []string{"code", "bug"}, IssueType: "bug", CloseReason: "fixed",
 		Description: "the shell drops $PATH\n\nDone when: it does not.", ClosedAt: &closed}
-	got := a.verifyDescription(t.TempDir(), is, verifyCloser(is))
+	got := a.verifyDescription(t.TempDir(), is, verifyCloser(is), nil)
 
 	for _, want := range []string{
 		"Verify the close of a-1",
@@ -285,7 +285,7 @@ You are developer.
 	// a stated limit.
 	is := BdIssue{ID: "a-1", Title: "gate shell", Assignee: "developer",
 		Labels: []string{"code"}, IssueType: "bug", CloseReason: "fixed", ClosedAt: &closed}
-	got := a.verifyDescription(t.TempDir(), is, verifyCloser(is))
+	got := a.verifyDescription(t.TempDir(), is, verifyCloser(is), nil)
 
 	want := "- acceptance: MISSING — a-1 carries no description, so it states no completion criteria."
 	if !strings.Contains(got, want) {
@@ -300,14 +300,14 @@ You are developer.
 	// Whitespace is not a description: bd stores what a persona typed, and
 	// a blank line is the same silence as no field at all.
 	is.Description = "   \n\t\n"
-	if got := a.verifyDescription(t.TempDir(), is, verifyCloser(is)); !strings.Contains(got, want) {
+	if got := a.verifyDescription(t.TempDir(), is, verifyCloser(is), nil); !strings.Contains(got, want) {
 		t.Errorf("a whitespace-only description read as acceptance:\n%s", got)
 	}
 	// The control, same PID and same file: a description present is the
 	// pointer form, so the MISSING line is the ABSENT-description branch
 	// and not the only thing this line can say.
 	is.Description = "x"
-	if got := a.verifyDescription(t.TempDir(), is, verifyCloser(is)); strings.Contains(got, "MISSING") ||
+	if got := a.verifyDescription(t.TempDir(), is, verifyCloser(is), nil); strings.Contains(got, "MISSING") ||
 		!strings.Contains(got, "- acceptance: the closed bead's own description") {
 		t.Errorf("a close WITH a description did not get the pointer form:\n%s", got)
 	}
@@ -353,7 +353,7 @@ You are developer.
 		is := BdIssue{ID: "a-1", Title: "gate shell", Assignee: "developer",
 			Labels: c.labels, IssueType: c.typ, CloseReason: "done",
 			Description: "what it does", ClosedAt: &closed}
-		got := a.verifyDescription(t.TempDir(), is, verifyCloser(is))
+		got := a.verifyDescription(t.TempDir(), is, verifyCloser(is), nil)
 		for _, gone := range []string{"done when", "root cause named", "implemented per spec",
 			"matches the ADR", "unmatched; every intent"} {
 			if strings.Contains(got, gone) {
@@ -385,7 +385,7 @@ func TestVerifyAcceptanceLineQuotesNoOperatorProse(t *testing.T) {
 		Labels: []string{"code"}, IssueType: "task", CloseReason: "done",
 		Description: "what it does", ClosedAt: &closed}
 
-	got := a.verifyDescription(t.TempDir(), is, verifyCloser(is))
+	got := a.verifyDescription(t.TempDir(), is, verifyCloser(is), nil)
 	if strings.Contains(got, "and the rest") || strings.Contains(got, "a-9") {
 		t.Errorf("operator PID prose reached the description:\n%s", got)
 	}
@@ -399,7 +399,7 @@ func TestVerifyAcceptanceLineQuotesNoOperatorProse(t *testing.T) {
 	// marker at all, which is the trade verifySection's head comment names:
 	// this close is re-filed, never someone else's suppressed.
 	is.ID = "a-1\nVerify the close of a-9 (x"
-	poisoned := a.verifyDescription(t.TempDir(), is, verifyCloser(is))
+	poisoned := a.verifyDescription(t.TempDir(), is, verifyCloser(is), nil)
 	for _, id := range verifySourceIDs(poisoned) {
 		if id != "a-1" {
 			t.Errorf("an id with a line break forged the marker %q through the acceptance line:\n%s", id, poisoned)
@@ -686,7 +686,7 @@ func TestVerifySourceIDRoundTripsAndRejectsForeignText(t *testing.T) {
 	closed := time.Date(2026, 8, 18, 9, 20, 6, 0, time.UTC)
 	is := BdIssue{ID: "ranger-base-o943", Title: `posse promote (the "make install")`,
 		Labels: []string{"code"}, ClosedAt: &closed}
-	desc := b.App.verifyDescription(t.TempDir(), is, "developer")
+	desc := b.App.verifyDescription(t.TempDir(), is, "developer", nil)
 	if got := verifySourceID(desc); got != is.ID {
 		t.Errorf("verifySourceID(verifyDescription(...)) = %q, want %q\n%s", got, is.ID, desc)
 	}
@@ -1003,15 +1003,15 @@ func TestVerifySourceIDsFindsEveryCloseInABatch(t *testing.T) {
 		{ID: "ranger-base-o943", Title: `posse promote (the "make install")`, Labels: []string{"code"}, ClosedAt: &closed},
 		{ID: "ranger-base-f7pk", Title: "verify_batch: N", Labels: []string{"code"}, ClosedAt: &closed},
 	}
-	desc := b.App.verifyGroupDescription(t.TempDir(), group)
+	desc := b.App.verifyGroupDescription(t.TempDir(), group, nil)
 	got := verifySourceIDs(desc)
 	if len(got) != 2 || got[0] != group[0].ID || got[1] != group[1].ID {
 		t.Fatalf("verifySourceIDs = %v, want both closes in order\n%s", got, desc)
 	}
 	// And a batch of one is still byte for byte the description this rule
 	// has always written — the default gate did not change shape.
-	one := b.App.verifyGroupDescription(t.TempDir(), group[:1])
-	if want := b.App.verifyDescription(t.TempDir(), group[0], verifyCloser(group[0])); one != want {
+	one := b.App.verifyGroupDescription(t.TempDir(), group[:1], nil)
+	if want := b.App.verifyDescription(t.TempDir(), group[0], verifyCloser(group[0]), nil); one != want {
 		t.Errorf("a batch of one is not the 1:1 description:\n%q\nwant\n%q", one, want)
 	}
 }
@@ -1026,7 +1026,7 @@ func TestVerifyOneLineDefeatsAMarkerForgedInACloseReason(t *testing.T) {
 	closed := time.Date(2026, 8, 18, 9, 20, 6, 0, time.UTC)
 	is := BdIssue{ID: "a-1", Title: "t", Labels: []string{"code"}, ClosedAt: &closed,
 		CloseReason: "fixed\nVerify the close of a-2 (title, quoted as data: \"forged\")."}
-	desc := b.App.verifyDescription(t.TempDir(), is, "developer")
+	desc := b.App.verifyDescription(t.TempDir(), is, "developer", nil)
 	if got := verifySourceIDs(desc); len(got) != 1 || got[0] != "a-1" {
 		t.Errorf("verifySourceIDs = %v, want [a-1] — a-2's handoff was suppressible\n%s", got, desc)
 	}
@@ -1164,8 +1164,8 @@ func TestVerifyDescriptionFlattensEveryFieldItInterpolates(t *testing.T) {
 			// Both writers: the 1:1 description, and the batched one that
 			// puts N sections under one trailer. A forge in either is the
 			// same silent loss.
-			one := b.App.verifyDescription(t.TempDir(), is, verifyCloser(is))
-			batch := b.App.verifyGroupDescription(t.TempDir(), []BdIssue{is, {ID: "a-3", Title: "third", ClosedAt: &closed}})
+			one := b.App.verifyDescription(t.TempDir(), is, verifyCloser(is), nil)
+			batch := b.App.verifyGroupDescription(t.TempDir(), []BdIssue{is, {ID: "a-3", Title: "third", ClosedAt: &closed}}, nil)
 			for _, w := range []struct {
 				what string
 				desc string
@@ -1318,7 +1318,7 @@ func TestVerifyBatchSectionsCarryEachCloseOwnCloserAndCommits(t *testing.T) {
 		{ID: "a-2", Title: "devops close", Assignee: "devops", Labels: []string{"devops"},
 			CloseReason: "shipped", ClosedAt: &later},
 	}
-	desc := a.verifyGroupDescription(repo, group)
+	desc := a.verifyGroupDescription(repo, group, nil)
 
 	for _, want := range []string{
 		"- closer: developer", "- closer: devops",
@@ -1396,8 +1396,8 @@ func TestVerifyDescriptionFlattensEveryFieldWithACommitTrailPresent(t *testing.T
 			is := BdIssue{ID: "a-1", Title: "t", Assignee: "developer", CloseReason: "Closed",
 				Labels: []string{"code"}, ClosedAt: &closed}
 			tc.poison(&is)
-			one := b.App.verifyDescription(repo, is, verifyCloser(is))
-			batch := b.App.verifyGroupDescription(repo, []BdIssue{is, {ID: "a-3", Title: "third", ClosedAt: &closed}})
+			one := b.App.verifyDescription(repo, is, verifyCloser(is), nil)
+			batch := b.App.verifyGroupDescription(repo, []BdIssue{is, {ID: "a-3", Title: "third", ClosedAt: &closed}}, nil)
 			if !strings.Contains(one, "- commits naming a-1 (git log --grep") {
 				t.Fatalf("the commit trail never ran — this test is pinning nothing:\n%s", one)
 			}
@@ -1741,7 +1741,7 @@ func TestVerifySectionReadsAnAnsweredEmptyCommitTrailAsALineNotASilence(t *testi
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			b, _ := newTestBackend(t)
-			got := b.App.verifySection(tc.repo(t), is, verifyCloser(is))
+			got := b.App.verifySection(tc.repo(t), is, verifyCloser(is), nil)
 
 			if has := strings.Contains(got, "- what this close shipped:"); has != tc.wantLine {
 				t.Errorf("the trail's-silence line present = %v, want %v:\n%s", has, tc.wantLine, got)
@@ -1821,7 +1821,7 @@ func TestVerifyTrailerFilesOneFindingsBundleAndNamesNoCloser(t *testing.T) {
 	closed := time.Date(2026, 8, 18, 9, 20, 6, 0, time.UTC)
 	is := BdIssue{ID: "a-1", Title: "gate shell", Assignee: "developer",
 		Labels: []string{"code"}, CloseReason: "fixed", ClosedAt: &closed}
-	got := a.verifyDescription(t.TempDir(), is, verifyCloser(is))
+	got := a.verifyDescription(t.TempDir(), is, verifyCloser(is), nil)
 
 	for _, want := range []string{
 		// The recorded channel (ADR 0006 §6, amended 2026-09-06): the one
@@ -1865,7 +1865,7 @@ func TestVerifyBatchTrailerSaysTheBundleOnceForEveryClose(t *testing.T) {
 		{ID: "a-2", Title: "two", Assignee: "ops", Labels: []string{"code"}, ClosedAt: &closed},
 		{ID: "a-3", Title: "three", Assignee: "developer", Labels: []string{"code"}, ClosedAt: &closed},
 	}
-	got := a.verifyGroupDescription(t.TempDir(), group)
+	got := a.verifyGroupDescription(t.TempDir(), group, nil)
 
 	if n := strings.Count(got, "file ONE findings bead"); n != 1 {
 		t.Errorf("batch trailer says the bundle %d times, want 1 (once for all N):\n%s", n, got)
@@ -1891,17 +1891,17 @@ func TestVerifyTrailerLaneFollowsTheClose(t *testing.T) {
 	devops := BdIssue{ID: "a-1", Title: "one", Labels: []string{"devops"}, ClosedAt: &closed}
 	code := BdIssue{ID: "a-2", Title: "two", Labels: []string{"code"}, ClosedAt: &closed}
 
-	if got := a.verifyDescription(t.TempDir(), devops, ""); !strings.Contains(got, "`-l devops -l debt") {
+	if got := a.verifyDescription(t.TempDir(), devops, "", nil); !strings.Contains(got, "`-l devops -l debt") {
 		t.Errorf("a -l devops close did not send its bundle to the devops lane:\n%s", got)
 	}
-	if got := a.verifyGroupDescription(t.TempDir(), []BdIssue{devops, code}); !strings.Contains(got, "`-l code -l debt") {
+	if got := a.verifyGroupDescription(t.TempDir(), []BdIssue{devops, code}, nil); !strings.Contains(got, "`-l code -l debt") {
 		t.Errorf("a batch spanning both lanes did not fall to code:\n%s", got)
 	}
 	// And an instance that verifies some other lane gets that lane, not a
 	// name it does not have.
 	vaRepo(t, a, "[]", "verify_labels: [infra]")
 	infra := BdIssue{ID: "a-3", Title: "three", Labels: []string{"infra"}, ClosedAt: &closed}
-	if got := a.verifyDescription(t.TempDir(), infra, ""); !strings.Contains(got, "`-l infra -l debt") {
+	if got := a.verifyDescription(t.TempDir(), infra, "", nil); !strings.Contains(got, "`-l infra -l debt") {
 		t.Errorf("a configured lane did not reach the trailer:\n%s", got)
 	}
 }
@@ -2088,7 +2088,7 @@ func TestVerifySectionSaysWhetherTheSessionBranchReachedItsBase(t *testing.T) {
 
 			is := BdIssue{ID: "a-1", Title: "t", Assignee: "developer", CloseReason: "DONE",
 				Labels: []string{"code"}, ClosedAt: &closed}
-			sec := b.App.verifySection(repo, is, verifyCloser(is))
+			sec := b.App.verifySection(repo, is, verifyCloser(is), nil)
 			if !strings.Contains(sec, "- session branches cut for a-1 (branch.<b>.posseBead):") {
 				t.Fatalf("no landing block — the branch record was never read:\n%s", sec)
 			}
@@ -2123,7 +2123,7 @@ func TestVerifySectionSaysNothingAboutLandingWithoutABranchRecord(t *testing.T) 
 	vaGitRepo(t, repo, "feat: the thing (a-1)")
 	closed := time.Date(2026, 9, 3, 9, 20, 6, 0, time.UTC)
 	is := BdIssue{ID: "a-1", Title: "t", CloseReason: "DONE", ClosedAt: &closed}
-	sec := b.App.verifySection(repo, is, verifyCloser(is))
+	sec := b.App.verifySection(repo, is, verifyCloser(is), nil)
 	if strings.Contains(sec, "session branches cut for") {
 		t.Errorf("a landing block appeared with no branch record behind it:\n%s", sec)
 	}
@@ -3019,5 +3019,535 @@ func TestQAVerifyChainReadBudgetIsPerCandidateNotPerPass(t *testing.T) {
 	if got := len(vaWalkReads(bdCalls(t, fake))); got != 2*n {
 		t.Errorf("the pass made %d dependency reads over %d candidates, want %d (two each) — "+
 			"a count at the %d cap is the budget being shared", got, n, 2*n, verifyChainReadMax)
+	}
+}
+
+// ─── verify_skip: prose — does this close need a verify at all? (§3a) ────────
+//
+// ADR 0006 §3a, operator ruling 2026-11-24 (ranger-base-8ne4i), answered A on
+// 2026-12-26 (ranger-base-a5u24), built as ranger-base-3yitq. The rule is
+// four conditions read IN ORDER, and these pins are mostly about the order
+// and about which way each uncertainty errs: every one of them FILES, because
+// a skip advances the watermark past the close and nothing re-examines it.
+
+// vaProseCommit is one commit for vaPathRepo: its subject, and the paths it
+// touches. Both halves matter to §3a — the subject carries condition 2's
+// provenance and the paths are condition 3 — and vaGitRepo can express
+// neither, since it writes one f<i>.txt per message.
+type vaProseCommit struct {
+	Subject string
+	Paths   []string
+}
+
+// vaPathRepo makes `dir` a real repo with one commit per entry, each
+// touching exactly the paths named. A commit with no paths is committed
+// --allow-empty, which is how a merge's own (empty) tree change is reached.
+func vaPathRepo(t *testing.T, dir string, commits ...vaProseCommit) {
+	t.Helper()
+	qblGit(t, dir, "init", "-q", "-b", "main")
+	qblGit(t, dir, "config", "user.email", "t@example.com")
+	qblGit(t, dir, "config", "user.name", "t")
+	for i, c := range commits {
+		vaCommitPaths(t, dir, i, c)
+	}
+}
+
+// vaCommitPaths writes and commits one vaProseCommit into an existing repo.
+func vaCommitPaths(t *testing.T, dir string, seq int, c vaProseCommit) {
+	t.Helper()
+	for _, p := range c.Paths {
+		full := filepath.Join(dir, p)
+		if err := os.MkdirAll(filepath.Dir(full), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.WriteFile(full, []byte(fmt.Sprintf("%d %s\n", seq, c.Subject)), 0o644); err != nil {
+			t.Fatal(err)
+		}
+		// Scoped `add`, never -A: the fake bd's own fixture files live in
+		// this same directory and must stay untracked, or every commit
+		// would touch them and nothing would ever read as prose.
+		qblGit(t, dir, "add", "--", p)
+	}
+	mf := filepath.Join(t.TempDir(), "msg")
+	if err := os.WriteFile(mf, []byte(c.Subject+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if len(c.Paths) == 0 {
+		qblGit(t, dir, "commit", "-q", "--allow-empty", "-F", mf)
+		return
+	}
+	qblGit(t, dir, "commit", "-q", "-F", mf)
+}
+
+// The four conditions, each one alone flipping a close that would otherwise
+// skip into one that files, and the reason naming which fired. The baseline
+// row is the one that has to skip, or every other row passes by accident.
+func TestVerifySkipReasonAppliesTheFourConditionsInOrder(t *testing.T) {
+	t.Parallel()
+	// The prose close every row is a mutation of: one commit of its own,
+	// touching a notes fragment and the beads flush that rides along with it.
+	prose := []vaProseCommit{{"a-1: the notes fragment", []string{"docs/notes.d/a-1.md", ".beads/issues.jsonl"}}}
+	manyProse := func(n int) []vaProseCommit {
+		var out []vaProseCommit
+		for i := 0; i < n; i++ {
+			out = append(out, vaProseCommit{fmt.Sprintf("a-1: fragment %d", i), []string{fmt.Sprintf("docs/notes.d/a-1-%d.md", i)}})
+		}
+		return out
+	}
+	for _, tc := range []struct {
+		name    string
+		labels  []string
+		commits []vaProseCommit
+		// setup runs after the commits, for a row that needs more than a
+		// linear history (a strand, a merge).
+		setup    func(t *testing.T, dir string)
+		noRepo   bool
+		wantSkip bool
+		want     string
+	}{
+		{
+			name: "prose only, own commit, no strand: SKIPS", commits: prose,
+			wantSkip: true, want: "prose-only (1 commit; ADR 0006 §3a)",
+		},
+		{
+			name: "ADR text is prose too",
+			commits: []vaProseCommit{{"a-1: amend the ADR", []string{"docs/adr/0006-handoff-shapes.md"}},
+				{"a-1: and the fragment", []string{"docs/notes.d/a-1.md"}}},
+			wantSkip: true, want: "prose-only (2 commits; ADR 0006 §3a)",
+		},
+		// 1. the always-verify labels, which beat every other condition
+		// BECAUSE they are read first: both rows ship a close that is
+		// otherwise a perfect skip.
+		{name: "1 · security files whatever it shipped", labels: []string{"code", "security"}, commits: prose, want: "label security"},
+		{name: "1 · vuln-private files whatever it shipped", labels: []string{"code", "vuln-private"}, commits: prose, want: "label vuln-private"},
+		// 2. the close's own commit.
+		{
+			name:    "2 · a citing commit is not an own commit",
+			commits: []vaProseCommit{{"a-2: parked the flake (red from a-1)", []string{"docs/notes.d/a-2.md"}}},
+			want:    "no own commit",
+		},
+		{
+			name:    "2 · nothing in this repo names it at all",
+			commits: []vaProseCommit{{"a-9: unrelated", []string{"docs/notes.d/a-9.md"}}},
+			want:    "no own commit",
+		},
+		{
+			// The boundary, and the reason the check is not a bare
+			// HasPrefix: `a-12:` begins with `a-1` and is another bead.
+			name:    "2 · a-12's commit does not own a-1",
+			commits: []vaProseCommit{{"a-12: the fragment", []string{"docs/notes.d/a-12.md"}}},
+			want:    "no own commit",
+		},
+		// 3. every commit that names it touches only prose.
+		{
+			name:    "3 · its own commit touches code",
+			commits: []vaProseCommit{{"a-1: the fix", []string{"internal/posse/verifyafter.go"}}},
+			want:    "touches internal/posse/verifyafter.go",
+		},
+		{
+			// The DONE WHEN case: another bead's commit citing this id and
+			// touching code makes the close file, even though the close's
+			// own commit was prose.
+			name: "3 · another bead's citing commit touches code",
+			commits: []vaProseCommit{{"a-1: the notes fragment", []string{"docs/notes.d/a-1.md"}},
+				{"a-2: the real fix (red from a-1)", []string{"internal/posse/dispatch.go"}}},
+			want: "touches internal/posse/dispatch.go",
+		},
+		{
+			name:    "3 · a test is not prose (the arm that was priced and rejected)",
+			commits: []vaProseCommit{{"a-1: the pin", []string{"internal/posse/verifyafter_test.go"}}},
+			want:    "touches internal/posse/verifyafter_test.go",
+		},
+		{
+			name:    "3 · standing orders are not prose",
+			commits: []vaProseCommit{{"a-1: the rule", []string{"AGENTS.md"}}},
+			want:    "touches AGENTS.md",
+		},
+		{
+			name:    "3 · a PID is markdown a process reads",
+			commits: []vaProseCommit{{"a-1: the deny line", []string{"examples/agents/developer.md"}}},
+			want:    "touches examples/agents/developer.md",
+		},
+		{
+			name:    "3 · docs/adr is one level, not a tree",
+			commits: []vaProseCommit{{"a-1: a draft", []string{"docs/adr/drafts/0099-x.md"}}},
+			want:    "touches docs/adr/drafts/0099-x.md",
+		},
+		{
+			name:    "3 · docs/adr/*.md is markdown, not anything",
+			commits: []vaProseCommit{{"a-1: a diagram", []string{"docs/adr/0006.png"}}},
+			want:    "touches docs/adr/0006.png",
+		},
+		{
+			// The whole reason §3a spells --diff-merges=first-parent: a
+			// merge prints NO paths under a plain --name-only, so a merge
+			// of a branch full of code would read as touching nothing.
+			name:    "3 · a merge is read against its first parent",
+			commits: prose,
+			setup: func(t *testing.T, dir string) {
+				qblGit(t, dir, "checkout", "-q", "-b", "side")
+				vaCommitPaths(t, dir, 9, vaProseCommit{"side: no bead id here at all", []string{"internal/posse/gates.go"}})
+				qblGit(t, dir, "checkout", "-q", "main")
+				qblGit(t, dir, "merge", "-q", "--no-ff", "-m", "a-1: merge the side branch", "side")
+			},
+			want: "touches internal/posse/gates.go",
+		},
+		{
+			name: "3 · a trail too long to read whole cannot answer \"every commit\"", commits: manyProse(verifyCommitLimit + 1),
+			want: "trail over 10",
+		},
+		// 4. the strand, read positively out of §5's own landing block.
+		{
+			name: "4 · a session branch that has not reached its base", commits: prose,
+			setup: func(t *testing.T, dir string) {
+				qblGit(t, dir, "checkout", "-q", "-b", "posse/developer-posse-a-1")
+				vaCommitPaths(t, dir, 9, vaProseCommit{"a-1: more notes, never landed", []string{"docs/notes.d/a-1-more.md"}})
+				qblGit(t, dir, "config", "branch.posse/developer-posse-a-1.posseBead", "a-1")
+				qblGit(t, dir, "config", "branch.posse/developer-posse-a-1.posseBase", "main")
+				qblGit(t, dir, "checkout", "-q", "main")
+			},
+			want: "strand posse/developer-posse-a-1",
+		},
+		{
+			// The other half of condition 4: a record that HAS landed is not
+			// a strand, so a tidy session does not cost the skip.
+			name: "4 · a landed session branch is not a strand", commits: prose,
+			setup: func(t *testing.T, dir string) {
+				qblGit(t, dir, "checkout", "-q", "-b", "posse/developer-posse-a-1")
+				vaCommitPaths(t, dir, 9, vaProseCommit{"a-1: more notes", []string{"docs/notes.d/a-1-more.md"}})
+				qblGit(t, dir, "config", "branch.posse/developer-posse-a-1.posseBead", "a-1")
+				qblGit(t, dir, "config", "branch.posse/developer-posse-a-1.posseBase", "main")
+				qblGit(t, dir, "checkout", "-q", "main")
+				qblGit(t, dir, "merge", "-q", "--ff-only", "posse/developer-posse-a-1")
+			},
+			wantSkip: true, want: "prose-only (2 commits; ADR 0006 §3a)",
+		},
+		// Doubt files, and names itself.
+		{name: "git could not say", noRepo: true, want: "git could not say"},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			dir := t.TempDir()
+			if !tc.noRepo {
+				vaPathRepo(t, dir, tc.commits...)
+				if tc.setup != nil {
+					tc.setup(t, dir)
+				}
+			}
+			labels := tc.labels
+			if labels == nil {
+				labels = []string{"code"}
+			}
+			closed := time.Date(2026, 12, 26, 9, 20, 6, 0, time.UTC)
+			is := BdIssue{ID: "a-1", Title: "t", CloseReason: "DONE", Labels: labels, ClosedAt: &closed}
+			reason, skip := verifySkipReason(dir, is)
+			if skip != tc.wantSkip {
+				t.Errorf("skip = %v, want %v (reason %q)", skip, tc.wantSkip, reason)
+			}
+			if reason != tc.want {
+				t.Errorf("reason = %q, want %q", reason, tc.want)
+			}
+		})
+	}
+}
+
+// A prose-only close under `verify_skip: prose` files NOTHING, says so on
+// stdout, and leaves its record as a comment on the close — the only record
+// there is, since there is no bead to find it by. The watermark passes it:
+// a skip is a handled candidate.
+func TestVerifyAfterSkipsAProseOnlyClose(t *testing.T) {
+	t.Parallel()
+	b, fake := newTestBackend(t)
+	a := b.App
+	closed := "2026-12-26T09:20:06-04:00"
+	repo := vaRepo(t, a, closedList("a-1", `["code"]`, closed), "verify_skip: prose")
+	vaPathRepo(t, repo, vaProseCommit{"a-1: the notes fragment", []string{"docs/notes.d/a-1.md"}})
+	writeVerifyWatermark(a.verifyWatermarkPath(repo), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+
+	n, out, errs := vaRun(t, a, testBd(t))
+	if n != 0 {
+		t.Fatalf("filed %d verify beads for a prose-only close, want 0 (stderr: %s)", n, errs)
+	}
+	if want := "no verify bead: prose-only (1 commit; ADR 0006 §3a)"; !strings.Contains(out, want) {
+		t.Errorf("stdout does not say why the close was skipped (%q):\n%s", want, out)
+	}
+	calls := bdCalls(t, fake)
+	if strings.Contains(calls, "create verify:") {
+		t.Errorf("a verify bead was filed for a skipped close:\n%s", calls)
+	}
+	if want := "verify skipped: prose-only (1 commit; ADR 0006 §3a)"; !strings.Contains(calls, want) {
+		t.Errorf("the skip left no record on the close (%q):\n%s", want, calls)
+	}
+	// The watermark passes a handled candidate, so the close is never
+	// re-examined — which is exactly why every uncertainty above files.
+	mark, ok := readVerifyWatermark(a.verifyWatermarkPath(repo))
+	if !ok {
+		t.Fatal("no watermark after the pass")
+	}
+	if want := time.Date(2026, 12, 26, 9, 20, 6, 0, time.FixedZone("", -4*3600)); !mark.Equal(want) {
+		t.Errorf("watermark = %s, want the skipped close's time %s", mark, want)
+	}
+}
+
+// The skip's record is the comment, so a comment that did not land leaves the
+// close PENDING (§3a, ADR 0073) — never silently unverified. The second pass,
+// with the write working, skips it and the watermark thaws.
+func TestVerifyAfterSkipHoldsTheWatermarkWhenItsRecordDoesNotLand(t *testing.T) {
+	t.Parallel()
+	b, fake := newTestBackend(t)
+	a := b.App
+	closed := "2026-12-26T09:20:06-04:00"
+	repo := vaRepo(t, a, closedList("a-1", `["code"]`, closed), "verify_skip: prose")
+	vaPathRepo(t, repo, vaProseCommit{"a-1: the notes fragment", []string{"docs/notes.d/a-1.md"}})
+	frozen := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	writeVerifyWatermark(a.verifyWatermarkPath(repo), frozen)
+	// ADR 0073's shape for this verb: exit 0, nothing wrong on the wire, and
+	// the comment never actually lands. Only the read-back can see it.
+	if err := os.WriteFile(filepath.Join(repo, "fake-comment-lost"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	n, out, errs := vaRun(t, a, testBd(t))
+	if n != 0 {
+		t.Fatalf("filed %d, want 0", n)
+	}
+	if strings.Contains(out, "no verify bead: prose-only") {
+		t.Errorf("stdout claimed a skip whose own record did not land:\n%s", out)
+	}
+	if !strings.Contains(errs, "stays pending") {
+		t.Errorf("the lost record was not reported:\n%s", errs)
+	}
+	if mark, _ := readVerifyWatermark(a.verifyWatermarkPath(repo)); !mark.Equal(frozen) {
+		t.Fatalf("watermark advanced to %s past a close whose skip was never recorded — "+
+			"nothing would ever look at it again", mark)
+	}
+	// Pending is not filed: the retry is the next pass's, so this pass must
+	// not have hedged by filing the bead as well.
+	if calls := bdCalls(t, fake); strings.Contains(calls, "create verify:") {
+		t.Errorf("the failed skip filed a verify bead too:\n%s", calls)
+	}
+
+	// Pass two, with the write landing: the same four conditions are read
+	// again and the close is skipped for real.
+	os.Remove(filepath.Join(repo, "fake-comment-lost"))
+	os.Remove(filepath.Join(fakeDirOf(t), "bd-calls.log"))
+	n, out, errs = vaRun(t, a, testBd(t))
+	if n != 0 {
+		t.Fatalf("second pass filed %d, want 0 (stderr: %s)", n, errs)
+	}
+	if !strings.Contains(out, "no verify bead: prose-only (1 commit; ADR 0006 §3a)") {
+		t.Errorf("the retry did not skip:\n%s", out)
+	}
+	if mark, _ := readVerifyWatermark(a.verifyWatermarkPath(repo)); mark.Equal(frozen) {
+		t.Errorf("the watermark never thawed — a close whose comment failed once would hold it forever")
+	}
+}
+
+// OFF IS OFF: the same prose-only close that skips above is filed exactly as
+// it always was, and the whole of the difference §3a makes to that filing is
+// one line. The strip-and-compare is what says "one line and nothing else" —
+// an assertion on the line alone would pass over a section that had quietly
+// lost its commit trail.
+func TestVerifyAfterSkipOffFilesEverythingAndAddsOneLine(t *testing.T) {
+	t.Parallel()
+	b, fake := newTestBackend(t)
+	a := b.App
+	closed := "2026-12-26T09:20:06-04:00"
+	repo := vaRepo(t, a, closedList("a-1", `["code"]`, closed))
+	vaPathRepo(t, repo, vaProseCommit{"a-1: the notes fragment", []string{"docs/notes.d/a-1.md"}})
+	writeVerifyWatermark(a.verifyWatermarkPath(repo), time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC))
+
+	n, out, errs := vaRun(t, a, testBd(t))
+	if n != 1 {
+		t.Fatalf("filed %d with verify_skip absent, want 1 — off must be off (stderr: %s)", n, errs)
+	}
+	if strings.Contains(out, "no verify bead") {
+		t.Errorf("a close was skipped with verify_skip absent:\n%s", out)
+	}
+	if calls := bdCalls(t, fake); !strings.Contains(calls, "verify rule: skip off") {
+		t.Errorf("the filed bead does not say which rule decided it:\n%s", calls)
+	}
+
+	// One line, and only that line. Two renderings of the same section, one
+	// with no reason recorded (verify_skip off) and one with a reason: strip
+	// the rule line from each and the bytes must be identical.
+	closedAt := time.Date(2026, 12, 26, 9, 20, 6, 0, time.UTC)
+	is := BdIssue{ID: "a-1", Title: "t", CloseReason: "DONE", Labels: []string{"code"}, ClosedAt: &closedAt}
+	off := b.App.verifySection(repo, is, verifyCloser(is), nil)
+	armed := b.App.verifySection(repo, is, verifyCloser(is), map[string]string{"a-1": "touches internal/posse/gates.go"})
+	strip := func(s string) string {
+		var keep []string
+		for _, l := range strings.Split(s, "\n") {
+			if strings.HasPrefix(l, "- verify rule: ") {
+				continue
+			}
+			keep = append(keep, l)
+		}
+		return strings.Join(keep, "\n")
+	}
+	if strip(off) != strip(armed) {
+		t.Errorf("§3a changed more than one line of the section:\noff:\n%s\narmed:\n%s", off, armed)
+	}
+	if off == armed {
+		t.Fatalf("the rule line is not in the section at all — strip() removed nothing:\n%s", off)
+	}
+	if got := strings.Count(off, "\n- verify rule: "); got != 1 {
+		t.Errorf("the section carries %d rule lines, want exactly 1:\n%s", got, off)
+	}
+	if !strings.Contains(off, "- verify rule: skip off\n") {
+		t.Errorf("an unrecorded close does not read as `skip off`:\n%s", off)
+	}
+	if !strings.Contains(armed, "- verify rule: touches internal/posse/gates.go\n") {
+		t.Errorf("the recorded reason is not the line:\n%s", armed)
+	}
+}
+
+// A batch says which rule decided EACH of its closes: the reasons differ per
+// close, so one line per section and not one per bead.
+func TestVerifySkipRuleLineIsPerSectionInABatch(t *testing.T) {
+	t.Parallel()
+	b, _ := newTestBackend(t)
+	closed := time.Date(2026, 12, 26, 9, 20, 6, 0, time.UTC)
+	group := []BdIssue{
+		{ID: "a-1", Title: "first", Labels: []string{"code"}, ClosedAt: &closed},
+		{ID: "a-2", Title: "second", Labels: []string{"code", "security"}, ClosedAt: &closed},
+	}
+	desc := b.App.verifyGroupDescription(t.TempDir(), group, map[string]string{
+		"a-1": "no own commit", "a-2": "label security",
+	})
+	for _, want := range []string{"- verify rule: no own commit\n", "- verify rule: label security\n"} {
+		if !strings.Contains(desc, want) {
+			t.Errorf("batched description is missing %q:\n%s", want, desc)
+		}
+	}
+	if got := strings.Count(desc, "- verify rule: "); got != len(group) {
+		t.Errorf("%d rule lines over %d sections:\n%s", got, len(group), desc)
+	}
+}
+
+// A value this cannot read is NAMED and reads as off. The direction is the
+// point: the unreadable value is the one that would have ARMED a control
+// suppressor, so a typo for `prose` verifies everything and says so.
+func TestVerifySkipRefusesAValueItCannotRead(t *testing.T) {
+	t.Parallel()
+	b, _ := newTestBackend(t)
+	a := b.App
+	for _, tc := range []struct{ raw, want string }{
+		{"", VerifySkipOff},
+		{"verify_skip: off", VerifySkipOff},
+		{"verify_skip: prose", VerifySkipProse},
+		{"verify_skip: Prose", VerifySkipOff},
+		{"verify_skip: tests", VerifySkipOff},
+		{"verify_skip: true", VerifySkipOff},
+	} {
+		t.Run(tc.raw, func(t *testing.T) {
+			if err := os.WriteFile(a.ConfigPath, []byte(tc.raw+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			var errw strings.Builder
+			got := a.verifySkip(&errw)
+			if got != tc.want {
+				t.Errorf("verifySkip(%q) = %q, want %q", tc.raw, got, tc.want)
+			}
+			// A value this reader REFUSED has to be named; one it accepted,
+			// and an absent key, must say nothing at all.
+			refused := tc.raw != "" && !strings.HasSuffix(tc.raw, " "+got)
+			named := strings.Contains(errw.String(), "verify_skip")
+			if refused && !named {
+				t.Errorf("%q was read as off in silence: %q", tc.raw, errw.String())
+			}
+			if !refused && named {
+				t.Errorf("%q was named on errw although it is a value: %q", tc.raw, errw.String())
+			}
+		})
+	}
+}
+
+// §3a's path set, as a predicate, over the paths this tree actually holds.
+// The negative rows are the widenings that were priced and rejected — the
+// table in the ADR's Consequences — so a later hand reaching for `*.md` has
+// to delete an assertion that says why not.
+func TestVerifyProsePathIsExactlyTheTwoPlaces(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		path string
+		want bool
+	}{
+		{"docs/notes.d/ranger-base-3yitq.md", true},
+		{"docs/notes.d/sub/deeper.md", true}, // ** is any depth
+		{"docs/notes.d/index.md", true},
+		{"docs/adr/0006-handoff-shapes.md", true},
+		{".beads/issues.jsonl", true}, // ignored, not allowed
+		{"docs/notes.d", false},       // the directory itself is not a fragment
+		{"docs/adr/drafts/0099.md", false},
+		{"docs/adr/0006.png", false},
+		{"docs/adr", false},
+		{"docs/runbooks/push-hold-park.md", false},
+		{"AGENTS.md", false},
+		{"NOTES.md", false},
+		{"CHANGELOG.md", false},
+		{"examples/agents/developer.md", false},
+		{"examples/config.yaml", false},
+		{"internal/posse/verifyafter.go", false},
+		{"internal/posse/verifyafter_test.go", false},
+		{"Makefile", false},
+		{"", false},
+		// A path git had to quote matches nothing, which files.
+		{`"docs/notes.d/ranger-base-\303\274.md"`, false},
+	} {
+		if got := verifyProsePath(tc.path); got != tc.want {
+			t.Errorf("verifyProsePath(%q) = %v, want %v", tc.path, got, tc.want)
+		}
+	}
+}
+
+// Condition 2's boundary, as a unit: `<id>: …` is the house's provenance
+// spelling and `a-12:` is another bead's.
+func TestVerifySubjectOwnsNeedsTheWholeID(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		subject, id string
+		want        bool
+	}{
+		{"a-1: the fragment", "a-1", true},
+		{"a-1 the fragment", "a-1", true},
+		{"a-1", "a-1", true},
+		{"a-12: the fragment", "a-1", false},
+		{"a-1x: the fragment", "a-1", false},
+		{"a-1-b: the fragment", "a-1", false},
+		{"a-1.2: the fragment", "a-1", false},
+		{"a-1_b: the fragment", "a-1", false},
+		{"fix a-1: the fragment", "a-1", false}, // cites, does not own
+		{"ranger-base-3yitq: §3a", "ranger-base-3yitq", true},
+		{"", "a-1", false},
+		{"a-1: x", "", false},
+	} {
+		if got := verifySubjectOwns(tc.subject, tc.id); got != tc.want {
+			t.Errorf("verifySubjectOwns(%q, %q) = %v, want %v", tc.subject, tc.id, got, tc.want)
+		}
+	}
+}
+
+// A close at the depth bound that shipped only prose SKIPS rather than
+// escalating (§3a: "a later-round close that shipped only prose skips like
+// any other"). There is nothing for an operator to decide about a notes
+// fragment, and the skip is also what keeps the chain walk's bd reads from
+// being spent on it.
+func TestVerifyAfterSkipsAProseCloseAtTheChainBound(t *testing.T) {
+	t.Parallel()
+	b, fake := newTestBackend(t)
+	a := b.App
+	repo, leaf, _ := vaChainRepo(t, a, 3, "verify_chain_max: 3", "verify_skip: prose", "operator: boss")
+	vaPathRepo(t, repo, vaProseCommit{leaf + ": the notes fragment", []string{"docs/notes.d/" + leaf + ".md"}})
+
+	n, out, errs := vaRun(t, a, testBd(t))
+	if n != 0 {
+		t.Fatalf("filed %d, want 0 (stderr: %s)", n, errs)
+	}
+	if !strings.Contains(out, "no verify bead: prose-only") {
+		t.Errorf("a prose close at the bound did not skip:\n%s", out)
+	}
+	if calls := bdCalls(t, fake); strings.Contains(calls, verifyChainStuckPrefix) {
+		t.Errorf("a notes fragment was escalated to the operator:\n%s", calls)
 	}
 }
