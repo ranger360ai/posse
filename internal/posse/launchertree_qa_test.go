@@ -24,6 +24,7 @@ package posse
 // be confused for each other.
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
@@ -126,8 +127,14 @@ func TestQALauncherTreeRootIsComparedAsComposedNotResolved(t *testing.T) {
 	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.Symlink(elsewhere, roots[0]); err != nil {
-		t.Fatal(err)
+	// BOTH roots, because the refusal names the first root it meets: with
+	// one real directory left under the state dir, a resolved root would
+	// still be refused THROUGH that one, and this pin would red for the
+	// message rather than for the hole.
+	for i, r := range roots {
+		if err := os.Symlink(filepath.Join(elsewhere, fmt.Sprintf("r%d", i)), r); err != nil {
+			t.Fatal(err)
+		}
 	}
 	f.ag.Writable = []string{state}
 	if _, err := f.a.bwrapRender(f.ag, f.rt, f.dir, f.gates); err == nil || !strings.Contains(err.Error(), roots[0]) {
