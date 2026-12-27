@@ -51,6 +51,7 @@ import (
 	"encoding/hex"
 	"os"
 	"path/filepath"
+	"strings"
 )
 
 // hookSightingsRel is the directory under posseCacheDir() that holds them.
@@ -65,6 +66,81 @@ const hookSightingsRel = "hook-sightings"
 // directory in.
 const hookSightingSuffix = ".sighting"
 
+// hookSightingsMax bounds ONE read of the store (ADR 0092 D10.3), and the
+// report says so when it binds — the walk arm's `Capped` rule, one source
+// over, and for the walk's reason: a bound nobody can see is a partial
+// reading that looks complete.
+//
+// 256 is a bound and not a measured size. One record is one REPO, so it is
+// the count of distinct clones whose hooks have called this binary on one
+// box, which was six at the census D10 rests on (MEASURED 2026-12-26,
+// ranger-base-pk2fu) — but the store is write-granted to every caged seat
+// (homeCacheGrants), so the number that matters is not how many repos this
+// box has, it is how many records a process that is not the operator can
+// make. The cap is what keeps the per-record identity probe from being an
+// unbounded cost a seat can buy for the governance ticker.
+const hookSightingsMax = 256
+
+// readHookSightings reads the store back: one working tree per record, in
+// record-name order, capped at hookSightingsMax with `capped` saying whether
+// the cap bound.
+//
+// It takes the directory rather than resolving it, because its one caller
+// resolves it through an App seam (App.HookSightingsDir) that exists so the
+// readers in one test binary do not sweep one another's records. "" reads
+// nothing, which is hookSightingsDir's own answer in a scrubbed environment.
+//
+// EVERY ERROR IS DROPPED, as it is on the writing side and for a narrower
+// reason: a store that cannot be listed or a record that cannot be read is
+// an ABSENT hint, and this source's whole contract is that a hint missing
+// costs a reading and never a verdict. The reader that calls this re-derives
+// everything from the line it gets back (sweepSighted), so a garbled record
+// buys at most a probe of a directory that is not a repo.
+//
+// `os.ReadDir` returns its entries sorted by filename, which is what makes
+// the cap take a stable set rather than whatever order the filesystem hands
+// back — a cap that drops a different record each pass would make G12's rows
+// flicker on a ticker.
+//
+// The suffix filter is also what skips a write caught mid-rename: the
+// writer's temp file carries a LEADING dot and no trailing suffix, so a
+// half-written record is invisible here whatever order the listing is in.
+func readHookSightings(store string) (trees []string, capped bool) {
+	if store == "" {
+		return nil, false
+	}
+	ents, err := os.ReadDir(store)
+	if err != nil {
+		return nil, false
+	}
+	var names []string
+	for _, e := range ents {
+		if e.IsDir() || !strings.HasSuffix(e.Name(), hookSightingSuffix) {
+			continue
+		}
+		names = append(names, e.Name())
+	}
+	if len(names) > hookSightingsMax {
+		names, capped = names[:hookSightingsMax], true
+	}
+	for _, n := range names {
+		b, err := os.ReadFile(filepath.Join(store, n))
+		if err != nil {
+			continue
+		}
+		// The FIRST line and nothing else. The record holds one line
+		// today; reading only the first is what keeps a record that grows
+		// a second one — or a truncated write a reader caught between a
+		// rename that is not atomic on somebody's filesystem — from
+		// becoming a path with a newline in it.
+		line, _, _ := strings.Cut(string(b), "\n")
+		if line = strings.TrimSpace(line); line != "" {
+			trees = append(trees, line)
+		}
+	}
+	return trees, capped
+}
+
 // hookSightingsDir is where the records live, or "" when this process has no
 // cache dir to name (a scrubbed environment: posseCacheDir's own answer, and
 // ExpandTilde's reason for it — an invented home makes every absolute path a
@@ -75,6 +151,17 @@ func hookSightingsDir() string {
 		return ""
 	}
 	return filepath.Join(c, hookSightingsRel)
+}
+
+// hookSightingsStore is the directory the READER reads: the App's seam when
+// it carries one, else the box's own store. The writer has no App — it runs
+// inside the process a hook execs — so the seam binds one side only, which
+// is all a test binary that shares a $HOME needs (App.HookSightingsDir).
+func (a *App) hookSightingsStore() string {
+	if a != nil && a.HookSightingsDir != "" {
+		return a.HookSightingsDir
+	}
+	return hookSightingsDir()
 }
 
 // hookSightingName keys a record on the REPO and not on the tree: sha256 of

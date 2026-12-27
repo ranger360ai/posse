@@ -62,6 +62,19 @@ import (
 // arm, and not this sweep, that says what the declared list misses — and it
 // has a stated scope of its own, named on every run, because a root list is
 // one more thing posse was told about.
+//
+// AND SINCE ranger-base-aabw9 A THIRD (ADR 0092 D10.2-D10.4, sweepSighted),
+// which is the first one that is not a list at all. Both arms above are
+// scoped to something posse was TOLD — a config key, a search root — so a
+// checkout on neither is read by neither, and MEASURED 2026-12-26
+// (ranger-base-pk2fu) one such checkout on this box carried an old-render
+// pre-push that no instance's `posse status` named. The third arm needs no
+// list because a posse hook is not inert text: it execs this binary from
+// inside the repo it guards, and the two verbs it execs write down the tree
+// they ran in (hooksighting.go). The copies this file is looking for report
+// themselves. It is also the only arm whose input is UNTRUSTED — the record
+// store is write-granted to every caged seat — so it re-derives everything
+// and raises a row only for a slot that is ours and is not this render.
 
 // HookWallRepo is one configured repo's verdict.
 type HookWallRepo struct {
@@ -100,12 +113,17 @@ type HookWallFinding struct {
 // wrong slot the day one of the two grows an entry the other does not.
 // A line with no slot beside it keeps the line and names no slot, which is
 // the honest rendering of that bug rather than a guess at which slot it was.
-func (r HookWallRepo) Findings() []HookWallFinding {
-	out := make([]HookWallFinding, 0, len(r.Degraded))
-	for i, line := range r.Degraded {
+func (r HookWallRepo) Findings() []HookWallFinding { return hookWallFindings(r.Slots, r.Degraded) }
+
+// hookWallFindings is that zip, written once because two of the three
+// sources now expose it and a second copy of the index arithmetic is a
+// second place to get it wrong.
+func hookWallFindings(slots, degraded []string) []HookWallFinding {
+	out := make([]HookWallFinding, 0, len(degraded))
+	for i, line := range degraded {
 		f := HookWallFinding{Line: line}
-		if i < len(r.Slots) {
-			f.Slot = r.Slots[i]
+		if i < len(slots) {
+			f.Slot = slots[i]
 		}
 		out = append(out, f)
 	}
@@ -135,6 +153,39 @@ type HookWallUndeclared struct {
 	Degraded []string
 }
 
+// HookWallSighted is one repo that reported ITSELF (ADR 0092 D10.2): a hook
+// of it called this binary, the verb wrote a record, and re-probing that
+// repo found a slot that is ours and is not this binary's render.
+//
+// It is the only one of the three sources that reaches a checkout no list
+// names — no `beads_visibility:` key, no working tree under a walked root —
+// which is the hole MEASURED on this box at ranger-base-pk2fu. And it is the
+// only one whose INPUT is untrusted, so everything in this struct is
+// re-derived: the record contributes a path to look at and nothing else.
+type HookWallSighted struct {
+	// Dir is the repo root, resolved from the record's tree the way
+	// clonescan.go resolves one (repoRootOfTree), so a record written by a
+	// linked worktree names the clone whose hooks dir the verdict is about.
+	Dir string
+	// Tree is the working tree the record named — the record's whole
+	// content, kept because HOW this repo is reached is the half of the
+	// finding a reader cannot guess, exactly as it is for the walk arm.
+	Tree string
+	// Slots and Degraded are index for index, with the meaning they have on
+	// HookWallRepo. Both are empty for every repo that raised nothing, and
+	// such a repo is not in the sweep at all: an uninstalled slot, a foreign
+	// hook and an absent directory are D10.2's named exclusions.
+	Slots    []string
+	Degraded []string
+}
+
+// Findings joins Degraded with Slots, as HookWallRepo.Findings does and for
+// its reason: the governance row keys on the slot, and an index arithmetic
+// at the call site is a row keyed on the wrong one.
+func (u HookWallSighted) Findings() []HookWallFinding {
+	return hookWallFindings(u.Slots, u.Degraded)
+}
+
 // HookWallSweep is what one pass over the configured repos found.
 type HookWallSweep struct {
 	Repos    []HookWallRepo
@@ -154,6 +205,23 @@ type HookWallSweep struct {
 	// were measured and carry at least one degraded slot.
 	Undeclared []HookWallUndeclared
 	Unwalled   int
+
+	// Sighted is the THIRD source (ADR 0092 D10.2-D10.4), kept apart from
+	// Repos and Undeclared because what may be done with it is different:
+	// a sighting is a hint, so it raises a row only for a slot that is ours
+	// and stale, and it reaches no command line — D9's install note still
+	// reads Repos alone (upgradeHookWallRepos).
+	//
+	// Read on BOTH asks, where the walk arm runs only on l3AskBoth. The
+	// source is a bounded directory listing rather than a filesystem walk,
+	// so the price on the governance ticker is one identity probe per
+	// record — what a declared repo already pays per tick — and the ticker
+	// is the reader D10.3 is for.
+	Sighted []HookWallSighted
+	// SightedRead is how many records the read saw; SightedCapped says it
+	// stopped at hookSightingsMax, so this reading is partial.
+	SightedRead   int
+	SightedCapped bool
 }
 
 // SweepHookWall asks the ADR 0023 question — identity at the dispatch path,
@@ -233,7 +301,117 @@ func (a *App) sweepHookWall(ask l3Ask) HookWallSweep {
 		s.Repos = append(s.Repos, r)
 	}
 	a.sweepUndeclared(&s, seen, ask)
+	a.sweepSighted(&s, seen)
 	return s
+}
+
+// sweepSighted is the third source (ADR 0092 D10.2-D10.4): the repos whose
+// own hooks have called this binary and left a record saying so.
+//
+// WHY IT NEEDS NO LIST. The two arms above are lists somebody was told —
+// `beads_visibility:` keys and the roots clonescan.go walks — and a checkout
+// on neither is read by neither, which is not hypothetical: MEASURED
+// 2026-12-26 (ranger-base-pk2fu), one such checkout on this box carried an
+// old-render posse pre-push and no instance's `posse status` named it. A
+// posse hook is not inert text, though. It execs this binary from inside the
+// repo it guards, and since ranger-base-i4c9y and ranger-base-ihp7y the two
+// verbs it execs write down the tree they ran in (hooksighting.go). So the
+// copies G12 is looking for have already told it where they are.
+//
+// AND THE RECORD IS A HINT, NEVER A VERDICT. `~/.cache/posse` is
+// write-granted to every caged seat, so a record is a path a same-uid
+// process can choose. Everything below re-derives: the repo root from the
+// tree (repoRootOfTree, the walk arm's own resolution), the managed-hooks
+// question (ADR 0052 D1), and the identity probe. What a plant can buy is a
+// read-only probe of a directory, and a ROW only when that directory already
+// holds a posse-marked hook whose bytes are not ours
+// (l3Verdict.oursNotThisRender, which carries the exclusions). That is the
+// bar the walk arm already accepts for anything under the worktree root.
+//
+// `declared` is the sweep's own dedup list, and the walk's repos are added
+// to it here: a repo either of the arms above has judged is not judged again
+// from a hint, because the same finding under two headings reads as two.
+//
+// ON BOTH ASKS, unlike sweepUndeclared. The gate there is cost — a
+// filesystem walk of an operator-named root on a 30s ticker — and this
+// source has no walk in it: a bounded listing of one directory, then one
+// identity probe per record, which is the price one declared repo already
+// pays per tick. The identity probe and not the pair, on both asks, for
+// sweepUndeclared's reason: the behavior half asks whether THIS BINARY's
+// renderer still refuses, which is identical in every repo and is asked
+// once per sweep above.
+func (a *App) sweepSighted(s *HookWallSweep, declared []string) {
+	trees, capped := readHookSightings(a.hookSightingsStore())
+	s.SightedRead, s.SightedCapped = len(trees), capped
+	seen := append([]string(nil), declared...)
+	for _, c := range s.Scan.Repos {
+		seen = append(seen, c.Dir)
+	}
+	for _, tree := range trees {
+		// absResolve and not ExpandTilde: the writer records an absolute
+		// resolved path, so a `~` here is a directory literally named
+		// that, and expanding it would be this reader inventing a home
+		// for a value it does not trust.
+		t := absResolve(tree)
+		dir := absResolve(repoRootOfTree(t))
+		if anySamePath(seen, dir) {
+			continue
+		}
+		// Recorded as seen BEFORE the probe, and whatever the probe says:
+		// two records can resolve to one root (a tree that moved, a repo
+		// re-cloned over the same path), and the second must not buy a
+		// second probe or a second row.
+		seen = append(seen, dir)
+		if st, err := os.Stat(dir); err != nil || !st.IsDir() {
+			// D10.2: an absent directory raises nothing. A hook that ran
+			// and whose repo is now gone is a removal, and a removal is
+			// not a degraded wall.
+			//
+			// THIS STAT IS A COST GUARD AND NOT THE FENCE, and saying so
+			// is the honest reading: MEASURED 2026-12-27 (mutant M10,
+			// docs/notes.d/ranger-base-aabw9.md), deleting it leaves every
+			// pin in this bead green, because managedHooksDir and the
+			// probe both answer "not a repo" for a path that is not there
+			// and the row is dropped two steps later. What it buys is the
+			// two git subprocesses those steps would spend, per record,
+			// per tick — and dead records are the store's STEADY STATE,
+			// not an edge: a scratch clone's record outlives the clone,
+			// and nothing prunes.
+			continue
+		}
+		if m, err := managedHooksDir(dir); err == nil && m.Managed {
+			// ADR 0052 D1, for the declared sweep's reason exactly: posse
+			// writes nothing at a managed hooks path, so there is no copy
+			// of ours there to be stale and a row would prescribe the one
+			// write that ADR forbids. Not even a skip row — a hint is not
+			// owed an accounting, and the arithmetic readers do here is
+			// the declared list's.
+			continue
+		}
+		p := a.probeL3HooksAsk(dir, true, nil, l3AskIdentity)
+		if !p.Repo {
+			continue
+		}
+		u := HookWallSighted{Dir: dir, Tree: t}
+		// The probe's own degraded line, byte for byte, and NOT through
+		// hookWallLine: that wrapper exists to re-word an UNINSTALLED slot
+		// into "run install-hooks <repo>", and an uninstalled slot cannot
+		// reach here at all — it is one of D10.2's exclusions. A wrapper
+		// whose only branch is unreachable would read as a case this arm
+		// handles.
+		if p.CommitGuardVerdict.oursNotThisRender() {
+			u.Slots = append(u.Slots, "prepare-commit-msg")
+			u.Degraded = append(u.Degraded, p.CommitGuardDegraded)
+		}
+		if p.PrePushVerdict.oursNotThisRender() {
+			u.Slots = append(u.Slots, "pre-push")
+			u.Degraded = append(u.Degraded, p.PrePushDegraded)
+		}
+		if len(u.Degraded) == 0 {
+			continue
+		}
+		s.Sighted = append(s.Sighted, u)
+	}
 }
 
 // sweepUndeclared is the arm that can disagree with the declared list
@@ -335,6 +513,16 @@ func hookWallLine(hooks, slot, repo, degraded string, v l3Verdict) string {
 // with no `beads_visibility:` block has made no claim for this to check, and a
 // line about it in every promote and every watch loop is noise about nothing.
 //
+// THAT SILENCE NOW COVERS THE SIGHTED ARM TOO, and it is stated rather than
+// fenced (ADR 0092 D10.3). A sighting is a box-wide fact and does not depend
+// on this instance declaring anything, so an instance with no
+// `beads_visibility:` at all prints nothing here about a sighted stale wall
+// — while its `posse status` G12 row names it, which is where D10.3 puts the
+// reading and the surface whose whole question is "does anything need a
+// human". The alternative is a promote epilogue and a watch preamble in an
+// instance that configured neither list, which is the noise this early
+// return was written against.
+//
 // where names the caller in the clean line, because the whole point of this
 // bead is that the check now fires somewhere; a reader who cannot tell it ran
 // is back to trusting that it did.
@@ -355,7 +543,7 @@ func (a *App) ReportHookWall(w io.Writer, where string) bool {
 		// gone is exactly where the repos nobody declared are the whole of
 		// what is left to say.
 		reportUndeclared(w, where, s)
-		return s.Unwalled > 0
+		return s.Unwalled > 0 || len(s.Sighted) > 0
 	}
 	if s.Measured > 0 {
 		if s.Findings == 0 {
@@ -411,7 +599,7 @@ func (a *App) ReportHookWall(w io.Writer, where string) bool {
 		}
 	}
 	reportUndeclared(w, where, s)
-	return s.Findings > 0 || s.Unwalled > 0
+	return s.Findings > 0 || s.Unwalled > 0 || len(s.Sighted) > 0
 }
 
 // hookWallSkipRows prints one row per declared repo the sweep did not measure
@@ -454,6 +642,10 @@ func hookWallSkipRows(w io.Writer, s HookWallSweep) {
 // sweep.
 func reportUndeclared(w io.Writer, where string, s HookWallSweep) {
 	if !s.Scanned {
+		// The identity sweep does not walk (sweepUndeclared's cost gate),
+		// but it DOES read sightings, so the third arm still has something
+		// to say and is not the walk's to suppress.
+		reportSighted(w, where, s)
 		return
 	}
 	var roots []string
@@ -509,13 +701,18 @@ func reportUndeclared(w io.Writer, where string, s HookWallSweep) {
 		scope += fmt.Sprintf("; %d directory path(s) under them could NOT be read, starting at %s", n, AbbrevHome(s.Scan.Unreadable[0]))
 	}
 	// The sentence that carries the residual, on every run and in both
-	// branches: a root list is one more thing posse was told about, so this
-	// arm's own blind spot is the clone that has no working tree under any
-	// of them.
-	const blind = "a clone with no working tree under a walked root is seen by nothing here; config `clone_roots:` adds roots"
+	// branches. It used to be this arm's own blind spot — "a clone with no
+	// working tree under a walked root is seen by nothing here" — and
+	// ADR 0092 D10.4 narrows it, because such a clone IS read now when one
+	// of its own hooks has called this binary. What is left is the
+	// intersection of all three sources' silences, and it is said in one
+	// place (hookWallResidual) so the report and the install note cannot
+	// drift into two claims.
+	blind := hookWallResidual()
 
 	if len(s.Undeclared) == 0 {
 		fmt.Fprintf(w, "hook wall · undeclared (%s): no repo outside config beads_visibility: holds a working tree under the walked roots — %s. %s\n", where, scope, blind)
+		reportSighted(w, where, s)
 		return
 	}
 	fmt.Fprintf(w, "hook wall · undeclared (%s): %d repo(s) outside config beads_visibility: hold working trees under the walked roots — %d carrying no wall of ours\n", where, len(s.Undeclared), s.Unwalled)
@@ -539,4 +736,66 @@ func reportUndeclared(w io.Writer, where string, s HookWallSweep) {
 	fmt.Fprintf(w, "  nothing declared these repos, so neither route installs in them: the launcher installs into the repo of a session's own launch dir, and the sweep above reads config beads_visibility:.\n"+
 		"  the verdicts here are IDENTITY ONLY — whether a wall of ours is installed, not whether this binary's render still refuses, which the sweep above asks once for the binary.\n"+
 		"  %s. %s\n", scope, blind)
+	reportSighted(w, where, s)
+}
+
+// hookWallResidual is what NONE of G12's three sources reaches (ADR 0092
+// D10.4), in one sentence and in one place.
+//
+// ONE PLACE because it is said in three: the undeclared arm's clean line,
+// that arm's finding footer, and `posse upgrade`'s hook-wall note
+// (hookWallScopeSentence). Three wordings of one residual are three
+// different claims the day one of them is edited, and this residual's whole
+// job is to be the sentence a reader trusts about what was NOT read.
+//
+// It is an intersection, which is why it reads as a list of conditions all
+// holding at once. A checkout declared by any home is read by that home's
+// sweep; one with a working tree under a walked root is read by the walk;
+// and one whose own hook has called this binary since the writer shipped is
+// read by its sighting. What is left over is a checkout that is none of the
+// three — and the four ways the third can fail are named, because each has
+// a different answer and only the operator can tell which one they are
+// looking at.
+func hookWallResidual() string {
+	return "a checkout is read by NONE of the three sources only when all of these hold at once: no home declares it, it has no working tree under a walked root, and no hook of it has called this binary since the writer shipped — " +
+		"because its copies predate the calls that writer rides in (the pre-push's since ranger-base-i4c9y; the commit guard's since ranger-base-ihp7y, and then only where the repo is stamped public), " +
+		"or no hook of it has run at all since, or the record's write was refused (no posse on PATH, a cage granting no cache dir, a container seat with its own $HOME); " +
+		"config `clone_roots:` adds roots and still covers the predating copies"
+}
+
+// reportSighted prints the third source (ADR 0092 D10.2-D10.4): repos that
+// reported THEMSELVES, by a hook of theirs calling this binary.
+//
+// SILENT WHEN IT FOUND NOTHING, and that is the one place this arm does not
+// copy the walk arm's "state your own coverage" rule. The walk's scope is a
+// root list, a depth and a set of exclusions that a reader can act on by
+// editing config; this arm's scope is the sentence above, which the walk arm
+// already prints on every run in both of its branches — so a second copy
+// under its own heading would be the same residual said twice, in a report
+// whose whole failure mode is a reader who stops at the clean line.
+//
+// Its heading is its own (`hook wall · sighted`) for the reason the walk
+// arm's is: the watch preamble is pinned to sweep ONCE per loop by counting
+// the `hook wall (` heading, and an arm wearing that spelling reads as a
+// second sweep.
+func reportSighted(w io.Writer, where string, s HookWallSweep) {
+	if len(s.Sighted) == 0 {
+		return
+	}
+	fmt.Fprintf(w, "hook wall · sighted (%s): %d repo(s) on no list called this binary from their own hooks and carry a wall of OURS that is not this render — read from %d record(s)\n", where, len(s.Sighted), s.SightedRead)
+	for _, u := range s.Sighted {
+		fmt.Fprintf(w, "  %s — last seen running a hook in %s\n", AbbrevHome(u.Dir), AbbrevHome(u.Tree))
+		for _, d := range u.Degraded {
+			fmt.Fprintf(w, "    %s\n", d)
+		}
+	}
+	// The cap, where the walk arm says the same thing about its own
+	// (`Capped`): a bound that bound is a partial reading, and a partial
+	// reading that looks complete is what this whole file is about.
+	if s.SightedCapped {
+		fmt.Fprintf(w, "  the read STOPPED at %d record(s), so this reading is partial\n", hookSightingsMax)
+	}
+	fmt.Fprint(w, "  these repos are on neither list — no home declares them and no working tree of them is under a walked root — so they are reported here only because a hook of theirs ran (ADR 0092 D10).\n"+
+		"  a sighting is a HINT: the verdicts are this process's own identity probe of the repo, and a row is raised only for a slot that is OURS and is not this render — an uninstalled slot, a foreign hook and an absent repo raise nothing.\n"+
+		"  re-render each from this binary: `posse gates install-hooks <repo>` in the home that owns its commit wall (ADR 0081 D1/D4).\n")
 }

@@ -34,6 +34,21 @@ package treepins
 // MUTATION-CHECKED: swapping `SweepHookWallIdentity()` for `SweepHookWall()`
 // in govern.go reds arm 1; deleting the measured figures from l3AskIdentity's
 // doc reds arm 2.
+//
+// RE-STATED 2026-12-27 (ranger-base-aabw9), as this arm's own error message
+// asks of anyone who moves the line. G12 has TWO loops over the hook wall now
+// — the declared repos, and ADR 0092 D10.3's sighted ones — so the call moved
+// out of the `range` clause into a `sweep :=` of its own. The claim is
+// unchanged and the measurement below still prices it: the identity sweep and
+// never the pair.
+//
+// AND THE SPLIT ADDED A SECOND WAY TO SPEND THE TICK, which this arm now
+// holds as well: two loops that each called the sweep would pay 375-396ms
+// twice every 30s, plus a second identity probe per sighted record, for a
+// reading that cannot have changed between the two statements. So the call
+// site is asserted to be the ONLY one in the file. That is cheap to get
+// wrong — the natural edit when a third loop arrives is a third call — and
+// nothing behavioural would notice.
 
 import (
 	"os"
@@ -50,10 +65,18 @@ func TestQAG12ReadsTheHookWallOnIdentityAlone(t *testing.T) {
 		t.Fatal(err)
 	}
 	body := string(src)
-	const want = "for _, r := range in.App.SweepHookWallIdentity().Repos {"
+	const want = "sweep := in.App.SweepHookWallIdentity()"
 	if !strings.Contains(body, want) {
 		t.Errorf("internal/posse/govern.go no longer reads the hook wall as %q.\n"+
 			"  G12 draws in the cockpit's governance block every 30s and in the pulse every two minutes. The ADR 0023 pair execs this binary's render once per declared repo and each render runs git over that repo's index: 3.41/3.54/3.62s a sweep against 375/396/393ms for identity alone (MEASURED 2026-10-09, four repos). If the reading legitimately changed, re-measure and re-state this arm over what it is now.", want)
+	}
+	// ONE CALL, because G12 has two loops over that sweep since ADR 0092
+	// D10.3 (the declared repos and the sighted ones) and a second call
+	// would pay the whole reading twice per tick for an answer that cannot
+	// have changed in between.
+	if n := strings.Count(body, "SweepHookWallIdentity()"); n != 1 {
+		t.Errorf("internal/posse/govern.go calls SweepHookWallIdentity() %d times, want 1.\n"+
+			"  Both of G12's loops read one sweep value. See the cost above; a second call pays 375-396ms again every 30s, plus one identity probe per sighted record, and nothing behavioural notices.", n)
 	}
 	// And not the pair, anywhere in the file: the G12 loop is govern.go's
 	// only hook-wall reader, so a second spelling here IS the swap.

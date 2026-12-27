@@ -3513,6 +3513,19 @@ func hermetic(t *testing.T, a *App) *App {
 	a.Load1 = func() (float64, error) { return 0, nil }
 	a.TopCPU = func() ([]Proc, error) { return nil, nil }
 	a.PlanUsageDir = filepath.Join(t.TempDir(), "plan-usage")
+	// HookSightingsDir: empty is ~/.cache/posse/hook-sightings, ONE
+	// directory per BOX by design (ADR 0092 D10) — a sighting is a box-wide
+	// fact and one binary serves every home. In this binary $HOME is one
+	// temp home, so the shipped resolution gives all ~2000 tests one store,
+	// and four test files drive `gates push-scan` or `gates vuln-private-
+	// scan` with no cache isolation of their own: without this seam a
+	// sweep pin would read their scratch repos and a `no G12` pin would be
+	// green or red depending on who ran before it. Per test it is per path.
+	// The WRITER is not seamed and does not need to be — it runs inside the
+	// process a hook execs and takes no App — so the tests that mean to
+	// measure a real write still isolate XDG_CACHE_HOME themselves
+	// (hooksighting_qa_test.go).
+	a.HookSightingsDir = filepath.Join(t.TempDir(), "hook-sightings")
 	// Under whatever $HOME is current: the binary's temp home for almost
 	// every test, and a test that set its own (wtqaHome, wtApp) gets one
 	// under that instead — either way the under-$HOME rule holds by

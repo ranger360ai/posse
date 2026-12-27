@@ -220,8 +220,19 @@ func TestCloneScanCleanLineNamesItsRootsItsDepthAndItsBlindSpot(t *testing.T) {
 	if !strings.Contains(out, "depth 3") {
 		t.Fatalf("the arm does not name its depth, and a tree deeper than that is a shortfall nobody can deduce:\n%s", out)
 	}
-	if !strings.Contains(out, "a clone with no working tree under a walked root is seen by nothing here") {
-		t.Fatalf("the arm states a coverage claim without its residual — the whole of ranger-base-stb15's DONE WHEN:\n%s", out)
+	// NARROWED BY ADR 0092 D10.4 (ranger-base-aabw9), and the fragment moved
+	// with it. "A clone with no working tree under a walked root is seen by
+	// nothing here" was this arm's own blind spot and stopped being the
+	// report's: such a clone IS read when one of its own hooks has called
+	// this binary (hookfresh.go sweepSighted). What the clean line must still
+	// carry is the residual of all THREE sources, which is the sentence
+	// hookWallResidual renders — so the claim is unchanged in kind and the
+	// pin is on the narrower sentence.
+	if !strings.Contains(out, "read by NONE of the three sources only when all of these hold at once") {
+		t.Fatalf("the arm states a coverage claim without its residual — the whole of ranger-base-stb15's DONE WHEN, narrowed by ADR 0092 D10.4:\n%s", out)
+	}
+	if !strings.Contains(out, "no working tree under a walked root") {
+		t.Fatalf("the residual no longer names this arm's own half of it — a reader cannot tell what adding a root would buy:\n%s", out)
 	}
 	if !strings.Contains(out, "clone_roots:") {
 		t.Fatalf("the residual names no way to narrow it:\n%s", out)
@@ -651,8 +662,12 @@ func TestCloneScanFindingPathCarriesTheResidualAndTheVerdictVocabulary(t *testin
 	if strings.Contains(out, "no repo outside config beads_visibility:") {
 		t.Fatalf("the clean line is present, so the assertions below would pass on it rather than on the footer:\n%s", out)
 	}
-	if !strings.Contains(out, "a clone with no working tree under a walked root is seen by nothing here") {
+	// The same narrowing the clean-path pin above carries (ADR 0092 D10.4).
+	if !strings.Contains(out, "read by NONE of the three sources only when all of these hold at once") {
 		t.Fatalf("the finding path states a coverage claim without its residual — ranger-base-stb15's DONE WHEN holds on both paths:\n%s", out)
+	}
+	if !strings.Contains(out, "no working tree under a walked root") {
+		t.Fatalf("the finding path's residual no longer names this arm's own half of it:\n%s", out)
 	}
 	if !strings.Contains(out, "clone_roots:") {
 		t.Fatalf("the finding path's residual names no way to narrow it:\n%s", out)

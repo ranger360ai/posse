@@ -802,18 +802,62 @@ func ShopCheck(in GovInputs) (GovSet, []error) {
 	// commit the store of record's projection against an unarmed stamp
 	// (queuejsonl.go), so every close's record stops reaching git.
 	queueRepo := in.App.QueueRepo()
-	// NO SEAM, unlike Spend/Plan/Lag above: the sweep reads the repos THIS
-	// INSTANCE's config declares, so a scratch home declares none and every
-	// pin in this package already costs nothing. A seam here would be a
-	// parameter with one value.
-	for _, r := range in.App.SweepHookWallIdentity().Repos {
-		isQueue := queueRepo != "" && samePath(r.Dir, queueRepo)
+	// NO SEAM HERE, unlike Spend/Plan/Lag above: the sweep's declared arm
+	// reads the repos THIS INSTANCE's config declares, so a scratch home
+	// declares none and every pin in this package already costs nothing. A
+	// seam at this call site would be a parameter with one value.
+	//
+	// ADR 0092 D10.3's third arm is NOT per instance — a sighting is a
+	// box-wide fact, read from a box-wide store — so the seam it needs is
+	// on the App and not here: `App.HookSightingsDir`, empty in every real
+	// process and per test in `hermetic`. Without it a scratch home would
+	// read whatever a sibling test's `gates push-scan` left in the one
+	// `$HOME` this test binary shares.
+	//
+	// THE QUEUE CLAUSE IS A FUNCTION OF THE REPO AND NOT OF THE SOURCE, so
+	// it is written once here and asked of both arms. The queue repo is
+	// normally declared, but nothing requires it to be — `queue_repo:` and
+	// `beads_visibility:` are separate config — and a sighted stale wall in
+	// an undeclared queue repo costs exactly what a declared one costs.
+	hookWallDetail := func(dir, line string) string {
+		if queueRepo == "" || !samePath(dir, queueRepo) {
+			return line
+		}
+		return line + " — and this is config queue_repo:, so the launcher refuses to commit the store of record's projection here at all and the bead-loss census goes blind (ADR 0015 §4)"
+	}
+	// ONE CALL, TWO LOOPS. The sweep is the tick's cost (375-396ms for the
+	// identity ask over four declared repos, MEASURED 2026-10-09 — see
+	// l3AskIdentity), and both arms below read one value of it; a second
+	// call would pay that again every 30s for an answer that cannot have
+	// changed in between. internal/treepins/govtickreading_qa_test.go holds
+	// both the ask and the single call site.
+	sweep := in.App.SweepHookWallIdentity()
+	for _, r := range sweep.Repos {
 		for _, f := range r.Findings() {
-			detail := f.Line
-			if isQueue {
-				detail += " — and this is config queue_repo:, so the launcher refuses to commit the store of record's projection here at all and the bead-loss census goes blind (ADR 0015 §4)"
-			}
-			add("G12", GovLane, fmt.Sprintf("hook-wall:%s:%s", f.Slot, r.Config), detail)
+			add("G12", GovLane, fmt.Sprintf("hook-wall:%s:%s", f.Slot, r.Config), hookWallDetail(r.Dir, f.Line))
+		}
+	}
+	// THE THIRD SOURCE (ADR 0092 D10.3): repos that reported themselves, by
+	// a hook of theirs calling this binary. In every instance and on this
+	// ticker, because the binary is box-wide and a sighting is a box-wide
+	// fact — which is D9's subject read at last. The hole it closes was
+	// MEASURED on this box (ranger-base-pk2fu): an undeclared checkout with
+	// no working tree under a walked root, carrying an old-render pre-push,
+	// named by no instance's `posse status`.
+	//
+	// The KEY is the repo's path, abbreviated, where the declared arm's is
+	// the config key: there is no config key to quote, and the path is what
+	// the row's own detail line names. The sweep already dropped every repo
+	// either list reaches, so a path here cannot collide with a Config above
+	// — and the whole row is still (slot, repo), which is what ADR 0029 asks
+	// of a key.
+	//
+	// The ROWS ARE FENCED AT THE SOURCE and not here: sweepSighted raises
+	// one only for a slot that is ours and is not this render, because a
+	// record is a hint a same-uid process can plant.
+	for _, u := range sweep.Sighted {
+		for _, f := range u.Findings() {
+			add("G12", GovLane, fmt.Sprintf("hook-wall:%s:%s", f.Slot, AbbrevHome(u.Dir)), hookWallDetail(u.Dir, f.Line))
 		}
 	}
 

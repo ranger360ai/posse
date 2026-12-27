@@ -131,6 +131,21 @@ type App struct {
 	// shared state. hermetic() sets it per test. Nothing product-facing
 	// reads it, and no config key names it.
 	PlanUsageDir string
+	// HookSightingsDir is where G12's third source reads its records
+	// (hooksighting.go, ADR 0092 D10). Empty = hookSightingsDir()'s answer,
+	// `~/.cache/posse/hook-sightings`, which is what every real App has and
+	// what every posse process on the box shares — the point of D10 being
+	// that a sighting is a BOX-wide fact and one binary serves every home.
+	//
+	// It is a field for PlanUsageDir's reason exactly, and it is a READER's
+	// seam only: the writer runs inside a hook's own process and takes no
+	// `*App`. Without it every test in a binary that shares a $HOME
+	// (internal/posse's TestMain) would sweep whatever records a sibling
+	// test's `gates push-scan` or `gates vuln-private-scan` left behind, and
+	// four test files drive those verbs with no cache isolation of their
+	// own. hermetic() sets it per test. Nothing product-facing reads it, and
+	// no config key names it.
+	HookSightingsDir string
 }
 
 var legacyHomeNotices sync.Map

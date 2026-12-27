@@ -82,14 +82,24 @@ var a1n52Points = []struct{ what, frag string }{
 	{"(c2) and re-renders from itself, by the one command that is that home's to type", "`RHQ_HOME=<that home> posse gates install-hooks`"},
 	{"(c3) the homes on this report's box line are where to start", "`dispatch (box):` line are where to start"},
 	{"(c4) a home that runs no loop is named nowhere in this report", "runs no loop is named nowhere in this report"},
-	// (d) IS THE ONE POINT WITH AN EXPIRY DATE. ADR 0092 D10 decided how G12
-	// reaches a checkout no home declares — the hook-invoked verbs record a
-	// sighting that the sweep re-probes — and D10 item 4 narrows D9's item 4
-	// to what is left once it does. That is ranger-base-59sn2 and
-	// ranger-base-aabw9, neither landed at this writing. Whoever lands them
-	// narrows the sentence and this fragment together; this is the one place
-	// the clause is spelled on the test side.
-	{"(d) a checkout no home declares is read by nobody", "A checkout no home declares is read by nobody"},
+	// (d) WAS THE ONE POINT WITH AN EXPIRY DATE, and the date came
+	// (ranger-base-aabw9, landing ADR 0092 D10.2-D10.4 over
+	// ranger-base-59sn2's writer). D9's "a checkout no home declares is read
+	// by nobody" is no longer true: G12 has a third source now, the sighting
+	// a checkout's own hook leaves when it execs this binary, so the point
+	// narrows to what none of the THREE sources reaches.
+	//
+	// TWO FRAGMENTS where the others have one, because the narrowing has two
+	// halves and a mutant can take either. The first is that the sentence
+	// names the new route at all — without it the note still reads as D9's
+	// flat "nobody", which is the misreading ranger-base-c5zru was filed as,
+	// one source later. The second is the residual itself, and it is
+	// deliberately a fragment of hookWallResidual(): that function is the one
+	// place the residual is worded, shared with the report's own two
+	// printings, so a pin here on a paraphrase would go green the day the
+	// note and the report started saying different things.
+	{"(d1) a checkout no home declares is read through its own hook's sighting", "A checkout no home declares is read through its own hook's sighting (ADR 0092 D10)"},
+	{"(d2) and the residual is what none of the three sources reaches", "read by NONE of the three sources only when all of these hold at once"},
 }
 
 // a1n52AssertPoints is the four-point assertion both branch pins make.

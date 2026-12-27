@@ -1072,6 +1072,15 @@ func upgradeHookWallGained(before, after upgradeReading) int {
 // (cmdUpgrade) and never from `plan.Box`, whose homes are lifted out of other
 // processes' /proc entries — D9 is explicit that no value lifted from another
 // process is rendered into this line, and a pin holds it.
+//
+// ITS LAST POINT HAD AN EXPIRY DATE, and this is it (ADR 0092 D10.4). D9's
+// item 4 read "a checkout no home declares is read by nobody", which was
+// true when it was written and is not now: G12 has a third source, the
+// sighting a checkout's own hook leaves when it execs this binary
+// (hookfresh.go sweepSighted). So the point narrows to what none of the
+// three sources reaches, and it narrows by CALLING the one sentence the
+// report prints rather than by paraphrasing it — the note and the report say
+// the same residual or they say two different things.
 func hookWallScopeSentence(home string) string {
 	where := "this home"
 	if home != "" {
@@ -1082,7 +1091,7 @@ func hookWallScopeSentence(home string) string {
 		"while the pre-push render those hooks copy is the BINARY's, and the binary is box-wide, so every OTHER home's copies went stale with these and nothing here read them. " +
 		"Each other home reads its own G12 rows in its own `posse status` and re-renders from itself, as `RHQ_HOME=<that home> posse gates install-hooks`: " +
 		"the homes on this report's `dispatch (box):` line are where to start, and a home that runs no loop is named nowhere in this report. " +
-		"A checkout no home declares is read by nobody (ADR 0092 D9, ranger-base-cwpn6)."
+		"A checkout no home declares is read through its own hook's sighting (ADR 0092 D10): " + hookWallResidual() + "."
 }
 
 // upgradeHookWallLine is ADR 0092 D4 amendment 1's one duty to the operator

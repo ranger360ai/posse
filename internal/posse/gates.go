@@ -7389,6 +7389,43 @@ func (v l3Verdict) reStamped() bool {
 	return v == l3Stale || v == l3MemberGone || v == l3OtherHome
 }
 
+// oursNotThisRender reports whether the slot carries a body of OURS that is
+// not this binary's render: our marker is at the dispatch path and the bytes
+// differ. It is ADR 0092 D10.2's whole fence on what a hook SIGHTING may
+// raise — a record under `hook-sightings/` is a hint a same-uid process can
+// plant, so the one row it is allowed to buy is about a directory that
+// already holds a posse-marked hook.
+//
+// The three states that qualify are the three with a body of ours behind
+// them: l3Stale (ours by marker, bytes old), l3OtherHome (ours by marker AND
+// stamp, another home's render) and l3MemberGone (our chain dispatcher holds
+// the slot and the member it runs first is missing). Every other state is
+// excluded for a reason the sighting reader cannot improve on:
+//
+//   - l3Held is this render, and there is nothing to say.
+//   - l3Uninstalled and l3Foreign are D10.2's named exclusions. A hook that
+//     ran and is now gone is a re-render or a removal, and neither is G12's
+//     to report from a hint; a foreign body is one posse did not write, and
+//     a row about it bought by a planted record is a row anybody can aim.
+//   - l3Displaced is foreign with a name (bd's shim), so it goes with
+//     l3Foreign.
+//   - l3RedirectMismatch cannot be reached: the sighting probe passes a nil
+//     `*l3Redirect`, so no session hooks dir is in play.
+//   - l3Unnameable is explicitly no reading at all — the process could not
+//     render the wall to compare — and a residual is not a finding.
+//
+// THE SAME SET AS reStamped ABOVE, and a separate predicate anyway, because
+// the two are answers to different questions that coincide today. reStamped
+// is about what install WRITES, and ADR 0081 D3 has already narrowed its
+// caller once without touching the set; this is about what a hint may
+// REPORT. A verdict appended tomorrow (two of them already were, for the
+// reason l3Displaced states) is false here until someone decides otherwise,
+// which is the conservative direction: a sighting that raises nothing costs
+// a reading, and one that raises a row nobody can justify costs the fence.
+func (v l3Verdict) oursNotThisRender() bool {
+	return v == l3Stale || v == l3MemberGone || v == l3OtherHome
+}
+
 // l3Identity reports whether the file at hooks/slot is byte-for-byte render
 // (+x) — our current render, dispatched — or the prescribed chain dispatcher
 // (+x) with posse-<slot> byte-for-byte render (+x). When it is neither, the
