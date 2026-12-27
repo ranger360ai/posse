@@ -912,17 +912,32 @@ func bwrapArgsInto(watchp *[]WallWatchMount, cwd string, writable []string, carv
 			// DIVERGED from D17's letter, which asks whether "its nearest
 			// existing ancestor is inside a write grant", and kept to D17's
 			// stated reason, which is "otherwise nothing can create it". The
-			// two disagree on exactly one shape, and it is a shape this
-			// fleet has: a write grant that does not exist yet. On a fresh
-			// home a.StateDir is a grant and a.StateDir/gates is a deny, and
-			// the deny's nearest EXISTING ancestor is then the home, which
-			// no grant covers — so the letter renders no mount while the
-			// grant one line above is about to be created and bound rw, and
-			// the session can make state/gates and write in it. Asking
-			// whether the deny is inside a write grant answers the reason
-			// directly, is never narrower (a grant covers an ancestor only
-			// by covering the descendant too), and covers the prep-created
-			// grants as well.
+			// two disagree on exactly one shape: a write grant that does not
+			// exist yet. The letter renders no mount for a deny inside one,
+			// while the grant is about to be created by shape 1 and bound
+			// rw — so the session makes the denied path and writes in it
+			// behind a wall that reported success. Asking whether the deny
+			// is inside a write grant answers the reason directly, is never
+			// narrower (a grant covers an ancestor only by covering the
+			// descendant too), and covers the prep-created grants as well.
+			// That is a property of the render and not of one list's
+			// contents: every absent grant in the write set is `mkdir -p`'d
+			// by the prep step, so any deny under one of those is the
+			// disagreement.
+			//
+			// THE EXAMPLE THIS NOTE USED TO GIVE IS GONE, and it was posse's
+			// own: on a fresh home a.StateDir was a grant and
+			// a.StateDir/gates a deny inside it. ranger-base-6akzw took
+			// posse's state dir out of SeatbeltWritable, so that deny is
+			// now under no grant at all and this loop `continue`s over it,
+			// correctly — nothing inside the wall can create it. The one
+			// grant left in that area is the seat's own gates dir
+			// (state/gates/<persona>), and it is NOT the grant that example
+			// meant: the state/gates deny is its parent, not a descendant,
+			// and writeGranted asks whether the path is at or under a grant.
+			// TestBwrapArgsPrepsAMissingDenyInsideAMissingGrant constructs
+			// the pair rather than reading posse's own lists, and is
+			// mutation-checked against the letter.
 			if !writeGranted(grants, d) {
 				continue // nothing inside the wall can bring this path into being
 			}

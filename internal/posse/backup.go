@@ -90,9 +90,13 @@ import (
 
 const (
 	// BackupDirName is the default archive directory under the home's
-	// state/. state/ is machine-local and session-writable by design
+	// state/. state/ is machine-local runtime data the launcher writes
 	// (promote.go), which is the correct class for archives: they are
 	// derived from the two stores, never promoted, and never committed.
+	// Not session-writable — that grant went at ranger-base-6akzw, and
+	// nothing here wanted it: what writes under this directory is the
+	// backup loop (backuploop.go) and the operator's own `posse backup`,
+	// both outside every wall, and no seat.
 	BackupDirName = "backup"
 
 	// DefaultBackupKeep is the on-box retention (ADR 0036 §1).

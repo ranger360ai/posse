@@ -450,12 +450,23 @@ func TestBwrapArgsRendersNothingForAnExistingDenyNoGrantOverlaps(t *testing.T) {
 // write grant" rather than D17's literal "is its nearest EXISTING ancestor
 // inside a write grant").
 //
-// The two readings disagree on exactly one shape, and this fleet has it: a
-// write grant that does not exist yet. Here state/ is a grant and is absent,
-// state/gates is a deny, and the deny's nearest existing ancestor is the
-// root, which no grant covers — so D17's letter renders no mount while the
-// grant one line above is about to be created and bound rw. The session could
-// then make state/gates and write in it, behind a wall that reported success.
+// The two readings disagree on exactly one shape, and every render of this
+// fleet's can have it: a write grant that does not exist yet, which is every
+// absent member of the write set, since the prep step `mkdir -p`s each one.
+// Here state/ is a grant and is absent, state/gates is a deny, and the deny's
+// nearest existing ancestor is the root, which no grant covers — so D17's
+// letter renders no mount while the grant one line above is about to be
+// created and bound rw. The session could then make state/gates and write in
+// it, behind a wall that reported success.
+//
+// THE PAIR IS THIS TEST'S, NOT POSSE'S, and it is constructed here on
+// purpose. It was posse's own when this arm was written — on a fresh home
+// a.StateDir was a grant with a.StateDir/gates denied inside it — and
+// ranger-base-6akzw took posse's state dir out of SeatbeltWritable, so that
+// deny now sits under no grant and BwrapArgs skips it (bwrap.go's DIVERGED
+// note says the same). The rule is unchanged and so is this arm: a pin that
+// read posse's current lists would go green the day a list moved, which is
+// the day it is most worth asserting.
 //
 // MUTATION-CHECKED: implementing the letter (nearest existing ancestor) reds
 // this arm alone and leaves every other arm in this file green.

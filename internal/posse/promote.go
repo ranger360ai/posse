@@ -19,7 +19,16 @@ package posse
 //	           this user (ADR 0015 §7). Promote never creates, copies, or
 //	           touches it. `posse init` seeds it, TightenEnvPerms re-asserts
 //	           its modes, and the seatbelt never grants it.
-//	state/     machine-local runtime data, session-writable by design.
+//	state/     machine-local runtime data, derived and never committed —
+//	           there is no commit to promote it from. It is not
+//	           session-writable either, and was until ranger-base-6akzw
+//	           (finding ranger-base-y438o): SeatbeltWritable has not
+//	           granted posse's state dir since, and bwrap builds its write
+//	           set from the same function. What a seat writes there is its
+//	           own gates dir and that dir's two audit logs; every other
+//	           writer of a StateDir member is the launcher or the
+//	           dispatcher (seatbelt.go, the census paragraph where the
+//	           grant used to be).
 //	personas/  persona memory (ORDERS), whose write loop is a session end —
 //	           excluded from promotion and the manifest on purpose (§5).
 //
@@ -424,8 +433,15 @@ func ConstitutionTouched(class, paths []string) []string {
 }
 
 // PromoteManifestFile is the manifest's name at the home, BESIDE the
-// promoted copy: not under state/, which stays session-writable, and so
-// would be a trust anchor any session could rewrite.
+// promoted copy and not under state/.
+//
+// The reason that used to be given here — state/ "stays session-writable",
+// so an anchor under it is one any session could rewrite — stopped holding
+// at ranger-base-6akzw, which took posse's state dir out of
+// SeatbeltWritable. The placement does not move, and the reason it does not
+// is now a stronger one (ADR 0015 §2, Manifest, amended 2026-12-27):
+// state/ holds what the LAUNCHER writes and then runs or trusts outside
+// every wall, and a trust anchor is not that class of thing.
 const PromoteManifestFile = "promoted.json"
 
 // promoteManifestVersion is bumped when the file's shape changes. A manifest
