@@ -32,7 +32,7 @@ func notesGuardRepo(t *testing.T) (repo string, git func(env []string, args ...s
 	if out, err := exec.Command("git", "-C", repo, "init", "-q", "-b", "main").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
-	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo,
+	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t),
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	git = func(env []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
@@ -131,15 +131,16 @@ func TestQANotesGuardUnkeyedRefusesOperatorToo(t *testing.T) {
 // same commit lands there.
 func TestQANotesGuardStandsDownInSessionWorktree(t *testing.T) {
 	t.Parallel()
-	repo, git, persona := notesGuardRepo(t)
+	_, git, persona := notesGuardRepo(t)
 	wt := filepath.Join(t.TempDir(), "session")
 	if out, err := git(nil, "worktree", "add", "-q", "-b", "posse/session", wt); err != nil {
 		t.Fatalf("git worktree add: %v %s", err, out)
 	}
+	wtHome := guardFixtureHome(t)
 	wtGit := func(env []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", wt}, args...)...)
 		cmd.Env = append(append([]string(nil),
-			"PATH="+PathOutsideGates(""), "HOME="+repo,
+			"PATH="+PathOutsideGates(""), "HOME="+wtHome,
 			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"), env...)
 		out, err := cmd.CombinedOutput()
 		return string(out), err

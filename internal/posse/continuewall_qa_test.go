@@ -107,8 +107,12 @@ func cwSetup(t *testing.T) *cwFixture {
 	}
 	fx.binDir, fx.log = binDir, filepath.Join(gatesDir, "refusals.log")
 
-	env := func(dir string) []string {
-		return []string{"PATH=" + PathOutsideGates(binDir), "HOME=" + dir,
+	// One scratch HOME for every runner this fixture hands out, and not the
+	// dir each one is pointed at: `env(fx.repo)` used to make the repo its
+	// own HOME, which is ranger-base-xkf7z's shape (guardFixtureHome).
+	fixtureHome := guardFixtureHome(t)
+	env := func() []string {
+		return []string{"PATH=" + PathOutsideGates(binDir), "HOME=" + fixtureHome,
 			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
 			"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t",
 			// Every advance that is NOT refused has to finish without a
@@ -119,14 +123,14 @@ func cwSetup(t *testing.T) *cwFixture {
 	}
 	fx.git = func(args ...string) (string, error) {
 		cmd := exec.Command("git", args...)
-		cmd.Env = env(fx.repo)
+		cmd.Env = env()
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
 	fx.shim = func(dir string, args ...string) (string, error) {
 		cmd := exec.Command(filepath.Join(binDir, "git"), args...)
 		cmd.Dir = dir
-		cmd.Env = env(dir)
+		cmd.Env = env()
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -414,7 +418,7 @@ var cwInProgressOnlyMsg = regexp.MustCompile(`(?i)\bno [a-z-]+( or [a-z-]+)? (in
 func cwInProgressOnly(t *testing.T, verb, opt string) bool {
 	t.Helper()
 	repo := gitTempDir(t)
-	env := []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo,
+	env := []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t),
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t",
 		"GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t",
 		// An option that would open an editor must not block on one.
@@ -514,7 +518,7 @@ func TestQAContinueWallMinimaAreGitsBoundary(t *testing.T) {
 		t.Skip("no git")
 	}
 	repo := gitTempDir(t)
-	env := []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo,
+	env := []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t),
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	run := func(args ...string) string {
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)

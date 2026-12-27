@@ -39,7 +39,7 @@ func (r *adrRepo) census(t *testing.T, files ...string) (out, errOut string, ref
 func (r *adrRepo) censusWith(t *testing.T, cfg string, files ...string) (out, errOut string, refused bool) {
 	t.Helper()
 	var so, se bytes.Buffer
-	env := []string{"PATH=" + PathOutsideGates(""), "HOME=" + r.dir}
+	env := []string{"PATH=" + PathOutsideGates(""), "HOME=" + r.home}
 	if cfg != "" {
 		env = append(env, "GIT_CONFIG_PARAMETERS='"+cfg+"'")
 	}

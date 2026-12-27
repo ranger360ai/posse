@@ -64,7 +64,7 @@ func qaPrivateIndexChainRepo(t *testing.T) (repo, witness string, git func(env [
 	if err := WriteExecutable(filepath.Join(hooks, "prepare-commit-msg"), []byte(chain), 0o755); err != nil {
 		t.Fatal(err)
 	}
-	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo,
+	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t),
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	git = func(env []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)

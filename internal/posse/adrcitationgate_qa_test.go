@@ -182,7 +182,7 @@ func TestQAAdrCitationOfTheWritersOwnShaCommits(t *testing.T) {
 	if out, err := r.git(nil, "worktree", "add", "-q", "-b", "sess", wt, "main"); err != nil {
 		t.Skipf("git worktree add unavailable here: %v %s", err, out)
 	}
-	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + r.dir,
+	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + r.home,
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	wtgit := func(env []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", wt}, args...)...)

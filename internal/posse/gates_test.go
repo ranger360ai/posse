@@ -1110,9 +1110,10 @@ func TestPrePushHook(t *testing.T) {
 	remote := gitTempDir(t)
 	exec.Command("git", "-C", remote, "init", "-q", "--bare").Run()
 	WriteExecutable(p, []byte(PrePushHook), 0o755)
+	fixtureHome := guardFixtureHome(t)
 	git := func(env []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
-		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + repo, "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}, env...)
+		cmd.Env = append([]string{"PATH=" + os.Getenv("PATH"), "HOME=" + fixtureHome, "GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}, env...)
 		out, err := cmd.CombinedOutput()
 		return string(out), err
 	}
@@ -1951,7 +1952,7 @@ func TestInstallCommitGuardRefreshesItsChainedHook(t *testing.T) {
 	for _, neighborName := range []string{"theirs-prepare-commit-msg", "bd-prepare-commit-msg"} {
 		t.Run(neighborName, func(t *testing.T) {
 			repo := gitTempDir(t)
-			gitEnv := []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo,
+			gitEnv := []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t),
 				"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 			git := func(dir string, extra []string, args ...string) (string, error) {
 				cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
@@ -2267,7 +2268,7 @@ func TestSharedIndexCommitHook(t *testing.T) {
 	if !CommitGuardHookInstalled(repo) {
 		t.Error("installed hook not detected")
 	}
-	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo,
+	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t),
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	git := func(env []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
@@ -2445,7 +2446,7 @@ func TestSharedIndexCommitHookRefusesHandRolledNextIndex(t *testing.T) {
 	if _, err := installCommitGuard(repo); err != nil {
 		t.Fatal(err)
 	}
-	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo,
+	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t),
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	git := func(dir string, env []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", dir}, args...)...)
@@ -2858,7 +2859,7 @@ func TestL3HooksNeverLookUpDateOnThePath(t *testing.T) {
 			t.Fatal(err)
 		}
 		hookGates := gitTempDir(t)
-		env := []string{"PATH=" + sessionPath, "HOME=" + repo, "RHQ_GATES_DIR=" + hookGates,
+		env := []string{"PATH=" + sessionPath, "HOME=" + guardFixtureHome(t), "RHQ_GATES_DIR=" + hookGates,
 			"RHQ_PERSONA=developer",
 			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 		run := func(args ...string) (string, error) {

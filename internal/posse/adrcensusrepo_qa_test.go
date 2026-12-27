@@ -52,7 +52,12 @@ func adrStamp(tok string) string {
 // adrRepo is the fixture: a walled repo whose object store holds one of
 // every shape the predicate has to tell apart.
 type adrRepo struct {
-	dir     string
+	dir string
+	// home is the $HOME every child of this fixture runs under, and its whole
+	// content is that it is NOT dir: the repo carries the commit guard, whose
+	// scan and bd child cache under $HOME, so a HOME=dir fixture pollutes the
+	// work tree its own pins read (guardFixtureHome, ranger-base-xkf7z).
+	home    string
 	git     func(env []string, args ...string) (string, error)
 	persona []string
 	gates   string
@@ -75,7 +80,7 @@ type adrRepo struct {
 func newAdrRepo(t *testing.T) *adrRepo {
 	t.Helper()
 	dir, git, persona := commitWallRepo(t)
-	r := &adrRepo{dir: dir, git: git, persona: persona, gates: adrGatesDir(persona)}
+	r := &adrRepo{dir: dir, home: guardFixtureHome(t), git: git, persona: persona, gates: adrGatesDir(persona)}
 
 	r.root = r.commit(t, "seed.txt", "seed\n", "fixture seed")
 	r.landed = r.commit(t, "base.txt", "base\n", "fixture base")

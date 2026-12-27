@@ -27,7 +27,7 @@ func qaCommitRepo(t *testing.T) (repo string, git func(env []string, args ...str
 	if out, err := exec.Command("git", "-C", repo, "init", "-q", "-b", "main").CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, out)
 	}
-	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo,
+	base := []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t),
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	git = func(env []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
@@ -675,9 +675,10 @@ func TestQACommitWallL1AbbreviationDoesNotSweepRealIndex(t *testing.T) {
 	git2(nil, "add", "a.txt")
 	write2("b.txt", "mine")
 	head, _ := git2(nil, "rev-parse", "HEAD")
+	shimHome := guardFixtureHome(t)
 	shim := func(args ...string) (string, error) {
 		cmd := exec.Command(filepath.Join(binDir, "git"), append([]string{"-C", repo}, args...)...)
-		cmd.Env = []string{"PATH=" + PathOutsideGates(binDir), "HOME=" + repo,
+		cmd.Env = []string{"PATH=" + PathOutsideGates(binDir), "HOME=" + shimHome,
 			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 		out, err := cmd.CombinedOutput()
 		return string(out), err
@@ -861,9 +862,10 @@ func TestQACommitWallL1PatchDoesNotSweepRealIndex(t *testing.T) {
 	git2(nil, "add", "a.txt")
 	write2("b.txt", "mine")
 	head, _ := git2(nil, "rev-parse", "HEAD")
+	shimHome := guardFixtureHome(t)
 	shim := func(args ...string) (string, error) {
 		cmd := exec.Command(filepath.Join(binDir, "git"), append([]string{"-C", repo}, args...)...)
-		cmd.Env = []string{"PATH=" + PathOutsideGates(binDir), "HOME=" + repo,
+		cmd.Env = []string{"PATH=" + PathOutsideGates(binDir), "HOME=" + shimHome,
 			"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 		out, err := cmd.CombinedOutput()
 		return string(out), err

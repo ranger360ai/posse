@@ -162,11 +162,17 @@ func bhcLookOutside(t *testing.T, cmd string) string {
 // The git config env vars pin the scratch repo away from the operator's own
 // gitconfig, which may set core.hooksPath; without them a green arm could come
 // from git ignoring the hooks dir this test just populated.
-func bhcEnv(repo, binDir, stubDir, log string) []string {
+//
+// `home` is a scratch dir and NOT `repo`, which is what it used to be: the
+// hooks this file installs run under it and cache there, so a HOME=repo
+// fixture drops an untracked `.cache/` into the work tree it commits from.
+// internal/posse's guardFixtureHome carries the measurement; it lives in a
+// `_test.go` file of that package, so this package keeps bhcHome.
+func bhcEnv(home, binDir, stubDir, log string) []string {
 	path := strings.Join([]string{binDir, stubDir, posse.PathOutsideGates(binDir)}, string(os.PathListSeparator))
 	return []string{
 		"PATH=" + path,
-		"HOME=" + repo,
+		"HOME=" + home,
 		"BHC_LOG=" + log,
 		"GIT_CONFIG_GLOBAL=/dev/null",
 		"GIT_CONFIG_SYSTEM=/dev/null",
@@ -175,17 +181,26 @@ func bhcEnv(repo, binDir, stubDir, log string) []string {
 	}
 }
 
-// bhcWorld renders deny into a gates dir and builds a scratch repo carrying
-// beads' hook shims and one commit. It returns the repo, the gates bin dir,
-// the stub bd's dir and the stub's argv log.
-func bhcWorld(t *testing.T, persona string, deny []string) (repo, binDir, stubDir, log string) {
+// bhcHome is the $HOME this file's git and hook children run under, and its
+// whole content is that it is not the fixture repo. See bhcEnv.
+func bhcHome(t *testing.T) string {
 	t.Helper()
-	home := t.TempDir()
-	stubDir = filepath.Join(home, "stub")
+	return t.TempDir()
+}
+
+// bhcWorld renders deny into a gates dir and builds a scratch repo carrying
+// beads' hook shims and one commit. It returns the repo, the $HOME its
+// children run under, the gates bin dir, the stub bd's dir and the stub's
+// argv log.
+func bhcWorld(t *testing.T, persona string, deny []string) (repo, home, binDir, stubDir, log string) {
+	t.Helper()
+	world := t.TempDir()
+	home = bhcHome(t)
+	stubDir = filepath.Join(world, "stub")
 	if err := os.MkdirAll(stubDir, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	log = filepath.Join(home, "bd-argv.log")
+	log = filepath.Join(world, "bd-argv.log")
 
 	// The stub stands in for the real bd so the arm never touches a real
 	// beads db. It records what it was called with, which is how the green
@@ -200,7 +215,7 @@ func bhcWorld(t *testing.T, persona string, deny []string) (repo, binDir, stubDi
 	// execs the stub and not the operator's bd.
 	t.Setenv("PATH", stubDir+string(os.PathListSeparator)+posse.PathOutsideGates(""))
 
-	app := &posse.App{StateDir: filepath.Join(home, "state")}
+	app := &posse.App{StateDir: filepath.Join(world, "state")}
 	_, binDir, _, err := app.RenderGates(persona, deny)
 	if err != nil {
 		t.Fatalf("RenderGates: %v", err)
@@ -210,7 +225,7 @@ func bhcWorld(t *testing.T, persona string, deny []string) (repo, binDir, stubDi
 	}
 
 	gitBin := bhcLookOutside(t, "git")
-	repo = filepath.Join(home, "repo")
+	repo = filepath.Join(world, "repo")
 	if err := os.MkdirAll(repo, 0o755); err != nil {
 		t.Fatal(err)
 	}
@@ -218,7 +233,7 @@ func bhcWorld(t *testing.T, persona string, deny []string) (repo, binDir, stubDi
 		t.Helper()
 		cmd := exec.Command(gitBin, args...)
 		cmd.Dir = repo
-		cmd.Env = bhcEnv(repo, binDir, stubDir, log)
+		cmd.Env = bhcEnv(home, binDir, stubDir, log)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Fatalf("git %s: %v\n%s", strings.Join(args, " "), err, out)
 		}
@@ -243,31 +258,31 @@ func bhcWorld(t *testing.T, persona string, deny []string) (repo, binDir, stubDi
 			t.Fatal(err)
 		}
 	}
-	return repo, binDir, stubDir, log
+	return repo, home, binDir, stubDir, log
 }
 
 // bhcGit runs one git command behind the gates and returns its combined
 // output and error.
-func bhcGit(t *testing.T, repo, binDir, stubDir, log string, args ...string) (string, error) {
+func bhcGit(t *testing.T, repo, home, binDir, stubDir, log string, args ...string) (string, error) {
 	t.Helper()
 	cmd := exec.Command(bhcLookOutside(t, "git"), args...)
 	cmd.Dir = repo
-	cmd.Env = bhcEnv(repo, binDir, stubDir, log)
+	cmd.Env = bhcEnv(home, binDir, stubDir, log)
 	out, err := cmd.CombinedOutput()
 	return string(out), err
 }
 
 // bhcCommit writes a file and commits it path-limited — the shape a persona
 // closing a bead uses (ADR 0022 single-writer-per-file).
-func bhcCommit(t *testing.T, repo, binDir, stubDir, log, name string) (string, error) {
+func bhcCommit(t *testing.T, repo, home, binDir, stubDir, log, name string) (string, error) {
 	t.Helper()
 	if err := os.WriteFile(filepath.Join(repo, name), []byte("work\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if out, err := bhcGit(t, repo, binDir, stubDir, log, "add", name); err != nil {
+	if out, err := bhcGit(t, repo, home, binDir, stubDir, log, "add", name); err != nil {
 		t.Fatalf("git add: %v\n%s", err, out)
 	}
-	return bhcGit(t, repo, binDir, stubDir, log, "commit", "-m", "work", "--", name)
+	return bhcGit(t, repo, home, binDir, stubDir, log, "commit", "-m", "work", "--", name)
 }
 
 // A shipped PID must not cost its persona the ability to commit. This is the
@@ -278,9 +293,9 @@ func TestShippedPIDsLetBeadsOwnHooksRun(t *testing.T) {
 	for _, pid := range pids {
 		t.Run(pid, func(t *testing.T) {
 			deny := bhcDeny(t, pid)
-			repo, binDir, stubDir, log := bhcWorld(t, "qa-"+pid, deny)
+			repo, home, binDir, stubDir, log := bhcWorld(t, "qa-"+pid, deny)
 
-			out, err := bhcCommit(t, repo, binDir, stubDir, log, "work.txt")
+			out, err := bhcCommit(t, repo, home, binDir, stubDir, log, "work.txt")
 			if err != nil {
 				t.Fatalf("a persona carrying the shipped %s PID cannot commit: %v\n%s", pid, err, out)
 			}
@@ -288,7 +303,7 @@ func TestShippedPIDsLetBeadsOwnHooksRun(t *testing.T) {
 			// A branch checkout fires post-checkout, the other slot the
 			// broad deny disarmed — it took `git worktree add` and with it
 			// scripts/release-artifacts.sh down (ranger-base-i312).
-			if out, err := bhcGit(t, repo, binDir, stubDir, log, "checkout", "-q", "-b", "other"); err != nil {
+			if out, err := bhcGit(t, repo, home, binDir, stubDir, log, "checkout", "-q", "-b", "other"); err != nil {
 				t.Fatalf("a persona carrying the shipped %s PID cannot check out: %v\n%s", pid, err, out)
 			}
 
@@ -358,8 +373,8 @@ func TestBroadHookDenyWallsTheCommitAndTheCheckout(t *testing.T) {
 	}
 	for _, c := range cases {
 		t.Run(c.name, func(t *testing.T) {
-			repo, binDir, stubDir, log := bhcWorld(t, "qa-wrong", c.deny)
-			out, err := bhcCommit(t, repo, binDir, stubDir, log, "work.txt")
+			repo, home, binDir, stubDir, log := bhcWorld(t, "qa-wrong", c.deny)
+			out, err := bhcCommit(t, repo, home, binDir, stubDir, log, "work.txt")
 			if err == nil {
 				t.Fatalf("deny %v let the commit land; the green arm proves nothing\n%s", c.deny, out)
 			}
@@ -379,7 +394,7 @@ func TestBroadHookDenyWallsTheCommitAndTheCheckout(t *testing.T) {
 // slots past.
 func TestNarrowedHookDenyStillRefusesInstall(t *testing.T) {
 	deny := bhcDeny(t, "devops")
-	repo, binDir, stubDir, log := bhcWorld(t, "qa-fence", deny)
+	repo, home, binDir, stubDir, log := bhcWorld(t, "qa-fence", deny)
 	_ = repo
 
 	for _, argv := range [][]string{
@@ -392,7 +407,7 @@ func TestNarrowedHookDenyStillRefusesInstall(t *testing.T) {
 		{"--db", "/tmp/x.db", "hooks", "install", "--force"},
 	} {
 		cmd := exec.Command(filepath.Join(binDir, "bd"), argv...)
-		cmd.Env = bhcEnv(repo, binDir, stubDir, log)
+		cmd.Env = bhcEnv(home, binDir, stubDir, log)
 		out, err := cmd.CombinedOutput()
 		if err == nil {
 			t.Errorf("`bd %s` was allowed through the narrowed fence:\n%s", strings.Join(argv, " "), out)
@@ -412,7 +427,7 @@ func TestNarrowedHookDenyStillRefusesInstall(t *testing.T) {
 		{"hooks", "run", "pre-push"},
 	} {
 		cmd := exec.Command(filepath.Join(binDir, "bd"), argv...)
-		cmd.Env = bhcEnv(repo, binDir, stubDir, log)
+		cmd.Env = bhcEnv(home, binDir, stubDir, log)
 		if out, err := cmd.CombinedOutput(); err != nil {
 			t.Errorf("`bd %s` is what beads' own hook runs and the fence refused it: %v\n%s",
 				strings.Join(argv, " "), err, out)

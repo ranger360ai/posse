@@ -174,8 +174,13 @@ func TestQASeatIdentityOutranksEveryGitConfigScope(t *testing.T) {
 		}
 		env = append(env, kv)
 	}
-	env = append(env, "GIT_CONFIG_SYSTEM=/dev/null", "HOME="+repo)
-	global := filepath.Join(repo, "gitconfig")
+	// A HOME of its own, and the fixture's "global" gitconfig under it: with
+	// HOME=repo this arm wrote a `gitconfig` file INTO the work tree it then
+	// commits from, which is the shape ranger-base-xkf7z cost a seat
+	// (guardFixtureHome).
+	fixtureHome := guardFixtureHome(t)
+	env = append(env, "GIT_CONFIG_SYSTEM=/dev/null", "HOME="+fixtureHome)
+	global := filepath.Join(fixtureHome, "gitconfig")
 	write(t, global, "[user]\n\tname = global operator\n\temail = global@example.invalid\n")
 	env = append(env, "GIT_CONFIG_GLOBAL="+global)
 

@@ -829,7 +829,7 @@ func TestHookDepsNamesEveryCommandTheRenderedHooksCall(t *testing.T) {
 	}
 	repo := gitTempDir(t)
 	cmd := exec.Command("git", "-C", repo, "init", "-q", "-b", "main")
-	cmd.Env = []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo}
+	cmd.Env = []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t)}
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, b)
 	}
@@ -1146,7 +1146,7 @@ func TestShellCommandWordsReportsBackticksInCodeNotInProse(t *testing.T) {
 	}
 	repo := gitTempDir(t)
 	cmd := exec.Command("git", "-C", repo, "init", "-q", "-b", "main")
-	cmd.Env = []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo}
+	cmd.Env = []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t)}
 	if b, err := cmd.CombinedOutput(); err != nil {
 		t.Fatalf("git init: %v %s", err, b)
 	}

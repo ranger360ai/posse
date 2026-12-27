@@ -25,7 +25,13 @@ func TestGatesAdrCensusDispatches(t *testing.T) {
 	gitBin := gitOutsideGates(t)
 	bin := buildRhq(t)
 	repo := t.TempDir()
-	env := []string{"PATH=" + posse.PathOutsideGates(""), "HOME=" + repo, "RHQ_HOME=" + filepath.Join(repo, "rhq")}
+	// The fixture's own HOME, and NOT the repo it is pointed at: a child run
+	// under $HOME=<the work tree> caches inside the tree the fixture then
+	// reads, which is ranger-base-xkf7z's red and ranger-base-35pnd's class.
+	// RHQ_HOME moves with it for the same reason — `rhq/` under the repo is
+	// the same untracked entry one `git status` away from a red.
+	home := t.TempDir()
+	env := []string{"PATH=" + posse.PathOutsideGates(""), "HOME=" + home, "RHQ_HOME=" + filepath.Join(home, "rhq")}
 	git := func(args ...string) {
 		t.Helper()
 		cmd := exec.Command(gitBin, append([]string{"-C", repo}, args...)...)

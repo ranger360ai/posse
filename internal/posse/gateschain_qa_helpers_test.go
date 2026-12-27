@@ -146,15 +146,17 @@ func pathWithoutCmp(t *testing.T) string {
 
 // qaGuardRepo builds a throwaway repo carrying the shared-index guard and
 // one commit on main, and returns a runner that drives git as a persona
-// (extra = the persona env) or, with nil, as the operator. HOME is the repo
-// so nothing here reads the operator's ~/.gitconfig.
+// (extra = the persona env) or, with nil, as the operator. HOME is a scratch
+// dir of its own, so nothing here reads the operator's ~/.gitconfig and the
+// guard's children cache outside the work tree (guardFixtureHome,
+// ranger-base-xkf7z).
 func qaGuardRepo(t *testing.T) (string, func(extra []string, args ...string) (string, error)) {
 	t.Helper()
 	if _, err := exec.LookPath("git"); err != nil {
 		t.Skip("no git")
 	}
 	repo := gitTempDir(t)
-	env := []string{"PATH=" + PathOutsideGates(""), "HOME=" + repo, "GIT_EDITOR=true",
+	env := []string{"PATH=" + PathOutsideGates(""), "HOME=" + guardFixtureHome(t), "GIT_EDITOR=true",
 		"GIT_AUTHOR_NAME=t", "GIT_AUTHOR_EMAIL=t@t", "GIT_COMMITTER_NAME=t", "GIT_COMMITTER_EMAIL=t@t"}
 	git := func(extra []string, args ...string) (string, error) {
 		cmd := exec.Command("git", append([]string{"-C", repo}, args...)...)
