@@ -1743,6 +1743,16 @@ $ cat >> AGENTS.md <<'EOF'
   `bd dep list <id>` after an edge. If the read-back is missing the write,
   look for it by title in `bd list` before you file again. Re-file only when
   both reads say it is absent, and never on an exit code alone.
+- **Every bead you file carries one label naming the repo it is about**,
+  spelled as that repo's directory name — this repo's own work takes this
+  repo's name. A finding about another bead's work takes that bead's repo
+  label. If that name is one `posse freeze` refuses, because an agent or
+  posse's own code already routes on it, spell it `<name>-repo` instead. The
+  repo label is in addition to the routing label (`-l code`, `-l qa`), never
+  instead of it, and it is never a lane. WHY: `posse freeze <label>` holds a
+  bead that carries the label or whose direct `discovered-from` parent does,
+  and nothing else, so a bead filed with no repo label and no frozen parent
+  is the leak.
 - **`BEADS_DIR` is set in your session, and it is why the graph does not
   fork.** Every session posse launches carries
   `BEADS_DIR=<the store of record for the directory you were launched into>`
