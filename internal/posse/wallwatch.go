@@ -513,7 +513,11 @@ func wallWatchComment(d wallWatchDetach, ms []WallWatchMount) string {
 //
 // Per record, per tick:
 //   - no process left in the seat's mount namespace → the seat is over;
-//     the record is dropped once its watcher is gone too;
+//     the record is dropped once its watcher is gone too. "The seat's"
+//     namespace is the pair wallWatchNS carries and not the inode number
+//     bwrap reports, which the kernel reuses: keyed on that number alone
+//     this arm reads a stranger's seat as the record's own, and every arm
+//     below it then acts on the stranger (ranger-base-vd9w9);
 //   - a wall missing from the seat's table → D2's response, unchanged: the
 //     seat is killed and the detach filed (and deduped) as the watcher
 //     would have filed it;
@@ -544,6 +548,60 @@ func wallWatchRecordGlob(stateDir string) string {
 	return filepath.Join(stateDir, "gates", "*", "wall-watch", "*.json")
 }
 
+// wallWatchNS is a mount namespace's identity, and it is a PAIR because the
+// first half of it is not an identity at all (ranger-base-vd9w9).
+//
+// Ino is the inode number of /proc/<pid>/ns/mnt, which is what bwrap reports
+// on its info fd and what every census here used to key on alone. The kernel
+// frees that number when the namespace is destroyed and hands it straight
+// back out: MEASURED 2026-12-27 on this box (Linux 7.2.15-1-omarchy,
+// bubblewrap 0.13.1), 40 bwrap namespaces created and destroyed one at a
+// time took 5 distinct inode numbers between them, one of them 19 times. So
+// a record whose seat is over names, by its inode, whatever seat took the
+// number next — and a tick that killed by it killed that stranger and filed
+// a P1 saying its wall came off.
+//
+// ID is the same namespace's `mnt_ns_id`, the u64 NS_GET_MNTNS_ID
+// (linux/nsfs.h) answers for an nsfs fd, from a counter the kernel does not
+// hand out twice: the same 40 namespaces took 40 distinct ids, strictly
+// increasing. That is the identity, and Ino is kept beside it because it is
+// the cheap half — a stat of every /proc entry, no open and no ioctl — so
+// the pair is read as "inode first, id only for what the inode matched".
+//
+// ID IS 0 WHEN THE KERNEL CANNOT ANSWER: the ioctl is Linux 6.8 and later,
+// and a record written by an older posse carries no id either. Every reader
+// below then falls back to the inode alone, which is the reading that has
+// this defect, and says so where it decides something. Degrade loudly, as
+// landedJudgeSocketWallNote does for a Landlock ABI below 9 — not silently.
+type wallWatchNS struct {
+	Ino uint64
+	ID  uint64
+}
+
+// ns is the record's namespace as the pair it is.
+func (r wallWatchRecord) ns() wallWatchNS { return wallWatchNS{Ino: r.MntNS, ID: r.MntNSID} }
+
+// named reports whether this pair names a namespace INSTANCE, rather than a
+// number the kernel may since have given away.
+func (ns wallWatchNS) named() bool { return ns.Ino != 0 && ns.ID != 0 }
+
+// wallWatchNSUnnamed is what a line says about a seat the kernel would not
+// give an unreusable id for. It is one sentence in one place, so a reader
+// who meets it twice meets the same words (bgSeatAbstainAccount's rule).
+const wallWatchNSUnnamed = "⚠ this seat's mount namespace was identified by its inode number alone, which this kernel reuses, so the processes killed may be another seat's (ranger-base-vd9w9) — a kernel of 6.8 or later answers NS_GET_MNTNS_ID and this line does not appear"
+
+// wallWatchNSCaveat is that sentence where it belongs and nowhere else: on a
+// line that says a seat was KILLED over a record whose namespace is a number
+// the kernel may since have given away. A record that names its namespace
+// gets no line, which is every record on a kernel that answers, so the arms
+// below are silent about the pair until silence would be the wrong answer.
+func wallWatchNSCaveat(r wallWatchRecord) string {
+	if r.ns().named() {
+		return ""
+	}
+	return wallWatchNSUnnamed
+}
+
 // wallWatchRecord is one watched seat, as its watcher saw it at release.
 type wallWatchRecord struct {
 	Seat string `json:"seat"`
@@ -555,7 +613,13 @@ type wallWatchRecord struct {
 	WatcherStart string `json:"watcher_start"`
 	BwrapPid     int    `json:"bwrap_pid"`
 	SeatPid      int    `json:"seat_pid"`
-	MntNS        uint64 `json:"mnt_namespace"`
+	// SeatStart is the leader's start time: SeatPid's half of exactly the
+	// pair above, and for the same reason (ranger-base-vd9w9).
+	SeatStart string `json:"seat_start,omitempty"`
+	// MntNS and MntNSID are the seat's mount namespace, and it takes BOTH of
+	// them to name one: see wallWatchNS, which is the pair.
+	MntNS   uint64 `json:"mnt_namespace"`
+	MntNSID uint64 `json:"mnt_namespace_id,omitempty"`
 	// Watch and Base are wallWatchDetached's two inputs besides the table.
 	Watch    []WallWatchMount    `json:"watch"`
 	Base     map[string][]string `json:"base"`
@@ -759,7 +823,10 @@ type wallWatchProbe interface {
 	// that wrote the record (same start time).
 	WatcherAlive(r wallWatchRecord) bool
 	// SeatPids: every live process of the seat — in its mount namespace, or
-	// descended from one that is.
+	// descended from one that is. THE RECORD'S namespace, which takes both
+	// halves of wallWatchNS to name: the inode number alone is a number the
+	// kernel reuses, and a census keyed on it answers about whatever seat
+	// holds that number now (ranger-base-vd9w9).
 	SeatPids(r wallWatchRecord) []int
 	// Table: the seat's mount table, read through the first of pids that
 	// still answers.
@@ -768,8 +835,10 @@ type wallWatchProbe interface {
 	Kill(r wallWatchRecord) (killed []int, errText string)
 	// LeaderParent is the record's seat leader as the process table has it:
 	// its parent pid, and whether it could be read as that leader at all —
-	// running, and in the record's mount namespace (wallWatchLeaderLive's
-	// two checks, so a reaped and recycled pid reads false). It READS and
+	// running, in the record's mount namespace, and the process the record
+	// calls the leader (wallWatchLeaderLive's checks, so a reaped and
+	// recycled pid reads false, and so does a live stranger that took the
+	// namespace's freed inode number — ranger-base-vd9w9). It READS and
 	// decides nothing; wallWatchSeatOrphaned is the decision.
 	LeaderParent(r wallWatchRecord) (ppid int, ok bool)
 }
@@ -851,6 +920,9 @@ func wallWatchBackstop(stateDir string, st wallWatchStore, lock string, now func
 			v := &wallWatchSaid{Path: wallWatchVerdictPath(path), Pane: func(s string) { out = append(out, s) }}
 			v.note(wallWatchVerdictHeader(d))
 			v.say("⛨ wall-watch backstop: %s — the wall over %s came off; %s (ranger-base-0qpsw D3)", wallWatchKillHead(d), wallWatchPaths(gone), d.Backstop)
+			if c := wallWatchNSCaveat(r); c != "" {
+				v.say("  %s", c)
+			}
 			if d.KillErr != "" {
 				v.say("  killed: %s", wallWatchKilled(d))
 			}
@@ -903,6 +975,9 @@ func wallWatchBackstop(stateDir string, st wallWatchStore, lock string, now func
 			v.note(wallWatchOrphanVerdictHeader(r, d.At))
 			v.say("⛨ wall-watch backstop: %s — its watcher (pid %d) is gone and its leader (pid %d) outlived its bwrap (pid %d; its parent is now pid %d), so nothing bounded it (ranger-base-5k7vf); killed %s",
 				wallWatchKillHead(d), r.WatcherPid, r.SeatPid, r.BwrapPid, ppid, wallWatchKilled(d))
+			if c := wallWatchNSCaveat(r); c != "" {
+				v.say("  %s", c)
+			}
 			var beads []string
 			if r.OrphanFiled != "" {
 				if cerr := st.Comment(r.Dir, r.OrphanFiled, wallWatchOrphanKillComment(r, d, ppid), VerifyActor); cerr != nil {
@@ -1031,6 +1106,14 @@ func wallWatchRetryKill(path string, r wallWatchRecord, alive bool, pids []int, 
 	}
 	v := &wallWatchSaid{Path: wallWatchVerdictPath(path), Pane: func(s string) { out = append(out, s) }}
 	v.say("⛨ wall-watch backstop: %s (ranger-base-kzk3u)", what)
+	// This arm re-censuses from the same record on EVERY tick while
+	// KillPending is set, so a record whose namespace is a reusable number
+	// repeats whatever that number names (ranger-base-vd9w9): once per tick,
+	// not once. The pair is what ends that; where there is no pair, the line
+	// says so every time the arm acts, which is the same frequency.
+	if c := wallWatchNSCaveat(r); c != "" && len(pids) > 0 {
+		v.say("  %s", c)
+	}
 	var unsaid []string
 	for _, id := range r.KillBeads {
 		if err := st.Comment(r.Dir, id, "wall-watch: "+what+". The tick has stopped retrying it.", VerifyActor); err != nil {

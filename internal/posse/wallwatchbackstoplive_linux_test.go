@@ -262,6 +262,7 @@ func TestLiveWallWatchBackstopKillsASeatOrphanedWithItsWatcherGone(t *testing.T)
 	if err != nil {
 		t.Fatal(err)
 	}
+	wwRecordNamesItsSeat(t, r)
 	t.Cleanup(func() { syscall.Kill(r.SeatPid, syscall.SIGKILL); syscall.Kill(r.BwrapPid, syscall.SIGKILL) })
 
 	// The watcher. With --die-with-parent off the line, bwrap and the seat
@@ -269,7 +270,7 @@ func TestLiveWallWatchBackstopKillsASeatOrphanedWithItsWatcherGone(t *testing.T)
 	// is still modelling the host class the bead is about.
 	cmd.Process.Kill()
 	<-waited
-	if !wallWatchLeaderLive(r.SeatPid, r.MntNS) {
+	if !wallWatchLeaderLive(r.SeatPid, r.ns(), r.SeatStart) {
 		t.Fatalf("NOTHING MEASURED: the seat's leader (pid %d) died with its watcher, so this fixture is not an AppArmor host with a cleared pdeathsig — check that --die-with-parent came off the rendered line", r.SeatPid)
 	}
 	// Then bwrap, which is what reparents the leader.
@@ -385,6 +386,7 @@ func TestLiveWallWatchBackstopFilesAWatcherThatDiedUnderARunningSeat(t *testing.
 	if rerr != nil {
 		t.Fatal(rerr)
 	}
+	wwRecordNamesItsSeat(t, r)
 	cmd.Process.Kill()
 	<-waited
 
@@ -408,7 +410,7 @@ func TestLiveWallWatchBackstopFilesAWatcherThatDiedUnderARunningSeat(t *testing.
 	// still there, still reparented, when that wait is over is this host
 	// leaving a seat behind. It costs the 2s on a host that does.
 	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
-		if !wallWatchLeaderLive(r.SeatPid, r.MntNS) {
+		if !wallWatchLeaderLive(r.SeatPid, r.ns(), r.SeatStart) {
 			break
 		}
 	}
@@ -557,12 +559,21 @@ func TestWallWatchStillRunningNamesReadsTheListAndNotItsFirstPid(t *testing.T) {
 // TestWallWatchLeaderLiveNeedsPositiveEvidenceOnBothCounts is ranger-base-xxtmo's,
 // verifying ranger-base-6ec6n. wallWatchLeaderLive is the WHOLE gate on the kill
 // that close added to the watcher's bwrap-exit path (wallwatch_linux.go), and it
-// makes two distinctions its own comment claims and nothing read:
+// makes four distinctions its own comment claims and nothing read:
 //
 //   - the pid is in the SEAT'S mount namespace, so a leader pid that was reaped
 //     and recycled by an unrelated process does not spend a kill — this is the
 //     load-bearing one;
-//   - the pid is not a zombie.
+//   - the pid is not a zombie;
+//   - that namespace is the one the record was written about and not another
+//     one holding its reused inode number (ranger-base-vd9w9);
+//   - the pid is the process the record calls the leader, by start time, so a
+//     pid recycled INSIDE the seat is not read as its leader either.
+//
+// The last two arms came with ranger-base-vd9w9, which is also why the first
+// one's claim has a bound now: the namespace comparison is positive evidence
+// about the inode NUMBER, and a record carrying no id is a record for which
+// that number is all there is.
 //
 // MEASURED 2026-11-21 on D1 (Linux 7.2.15-1-omarchy, go1.27.3): dropping EITHER
 // arm left `go test -run 'WallWatch|WallUnix' ./internal/posse` wholly green, and
@@ -624,23 +635,48 @@ func TestWallWatchLeaderLiveNeedsPositiveEvidenceOnBothCounts(t *testing.T) {
 		t.Fatalf("NOTHING MEASURED: pid %d reads state %q, want 'Z' — the zombie row below would be measuring a live process", zpid, string(st))
 	}
 
+	myStart, err := procStartTime(me)
+	if err != nil {
+		t.Fatalf("NOTHING MEASURED: this process's own start time cannot be read (%v), so the start-time rows below grade nothing", err)
+	}
+	// The id half of the pair (ranger-base-vd9w9). A kernel below 6.8 does
+	// not answer, and the rows that need one are then not measured — the
+	// inode rows above them are, and they are the pre-pair reading.
+	myID, haveID := wallWatchMntNsID(me)
+	ino := wallWatchNS{Ino: self.Ino}
+	pair := wallWatchNS{Ino: self.Ino, ID: myID}
+
 	for _, c := range []struct {
 		name  string
 		pid   int
-		mntns uint64
+		ns    wallWatchNS
+		start string
 		want  bool
+		needs bool // the row needs the kernel's namespace id
 	}{
-		{"control: this process, in its own mount namespace", me, self.Ino, true},
-		{"the same live pid against ANOTHER namespace — the recycled leader", me, self.Ino + 1, false},
-		{"a zombie buys no kill", zpid, self.Ino, false},
-		{"no pid", 0, self.Ino, false},
-		{"a negative pid", -me, self.Ino, false},
-		{"no namespace on the record", me, 0, false},
-		{"a pid that is not there", 1 << 30, self.Ino, false},
+		{name: "control: this process, in its own mount namespace", pid: me, ns: ino, want: true},
+		{name: "the same live pid against ANOTHER namespace — the recycled leader", pid: me, ns: wallWatchNS{Ino: self.Ino + 1}, want: false},
+		{name: "a zombie buys no kill", pid: zpid, ns: ino, want: false},
+		{name: "no pid", pid: 0, ns: ino, want: false},
+		{name: "a negative pid", pid: -me, ns: ino, want: false},
+		{name: "no namespace on the record", pid: me, ns: wallWatchNS{}, want: false},
+		{name: "a pid that is not there", pid: 1 << 30, ns: ino, want: false},
+		// ranger-base-vd9w9's two arms. The first row of each pair is that
+		// arm's positive control, for the reason the head comment gives.
+		{name: "control: this process, in its own namespace read as the PAIR", pid: me, ns: pair, want: true, needs: true},
+		{name: "THE REUSED INODE: this inode number, another namespace's id", pid: me, ns: wallWatchNS{Ino: self.Ino, ID: myID + 1}, want: false, needs: true},
+		{name: "an id on the record this kernel cannot match at all", pid: me, ns: wallWatchNS{Ino: self.Ino, ID: 1}, want: false, needs: true},
+		{name: "control: this process, with its own start time on the record", pid: me, ns: ino, start: myStart, want: true},
+		{name: "THE RECYCLED PID: the seat's namespace, another process's start time", pid: me, ns: ino, start: myStart + "0", want: false},
+		{name: "an empty start time is the older record, and narrows nothing", pid: me, ns: ino, start: "", want: true},
 	} {
-		if got := wallWatchLeaderLive(c.pid, c.mntns); got != c.want {
-			t.Errorf("%s: wallWatchLeaderLive(%d, %d) = %v, want %v — this is the whole gate on the kill ranger-base-6ec6n added to the bwrap-exit path, so a true here is a kill and a false here is a seat left running (ranger-base-xxtmo)",
-				c.name, c.pid, c.mntns, got, c.want)
+		if c.needs && !haveID {
+			t.Logf("NOTHING MEASURED (%s): this kernel does not answer NS_GET_MNTNS_ID, so the id arm is not graded here", c.name)
+			continue
+		}
+		if got := wallWatchLeaderLive(c.pid, c.ns, c.start); got != c.want {
+			t.Errorf("%s: wallWatchLeaderLive(%d, %+v, %q) = %v, want %v — this is the whole gate on the kill ranger-base-6ec6n added to the bwrap-exit path, so a true here is a kill and a false here is a seat left running (ranger-base-xxtmo)",
+				c.name, c.pid, c.ns, c.start, got, c.want)
 		}
 	}
 }
@@ -669,6 +705,16 @@ func TestWallWatchProcProbeLeaderParentReadsTheRecordsLeaderAndNoOtherProcess(t 
 	}
 	cpid := child.Process.Pid
 	t.Cleanup(func() { _ = child.Process.Kill(); _ = child.Wait() })
+	// The child's own two identity halves, so the rows below can name both
+	// the right ones and wrong ones (ranger-base-vd9w9). childNsID is 0 on a
+	// kernel below 6.8, which makes the "reused inode" row read a record
+	// whose id this kernel cannot answer for at all — the same refusal by a
+	// different route, and still not a kill.
+	childNsID, _ := wallWatchMntNsID(cpid)
+	childStart, err := procStartTime(cpid)
+	if err != nil {
+		t.Fatalf("NOTHING MEASURED: the live child (pid %d) has no readable start time (%v), so the start-time rows below grade nothing", cpid, err)
+	}
 
 	// A zombie: exited, not yet waited for. Reaped in the cleanup.
 	zombie := exec.Command("/bin/sh", "-c", "exit 0")
@@ -706,6 +752,14 @@ func TestWallWatchProcProbeLeaderParentReadsTheRecordsLeaderAndNoOtherProcess(t 
 		{"a pid that is not there", wallWatchRecord{SeatPid: 1 << 30, MntNS: self.Ino}, 0, false},
 		{"no pid on the record", wallWatchRecord{MntNS: self.Ino}, 0, false},
 		{"no namespace on the record", wallWatchRecord{SeatPid: cpid}, 0, false},
+		// ranger-base-vd9w9: the record carries both halves of the leader's
+		// identity now, and LeaderParent is what hands them to
+		// wallWatchLeaderLive — a row here that reads true over a record
+		// naming a namespace this child is not in, or a process it is not,
+		// is the backstop handing a stranger's parent to the kill decision.
+		{"a reused inode: the record's id is another namespace's", wallWatchRecord{SeatPid: cpid, MntNS: self.Ino, MntNSID: childNsID + 1}, 0, false},
+		{"a recycled pid: the record's start time is another process's", wallWatchRecord{SeatPid: cpid, MntNS: self.Ino, SeatStart: childStart + "0"}, 0, false},
+		{"control: both halves as the record would carry them", wallWatchRecord{SeatPid: cpid, MntNS: self.Ino, MntNSID: childNsID, SeatStart: childStart}, me, true},
 	} {
 		ppid, ok := wallWatchProcProbe{}.LeaderParent(c.r)
 		if ok != c.wantOK || (ok && ppid != c.wantPpid) {
@@ -729,5 +783,154 @@ func TestWallWatchProcProbeLeaderParentReadsTheRecordsLeaderAndNoOtherProcess(t 
 		if _, got := wallWatchSeatOrphaned(r, wallWatchProcProbe{}); got != c.want {
 			t.Errorf("%s: wallWatchSeatOrphaned = %v, want %v — a true here is a kill (ranger-base-5k7vf)", c.name, got, c.want)
 		}
+	}
+}
+
+// TestWallWatchSeatCensusRefusesANamespaceThatOnlySharesTheInodeNumber is
+// ranger-base-vd9w9's census arm, and the deterministic half of it.
+//
+// THE DEFECT. `wallWatchSeatPids` is what every kill arm of the backstop
+// decides over, and the backstop hands it the record's namespace with no
+// bwrap pid at all (wallWatchProcProbe.SeatPids) — so the namespace is the
+// WHOLE key. Keyed on the inode number alone it is not a key: the kernel
+// frees that number when the namespace is destroyed and hands it back out
+// (MEASURED 2026-12-27, 39 of 40 serial bwrap namespaces took a number an
+// earlier one had held). A record left by a seat whose watcher died and
+// whose own processes are then over therefore names, by that number,
+// whatever seat took it next — and that tick killed the stranger and filed
+// a P1 saying its wall came off. MEASURED end to end on the real tick, on
+// the bead.
+//
+// WHY THIS PIN DOES NOT WAIT FOR THE KERNEL TO REUSE A NUMBER. The repro
+// does, and it skips on the trials where some other allocation on the box
+// takes the freed number first — 1 of 3 on the measuring run. What it
+// produces when it does not skip is a live namespace whose inode number is
+// the record's and whose instance is not, and that is a shape this pin
+// SYNTHESIZES in one line: a real second namespace, read for its real inode
+// number, asked about under an id that is not its own. Same discrimination,
+// no wait and no skip. The bead keeps the reuse repro as the demonstration
+// that the kernel really does hand the number back.
+//
+// It never calls Kill. The subject is which pids the census ANSWERS, and a
+// pin whose failure mode is SIGKILL over a namespace it guessed wrong about
+// is not one to run beside other people's seats.
+func TestWallWatchSeatCensusRefusesANamespaceThatOnlySharesTheInodeNumber(t *testing.T) {
+	t.Parallel()
+	// One expendable process in a mount namespace of its own, as
+	// TestDispatchGuardTickRunsTheWallWatchBackstop's sleeper is.
+	sleeper := exec.Command("sleep", "300")
+	sleeper.SysProcAttr = &syscall.SysProcAttr{
+		Cloneflags:   syscall.CLONE_NEWUSER | syscall.CLONE_NEWNS,
+		Unshareflags: syscall.CLONE_NEWNS,
+	}
+	if err := sleeper.Start(); err != nil {
+		t.Skipf("NOTHING MEASURED: this box will not give an unprivileged mount namespace (%v), so there is no second namespace to key a census on", err)
+	}
+	reaped := make(chan struct{})
+	go func() { _ = sleeper.Wait(); close(reaped) }()
+	pid := sleeper.Process.Pid
+	t.Cleanup(func() { syscall.Kill(pid, syscall.SIGKILL); <-reaped })
+
+	var ns, self unix.Stat_t
+	for deadline := time.Now().Add(5 * time.Second); ; time.Sleep(20 * time.Millisecond) {
+		if unix.Stat("/proc/"+strconv.Itoa(pid)+"/ns/mnt", &ns) == nil {
+			break
+		}
+		if time.Now().After(deadline) {
+			t.Fatalf("NOTHING MEASURED: the sleeper's mount namespace never appeared under pid %d", pid)
+		}
+	}
+	if err := unix.Stat("/proc/self/ns/mnt", &self); err != nil {
+		t.Fatalf("stat this process's own mount namespace: %v", err)
+	}
+	if ns.Ino == self.Ino || ns.Ino == 0 {
+		t.Fatalf("NOTHING MEASURED: the sleeper shares this process's mount namespace (inode %d) — the clone did not take, and every census below would be over this whole box", ns.Ino)
+	}
+
+	pair := wallWatchSeatNS(pid, ns.Ino)
+	if pair.Ino != ns.Ino {
+		t.Fatalf("wallWatchSeatNS read inode %d for pid %d, want the %d its own /proc entry gives", pair.Ino, pid, ns.Ino)
+	}
+	only := func(pids []int) bool { return len(pids) == 1 && pids[0] == pid }
+
+	// (a) THE POSITIVE CONTROL. Without it every row below is satisfied by a
+	// census that cannot find anything at all.
+	if got := wallWatchSeatPids(0, wallWatchNS{Ino: ns.Ino}); !only(got) {
+		t.Fatalf("the census over the sleeper's inode number alone reads %v, want exactly [%d] — a namespace holding anything else is not one this pin can read a verdict out of", got, pid)
+	}
+	// (b) THE DEGRADED READING, named rather than left to be inferred: with
+	// no id on the record the inode number is all there is, and the census
+	// answers exactly what it answered before the pair existed. That is the
+	// reading wallWatchNSUnnamed warns about, and the arms that kill over it
+	// say so.
+	if got := wallWatchSeatPids(0, wallWatchNS{Ino: ns.Ino, ID: 0}); !only(got) {
+		t.Errorf("a record with no namespace id reads %v, want [%d] — a record from an older posse must still find its own seat", got, pid)
+	}
+
+	// wallWatchSeatNS is what the watcher composes the record's namespace
+	// with, so a version of it that read no id would make every arm below
+	// the record fall back to the inode number with nothing saying so. It is
+	// graded here against the kernel's own answer for the same pid.
+	kid, haveID := wallWatchMntNsID(pid)
+	if !haveID {
+		t.Logf("NOTHING MEASURED (the id arms): this kernel does not answer NS_GET_MNTNS_ID for /proc/%d/ns/mnt, so there is no unreusable id to key on and only the readings above were taken", pid)
+		return
+	}
+	if pair.ID != kid {
+		t.Fatalf("wallWatchSeatNS read namespace id %d for pid %d, want the %d the kernel answers — a record composed from this carries no identity the next tick can hold the seat to (ranger-base-vd9w9)", pair.ID, pid, kid)
+	}
+	if !pair.named() {
+		t.Fatalf("wallWatchSeatNS(%d, %d) = %+v, which names no namespace instance", pid, ns.Ino, pair)
+	}
+	// (c) THE PAIR, which is what a record written by this posse carries.
+	if got := wallWatchSeatPids(0, pair); !only(got) {
+		t.Errorf("the census over the sleeper's own (inode, id) reads %v, want exactly [%d] — the id arm must not lose the seat it is about", got, pid)
+	}
+	// (d) THE DEFECT. This namespace's inode number, another namespace's id:
+	// the shape a record whose seat is over has when the kernel has given
+	// its number away. A kill arm reads this census and nothing else, so a
+	// pid here is a stranger's process SIGKILLed under another seat's bead.
+	for _, wrong := range []uint64{pair.ID + 1, pair.ID - 1, 1} {
+		if got := wallWatchSeatPids(0, wallWatchNS{Ino: ns.Ino, ID: wrong}); len(got) != 0 {
+			t.Errorf("the census over the sleeper's inode number under namespace id %d reads %v, want nothing — that is a live seat the backstop would kill over a record it was never about (ranger-base-vd9w9)", wrong, got)
+		}
+	}
+	// And the leader read the same arms gate on, over the same two keys.
+	start, err := procStartTime(pid)
+	if err != nil {
+		t.Fatalf("the sleeper (pid %d) has no readable start time: %v", pid, err)
+	}
+	if !wallWatchLeaderLive(pid, pair, start) {
+		t.Errorf("wallWatchLeaderLive reads the sleeper as not its own namespace's leader under its own (inode, id, start) — this is the gate on the watcher's bwrap-exit kill, and a false here is a seat left running (ranger-base-xxtmo)")
+	}
+	if wallWatchLeaderLive(pid, wallWatchNS{Ino: ns.Ino, ID: pair.ID + 1}, start) {
+		t.Errorf("wallWatchLeaderLive reads a live process as the leader of a namespace that only shares its inode number — LeaderParent then hands the backstop that process's parent (ranger-base-vd9w9)")
+	}
+}
+
+// wwRecordNamesItsSeat is ranger-base-vd9w9 at the one place the fix can be
+// inert while every other pin reads green: the WRITE.
+//
+// Every census and every leader read below the record compares what the
+// record carries, so a watcher that wrote no namespace id and no leader
+// start time would leave each of them falling back to the inode number — the
+// reading with the defect — and no pin over the readers would say a word.
+// This is that assertion, and its venue is a test that starts a real
+// watcher: the id and the start time are read from /proc by the watcher's
+// own process, and no fake stands in for that.
+//
+// The id is required only where this kernel answers for the same pid, which
+// is the only honest bound: a kernel below 6.8 has none to write.
+func wwRecordNamesItsSeat(t *testing.T, r wallWatchRecord) {
+	t.Helper()
+	if r.SeatStart == "" {
+		t.Errorf("the watcher wrote no start time for the seat's leader (pid %d) — wallWatchLeaderLive then reads any process that takes that pid number as the leader, inside the seat's own namespace (ranger-base-vd9w9)", r.SeatPid)
+	}
+	if _, ok := wallWatchMntNsID(r.SeatPid); !ok {
+		t.Logf("NOTHING MEASURED (the namespace id): this kernel does not answer NS_GET_MNTNS_ID for /proc/%d/ns/mnt, so the watcher had none to record", r.SeatPid)
+		return
+	}
+	if r.MntNSID == 0 {
+		t.Errorf("the watcher recorded no mount-namespace id for seat %s, on a kernel that answers for pid %d — every tick over this record then identifies the seat by inode number %d alone, which the kernel reuses (ranger-base-vd9w9)", r.Seat, r.SeatPid, r.MntNS)
 	}
 }

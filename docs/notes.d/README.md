@@ -9,6 +9,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 ## 2026-12
 
 - [ranger-base-x6t0h](ranger-base-x6t0h.md) — ranger-base-x6t0h — the replay arm's re-read names the commits this pass made — 2026-12-27
+- [ranger-base-vd9w9](ranger-base-vd9w9.md) — ranger-base-vd9w9 — the seat census keyed on a number the kernel hands back — 2026-12-27
 - [ranger-base-ussk1](ranger-base-ussk1.md) — ranger-base-ussk1 — the member-set abstention pin reads per path now — 2026-12-27
 - [ranger-base-pnclw](ranger-base-pnclw.md) — G20 — the pulse carries a row while the constitution is unratified (ranger-base-pnclw) — 2026-12-27
 - [ranger-base-nmcu9](ranger-base-nmcu9.md) — ranger-base-nmcu9 — the seat records which posse rendered it — 2026-12-27

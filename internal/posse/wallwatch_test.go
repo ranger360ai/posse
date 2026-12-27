@@ -876,7 +876,14 @@ func wwBackstopRecord(t *testing.T) (state, path string, r wallWatchRecord) {
 	state = t.TempDir()
 	mounts := filepath.Join(state, "gates", "developer", "bwrap.mounts")
 	r = wallWatchRecord{
-		Seat: "developer", Dir: "/w/developer", WatcherPid: 100, WatcherStart: "5", BwrapPid: 101, SeatPid: 102, MntNS: 4026533000,
+		// MntNSID and SeatStart are the production shape since
+		// ranger-base-vd9w9: a record that carries both halves of its seat's
+		// identity. The arms that read a record WITHOUT them have their own
+		// pin (TestWallWatchBackstopSaysWhenASeatWasFoundByAReusableNumber),
+		// so neither reading is the one nothing covers.
+		Seat: "developer", Dir: "/w/developer", WatcherPid: 100, WatcherStart: "5",
+		BwrapPid: 101, SeatPid: 102, SeatStart: "7",
+		MntNS: 4026533000, MntNSID: 8282871,
 		Watch: []WallWatchMount{{WallWatchDeny, "/h/.claude/settings.json"}, {WallWatchPrivate, "/h/.claude/shell-snapshots"}},
 		Base:  map[string][]string{"/h/.claude/settings.json": {"40"}, "/h/.claude/shell-snapshots": {"41"}},
 	}
@@ -2364,5 +2371,66 @@ func TestQATheWallWatchKillHeadRuleSaysNo(t *testing.T) {
 		if c.wantConstHome == "" && !c.wantText && len(byConst[wallWatchKilledHead]) > 0 {
 			t.Errorf("%s: the key reports a read where the line goes through the helper, so every call site would red", c.name)
 		}
+	}
+}
+
+// TestWallWatchBackstopSaysWhenASeatWasFoundByAReusableNumber is
+// ranger-base-vd9w9's degraded half. The backstop identifies a seat by its
+// mount namespace, and until that bead the key was the namespace's INODE
+// NUMBER — which the kernel frees with the namespace and hands straight back
+// out (wallWatchNS has the figures). A record that carries the kernel's
+// unreusable id closes it. A record that does not — written by a posse
+// before the fix, or on a kernel below 6.8, which is the only reason
+// MntNSID is ever 0 — is still read by the inode alone, and the arm that
+// KILLS over it says so rather than reading like the other one.
+//
+// BOTH ARMS, because an unconditional line and an absent one each satisfy
+// half of this and the pair is the claim: a record that names its namespace
+// gets no caveat, and that is every record on a current kernel.
+func TestWallWatchBackstopSaysWhenASeatWasFoundByAReusableNumber(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		id   uint64
+		want bool
+	}{
+		{"the record names its namespace: the id the kernel does not reuse", 8282871, false},
+		{"no id on the record: the inode number is the whole key", 0, true},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			state, _, r := wwBackstopRecord(t)
+			r.MntNSID = c.id
+			recs, _ := filepath.Glob(wallWatchRecordGlob(state))
+			if len(recs) != 1 {
+				t.Fatalf("%d records under %s, want 1", len(recs), state)
+			}
+			if err := writeWallWatchRecord(recs[0], r); err != nil {
+				t.Fatal(err)
+			}
+			// The detach arm with the watcher gone: the shape the bead is
+			// about, and the one that kills.
+			p := &fakeWallWatchProbe{pids: []int{102, 103}, table: mountTable{"/h/.claude/shell-snapshots": {"41"}}}
+			st := &fakeWallWatchStore{}
+			lines := wallWatchBackstop(state, st, "", time.Now, p)
+			if p.killed != 1 {
+				t.Fatalf("killed %d times, want 1: %q", p.killed, lines)
+			}
+			said := strings.Contains(strings.Join(lines, "\n"), wallWatchNSUnnamed)
+			if said != c.want {
+				t.Errorf("the tick says the seat was found by a reusable number: %v, want %v\n%s",
+					said, c.want, strings.Join(lines, "\n"))
+			}
+			// And durably, for the detach arm's own reason
+			// (ranger-base-pfcci): this seat's pane is gone with its
+			// watcher, so the tick's output is nobody's scrollback.
+			vs := readWallWatchVerdicts(state, "developer")
+			if len(vs) != 1 {
+				t.Fatalf("%d verdicts on disk, want 1 (tick said %q)", len(vs), lines)
+			}
+			if got := strings.Contains(vs[0].Text, wallWatchNSUnnamed); got != c.want {
+				t.Errorf("the verdict file says it: %v, want %v\n%s", got, c.want, vs[0].Text)
+			}
+		})
 	}
 }
