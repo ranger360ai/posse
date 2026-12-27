@@ -856,23 +856,65 @@ func (f bgLive) packUnderALiveSeat(t *testing.T, msg string) (bool, string) {
 	if err := cmd.Start(); err != nil {
 		t.Fatalf("could not start the walled seat: %v", err)
 	}
-	deadline := time.Now().Add(30 * time.Second)
+	// THE SEAT CAN DIE BEFORE IT COMES UP, and the ready wait has to read
+	// that as the seat's own status rather than as the wall's silence
+	// (ranger-base-3shug). The wait used to poll `ready` alone and, at 30s,
+	// Kill-then-Wait and FAIL on whatever Wait gave it — so a seat the box
+	// ended two seconds in spun the remaining 28 for nothing, the Kill landed
+	// on a dead pid, and `exit status 137, and the seat said NOTHING` reached
+	// a bead as a wall regression. That is the exact conjunction
+	// bgSeatEndedFromOutside exists to abstain on, arriving through the one
+	// exit path of this runner that did not ask it: the abstention sat after
+	// the release, and a seat that never came up never got there.
+	//
+	// So Wait runs from the start, in a goroutine, and the status is a case of
+	// the same select as the poll. That is what distinguishes the two
+	// outcomes, which no reading of a status can:
+	//
+	//   - the seat ENDED on its own before `ready` — its status is its own, so
+	//     the abstention is this path's too, and anything else still reds.
+	//   - the seat is STILL RUNNING at the deadline — the one case this test
+	//     kills, and the status after that kill is OURS. It must never route:
+	//     a silent `signal: killed` here is a hung seat we ended, which is the
+	//     red the wall check is for, and reading it as an outside kill would
+	//     abstain on every real hang forever (ADR 0097 D3).
+	//
+	// outBuf is only read after a receive from `waited`, which is after
+	// cmd.Wait returned and therefore after its output copiers are done.
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	deadline := time.After(30 * time.Second)
+	tick := time.NewTicker(20 * time.Millisecond)
+	defer tick.Stop()
 	for {
 		if _, err := os.Stat(ready); err == nil {
 			break
 		}
-		if time.Now().After(deadline) {
-			cmd.Process.Kill()
-			werr := cmd.Wait()
-			t.Fatalf("the walled seat never came up (no %s after 30s): %s", ready, bgSeatAccount(werr, outBuf.String()))
+		var werr error
+		select {
+		case werr = <-waited:
+		case <-deadline:
+			// Drained first, because a seat that died in the same instant the
+			// deadline fired is still a seat that died and select picks
+			// between two ready cases at random.
+			select {
+			case werr = <-waited:
+			default:
+				_ = cmd.Process.Kill()
+				t.Fatalf("the walled seat never came up (no %s after 30s) and was still running when this test killed it: %s",
+					ready, bgSeatAccount(<-waited, outBuf.String()))
+			}
+		case <-tick.C:
+			continue
 		}
-		time.Sleep(20 * time.Millisecond)
+		bgSeatAbstainIfOutside(t, "the seat was to hold at its ready file for an outside pack-refs --all --prune ("+msg+")", werr, outBuf.String())
+		t.Fatalf("the walled seat died before it came up (no %s): %s", ready, bgSeatAccount(werr, outBuf.String()))
 	}
 	mustGit(t, f.repo, "pack-refs", "--all", "--prune")
 	if err := os.WriteFile(release, nil, 0o644); err != nil {
 		t.Fatalf("could not release the seat: %v", err)
 	}
-	err := cmd.Wait()
+	err := <-waited
 	// Before either arm reads this: an outside kill here is NOT the keep
 	// file's answer. T4e's `!ok` branch logs "MEASURED: the prune took the
 	// directory and the seat's commit failed", which is a reading of D20's

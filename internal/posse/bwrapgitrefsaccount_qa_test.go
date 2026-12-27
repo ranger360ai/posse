@@ -250,3 +250,235 @@ func TestQABwrapGitRefsFailuresSpendTheirFirstLineOnTheCause(t *testing.T) {
 		t.Errorf("bgSeatAccount does not call wwOneLine. Two spellings of \"put this on one line\" are two answers waiting to disagree about what a member's line may contain, and wallwatchlive_test.go's fold is the one that is already pinned (TestQAWallWatchFixtureFoldsWhatTheWatcherSaidOntoOneLine, ranger-base-a688i).")
 	}
 }
+
+// ─── every PATH, not every function (ranger-base-3shug) ──────────────────────
+
+// bgaRouter is the routing door and bgaKill the one call that makes a seat's
+// death this test's doing. Both are spelled once here for the reason
+// bgSeatAbstainIfOutside is spelled once over there.
+const (
+	bgaRouter = "bgSeatAbstainIfOutside"
+	bgaKill   = "Kill"
+)
+
+// bgaAccountFail is one testing-verb failure in a seat runner whose message
+// interpolates bgSeatAccount, together with what preceded it ON ITS OWN PATH.
+type bgaAccountFail struct {
+	line   int
+	verb   string
+	routed bool // bgSeatAbstainIfOutside ran first, so the status is the SEAT's
+	killed bool // this test ended a seat it had just found alive, so it is OURS
+}
+
+// bgaAccountFails reads those failures out of one runner.
+//
+// THE WALK IS BY PATH AND THE DESCENT IS ONE-WAY. A statement that routes or
+// kills marks the statements AFTER it in its own list, and the statements
+// nested inside those; it never marks its siblings' earlier lines and never
+// leaks out of the block it sits in. So a router reached only inside an `if`
+// counts for nothing outside that `if` — the strict direction, which
+// under-credits routing and never invents it.
+//
+// `killed` IS NOT "THERE IS A KILL ON THIS PATH", and that distinction is the
+// whole pin (see the test below): the kill must sit in the `default` clause of
+// a select that also offers the seat's own status. A kill written as a plain
+// statement cannot know whether the thing it signalled was still alive — the
+// pre-fix wait killed a pid that had been dead for 28 seconds and then read
+// 137 off the corpse — so a status taken after one is not this test's answer
+// and gets no credit. A `default` clause reached past a receive IS that
+// knowledge, and in Go it is the only spelling of it.
+func bgaAccountFails(fn *ast.FuncDecl, fset *token.FileSet) []bgaAccountFail {
+	verbs := map[string]bool{"Fatalf": true, "Errorf": true, "Skipf": true, "Logf": true}
+	var out []bgaAccountFail
+	// routed and killed are the two credits; drained says this block is a
+	// select's default clause reached past a receive, which is what lets a
+	// kill in it earn the second one.
+	var scan func(stmts []ast.Stmt, routed, killed, drained bool)
+	scan = func(stmts []ast.Stmt, routed, killed, drained bool) {
+		for _, s := range stmts {
+			switch st := s.(type) {
+			case *ast.BlockStmt:
+				scan(st.List, routed, killed, drained)
+			case *ast.IfStmt:
+				scan(st.Body.List, routed, killed, drained)
+				if st.Else != nil {
+					scan([]ast.Stmt{st.Else}, routed, killed, drained)
+				}
+			case *ast.ForStmt:
+				scan(st.Body.List, routed, killed, drained)
+			case *ast.RangeStmt:
+				scan(st.Body.List, routed, killed, drained)
+			case *ast.SelectStmt:
+				recv := bgaSelectReceives(st)
+				for _, cl := range st.Body.List {
+					cc, ok := cl.(*ast.CommClause)
+					if !ok {
+						continue
+					}
+					// The default clause of a select that offers a receive is
+					// the one place a kill can know what it is killing.
+					scan(cc.Body, routed, killed, cc.Comm == nil && recv)
+				}
+			case *ast.SwitchStmt:
+				scan(st.Body.List, routed, killed, drained)
+			case *ast.TypeSwitchStmt:
+				scan(st.Body.List, routed, killed, drained)
+			case *ast.CaseClause:
+				scan(st.Body, routed, killed, drained)
+			case *ast.LabeledStmt:
+				scan([]ast.Stmt{st.Stmt}, routed, killed, drained)
+			default:
+				ast.Inspect(s, func(n ast.Node) bool {
+					c, ok := n.(*ast.CallExpr)
+					if !ok || len(c.Args) == 0 {
+						return true
+					}
+					sel, ok := c.Fun.(*ast.SelectorExpr)
+					if !ok || !verbs[sel.Sel.Name] || !qcsHas(qcsCalls(c), "bgSeatAccount") {
+						return true
+					}
+					out = append(out, bgaAccountFail{fset.Position(c.Pos()).Line, sel.Sel.Name, routed, killed})
+					return true
+				})
+				calls := qcsCalls(s)
+				if qcsHas(calls, bgaRouter) {
+					routed = true
+				}
+				// However the kill is spelled — bare, discarded into `_`, or
+				// read for its error — and only where a drain preceded it.
+				if drained && qcsHas(calls, bgaKill) {
+					killed = true
+				}
+			}
+		}
+	}
+	scan(fn.Body.List, false, false, false)
+	return out
+}
+
+// bgaSelectReceives answers whether a select offers the seat's status at all:
+// at least one clause that RECEIVES. A select of sends and a default is not
+// the drain this rule credits.
+func bgaSelectReceives(st *ast.SelectStmt) bool {
+	for _, cl := range st.Body.List {
+		cc, ok := cl.(*ast.CommClause)
+		if !ok || cc.Comm == nil {
+			continue
+		}
+		found := false
+		ast.Inspect(cc.Comm, func(n ast.Node) bool {
+			if u, ok := n.(*ast.UnaryExpr); ok && u.Op == token.ARROW {
+				found = true
+			}
+			return true
+		})
+		if found {
+			return true
+		}
+	}
+	return false
+}
+
+// TestQABwrapGitRefsSeatRunnersRouteEveryPathThatReadsASeatsOwnStatus is
+// ranger-base-3shug, and it is the routing arm above read PER PATH.
+//
+// WHAT WAS WRONG. That arm reads whether the runner calls
+// bgSeatAbstainIfOutside ANYWHERE in its body, and
+// TestQAEveryWallMemberSeatRunRoutesTheAbstention reads the same thing over
+// the whole member set — the enclosing function, one call, green. Both were
+// green on 2026-12-27 while packUnderALiveSeat had TWO exits and only one of
+// them routed: the abstention sat after the release, and a seat that never
+// reached its ready file never got there. The ready wait polled that file
+// alone and, at 30s, killed and FAILED on whatever Wait then gave it.
+//
+// So ranger-base-3shug arrived as a P1 `-l code` wall regression reading
+// `bwrapgitrefslive_test.go:827: the walled seat never came up (no …/.ready
+// after 30s): exit status 137, and the seat said NOTHING` — silence and
+// 128+SIGKILL, the exact conjunction bgSeatEndedFromOutside abstains on,
+// through the one path of that runner that never asked it. ADR 0088 D5's
+// ratchet charged it to the newest landing, a freeze-label change that
+// compiles no wall at all. That is the fifth time this class has done that
+// (ranger-base-a688i, -w6kke, -axt1f, -s9h52 are the four the routing door's
+// own docstring names) and the first a routed runner produced.
+//
+// THE KILL IS THE OTHER HALF AND IT IS NOT AN EXEMPTION. A status read after
+// this test ended a seat it had just found ALIVE is OURS, and routing it
+// would read a hung seat we killed as an outside kill — abstaining on every
+// real hang forever, which is ADR 0097 D3's exit 3 nailed open and the one
+// direction D5's ratchet cannot see. So each path must have done exactly one
+// of the two before it spends an account: routed, because the status is the
+// seat's, or killed-after-a-drain, because it is not.
+//
+// AND `killed` DEMANDS THE DRAIN, which is what makes this pin's two keys
+// something other than a restatement of the bug. The pre-fix wait killed too
+// — unconditionally, at the deadline, on a pid that had been dead for 28
+// seconds — and a rule that credited any kill would have called that status
+// ours and passed the thing it was written for. A kill in a select's
+// `default` clause has looked for the seat's status and not found it; a kill
+// anywhere else has not looked.
+//
+// MEASURED 2026-12-27 on this box (linux 7.2.15-1-omarchy, go1.27.3) by four
+// mutants of the fix, each run as `go test ./internal/posse -run
+// TestQABwrapGitRefsSeatRunnersRouteEveryPathThatReadsASeatsOwnStatus`:
+//
+//   - the router taken out of the ready wait: RED at the `died before it came
+//     up` fatal, and at the routed==0 control.
+//   - the router moved in FRONT of the deadline kill: RED at the `never came
+//     up` fatal, "both killed the seat and routed".
+//   - the pre-fix wait restored whole (Kill, Wait, Fatalf, no goroutine and no
+//     drain): RED at that one fatal, with neither control satisfied.
+//   - the drain select dropped, so the deadline kills straight away: RED at
+//     the `never came up` fatal and at the killed==0 control, which is this
+//     key's own negative case.
+//
+// AND THE LIVE ARMS CANNOT GRADE THE THIRD, which is the pre-fix tree itself:
+// `go test ./internal/posse -run TestLiveBwrapGitRefs -v` is GREEN over all
+// six members with it in place, in ADR 0097 D1's venue, measuring. That is
+// the positive control — the routed branch is reached only by a real silent
+// supervisor kill, which no fixture manufactures inside a runner
+// (ranger-base-2unmh measured the same thing for the call that was missing
+// then). What DOES reach it is a seat that kills itself before it can write
+// its ready file, planted for one run (`inner` replaced by `exec sh -c "kill
+// -9 $$"`), and the two readings of that plant are the whole bead:
+//
+//	pre-fix:  FAIL, 30.04s, `bwrapgitrefslive_test.go:827: the walled seat
+//	          never came up (no …/.ready after 30s): exit status 137, and the
+//	          seat said NOTHING` — ranger-base-3shug's line, to the character
+//	          and the line number.
+//	fixed:    SKIP, 0.04s, `NOTHING MEASURED: exit status 137, and the seat
+//	          said NOTHING — the seat was to hold at its ready file for an
+//	          outside pack-refs --all --prune (t4e) …` — ADR 0097 D3's exit 3.
+func TestQABwrapGitRefsSeatRunnersRouteEveryPathThatReadsASeatsOwnStatus(t *testing.T) {
+	t.Parallel()
+	routed, killed := 0, 0
+	for _, c := range []struct{ recv, name string }{
+		{"bgLive", "walled"},
+		{"bgLive", "packUnderALiveSeat"},
+	} {
+		fn, fset := qcsFuncDecl(t, bgaSubject, c.recv, c.name)
+		for _, s := range bgaAccountFails(fn, fset) {
+			switch {
+			case s.routed && s.killed:
+				t.Errorf("%s:%d: this t.%s spends a seat account on a path that both killed the seat and routed the abstention, and it can honestly be one or the other. If the kill is this test's own, the status is OURS and routing it reads a hung seat we ended as an outside kill — every real hang then abstains instead of redding, which is ADR 0097 D3's exit 3 nailed open and the one direction D5's ratchet cannot see. Route the paths that read the SEAT's own status; kill on the one that does not.",
+					bgaSubject, s.line, s.verb)
+			case s.routed:
+				routed++
+			case s.killed:
+				killed++
+			default:
+				t.Errorf("%s:%d: this t.%s spends a seat account on a path that neither routed the abstention (%s) nor ended a seat it had just found alive — a kill in a select's `default` clause past a receive of the status, which is the only way a test knows the thing it signalled was still there. So it reads a status the SEAT produced and reports it as an answer about the wall. A seat the box ends says NOTHING and exits 128+9 or 128+15 (ranger-base-evx07), and ADR 0088 D5's ratchet files that as a P1 `-l code` against whoever landed last: ranger-base-3shug is this exact escape, in a runner that already called %s on its other path.",
+					bgaSubject, s.line, s.verb, bgaRouter, bgaRouter)
+			}
+		}
+	}
+	// THE CONTROLS, two because the rule has two arms: a pin that found no
+	// routed path would be reading something other than these runners, and one
+	// that found no credited kill would never have had to tell the seat's
+	// status from ours — which is the whole discriminator.
+	if routed == 0 {
+		t.Errorf("this pin found no seat account spent on a path that routed the abstention first. The two runners in %s read a seat's own status and %s is the door they go through; a reading that finds none of them is a reading of something else.", bgaSubject, bgaRouter)
+	}
+	if killed == 0 {
+		t.Errorf("this pin found no seat account spent on a path that ended the seat after draining its status. packUnderALiveSeat's ready wait kills a seat still running at its deadline and reports OUR status for it, and that path is the negative case this rule keeps unrouted — with none of it, the rule has nothing to be wrong about.")
+	}
+}
