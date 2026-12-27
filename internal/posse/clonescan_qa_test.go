@@ -226,6 +226,82 @@ func TestCloneScanCleanLineNamesItsRootsItsDepthAndItsBlindSpot(t *testing.T) {
 	if !strings.Contains(out, "clone_roots:") {
 		t.Fatalf("the residual names no way to narrow it:\n%s", out)
 	}
+	// THE TWO EXCLUSIONS, beside the depth (ranger-base-vtkv6). The depth
+	// was not the only thing the walk refuses to go past: a dot-prefixed
+	// directory entry is not entered and a symlink to a directory is not
+	// followed, both deliberate and both stated only in clonescan.go's
+	// descent comment, which a reader of this report never sees. The
+	// behaviour half — that a working tree behind either really is missed
+	// while a plain one beside it is found — is the arm below this one.
+	if !strings.Contains(out, "not entering a dot-prefixed directory entry") {
+		t.Fatalf("the scope does not name the dot-prefixed entries it skips, so the residual reads as \"a working tree under a walked root is what it takes to be seen\":\n%s", out)
+	}
+	if !strings.Contains(out, "not following a symlink to a directory") {
+		t.Fatalf("the scope does not say it declines to follow a symlinked directory, which is the other half of the same silence:\n%s", out)
+	}
+}
+
+// THE EXCLUSIONS, measured rather than asserted, and on the FINDING path —
+// which is where a reader of a real box arrives. Two working trees that a
+// plain reading of the residual says should be seen are not seen: one under a
+// dot-prefixed directory, one behind a symlinked directory, both at a depth
+// the walk reaches. The CONTROL is the third clone in the same walk, placed
+// plainly, and it is what says the misses are these two exclusions and not
+// the depth, the cap, or a broken fixture.
+//
+// The test's NAME carries neither word on purpose: every t.TempDir path in
+// the report is built from it, and the first run of this fixture was named
+// …DotAndSymlink…, which made four spurious matches for assertions that read
+// the rendered scope (MEASURED 2026-12-26).
+func TestCloneScanMissesATreeBehindAnExcludedEntryAndItsScopeSaysWhichOnes(t *testing.T) {
+	a, _, root := csFixture(t)
+
+	// (1) behind a dot-prefixed directory, at depth 3 — which the walk
+	// reaches, so the descent's own `strings.HasPrefix(e.Name(), ".")` arm
+	// is the only reason this is missed.
+	behindDot := csClone(t, t.TempDir(), "under-a-prefixed-dir")
+	csTree(t, behindDot, filepath.Join(root, ".scratch", "under-a-prefixed-dir", "seat-1"), "seat-1")
+
+	// (2) behind a symlink to a directory. The dirent's type is what
+	// `e.IsDir()` reads, so this is false for the link and never followed.
+	behindLink := csClone(t, t.TempDir(), "under-a-linked-dir")
+	elsewhere := filepath.Join(t.TempDir(), "elsewhere")
+	csTree(t, behindLink, filepath.Join(elsewhere, "under-a-linked-dir", "seat-1"), "seat-1")
+	if err := os.Symlink(elsewhere, filepath.Join(root, "linked")); err != nil {
+		t.Fatal(err)
+	}
+
+	// (3) THE CONTROL, same walk, same command.
+	plain := csClone(t, t.TempDir(), "plain")
+	csTree(t, plain, filepath.Join(root, "plain", "seat-1"), "seat-1")
+
+	s := a.SweepHookWall()
+	if s.Scan.Capped || len(s.Scan.Unreadable) != 0 {
+		t.Fatalf("the fixture hit the cap or an unreadable directory, so a miss below would not be attributable: capped=%v unreadable=%v", s.Scan.Capped, s.Scan.Unreadable)
+	}
+	if len(s.Undeclared) != 1 {
+		t.Fatalf("%d undeclared repo(s), want 1 — only the control is reachable: %+v", len(s.Undeclared), s.Undeclared)
+	}
+	if !samePath(s.Undeclared[0].Dir, plain) {
+		t.Fatalf("the one repo found is %s, want the control %s — the fixture is not measuring what it says", s.Undeclared[0].Dir, plain)
+	}
+
+	out, found := hwsReport(t, a, "pin")
+	if !found {
+		t.Fatalf("the control produced no finding, so this pin is reading the clean path:\n%s", out)
+	}
+	for _, miss := range []string{behindDot, behindLink} {
+		if strings.Contains(out, AbbrevHome(miss)) {
+			t.Fatalf("%s was reported after all — this fixture no longer measures the exclusion it is about:\n%s", miss, out)
+		}
+	}
+	// And the scope says which classes those were, on this path too.
+	if !strings.Contains(out, "not entering a dot-prefixed directory entry") {
+		t.Fatalf("the finding footer does not name the dot-prefixed entries it skipped, and one of the two trees it skipped is behind one:\n%s", out)
+	}
+	if !strings.Contains(out, "not following a symlink to a directory") {
+		t.Fatalf("the finding footer does not say it declined to follow a symlinked directory, and one of the two trees it skipped is behind one:\n%s", out)
+	}
 }
 
 // THE CHOICE ITSELF, candidate (a) over (b). With no key the walk is the

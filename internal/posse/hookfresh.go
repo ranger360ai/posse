@@ -468,7 +468,21 @@ func reportUndeclared(w io.Writer, where string, s HookWallSweep) {
 		}
 		roots = append(roots, AbbrevHome(r.Dir)+" ("+note+")")
 	}
-	scope := fmt.Sprintf("roots %s, depth %d", strings.Join(roots, "; "), cloneScanMaxDepth)
+	// THE DEPTH IS NOT THE ONLY THING THE WALK WILL NOT GO PAST
+	// (ranger-base-vtkv6). Two entry classes are skipped in the descent, both
+	// deliberate and both explained only in clonescan.go's own comment, which
+	// nobody reading this report sees: a dot-prefixed directory entry is not
+	// entered, and a symlink to a directory is not followed — the second
+	// because a root the operator names may link back into itself or into
+	// another root, and a scan that is a verdict on coverage must not be the
+	// one thing on the box that loops. Unstated, they made the residual below
+	// read as its own opposite: that a working tree under a walked root is
+	// what it takes to be seen. MEASURED 2026-12-26, this box: of three
+	// clones in one walk, the one under `<root>/.scratch/…` and the one
+	// behind a symlinked directory were both missed at a depth the walk
+	// reaches, while the plain one beside them was found.
+	scope := fmt.Sprintf("roots %s, depth %d, not entering a dot-prefixed directory entry and not following a symlink to a directory",
+		strings.Join(roots, "; "), cloneScanMaxDepth)
 	if len(roots) == 0 {
 		scope = "no roots at all"
 	}
