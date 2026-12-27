@@ -89,10 +89,81 @@ func TestMain(m *testing.M) {
 		os.RemoveAll(dir) // a panic skips the RemoveAll at the foot
 		panic(err.Error())
 	}
+	// THE CACHE ROOT, which the fence above does not reach (ranger-base-a42aa,
+	// from -h3n11). posseCacheDir (internal/posse/suitelock.go) answers
+	// $XDG_CACHE_HOME ahead of $HOME, and this package keeps the operator's
+	// HOME on purpose — so with the variable unset, which is this box's state,
+	// every cache-rooted store this binary and its children resolve is the
+	// operator's OWN ~/.cache/posse — all 66 os.Environ() child-env sites in
+	// this package's 29 test files carry the row either way: SuiteLockDir and
+	// the slot files `suite-lock.sh --status` reads, UpgradeLockPath,
+	// bdWriteLockDir, the hook-sightings records, and the plan-usage snapshot
+	// and its read log. One row moves all of them, for this process and for
+	// every child alike, the same as the config-dir fence above.
+	//
+	// THE GOCACHE PIN IS THE PRICE OF THAT ROW, and it goes FIRST because the
+	// row is what hides the answer. `go` resolves GOCACHE as $GOCACHE, else
+	// os.UserCacheDir()/go-build — which on linux IS $XDG_CACHE_HOME, so the
+	// fence below would hand every `go build`, `go run` and scripts/gotest.sh
+	// child in this package a COLD build cache. MEASURED 2026-12-27, this box,
+	// go1.27.3 linux/amd64 with GOCACHE and XDG_CACHE_HOME both unset:
+	// `env XDG_CACHE_HOME=$(mktemp -d) go env GOCACHE` answers
+	// `<that dir>/go-build`. internal/posse/herdr_test.go pins the same
+	// variable for the same reason one package over (ranger-base-6vvgs), where
+	// it is $HOME that moves. A `go` that cannot answer leaves it alone, which
+	// is today's behaviour and pays the cold build loudly rather than failing
+	// quietly here.
+	//
+	// GOMODCACHE is deliberately NOT pinned beside it, unlike herdr_test.go's
+	// pair: it defaults to $GOPATH/pkg/mod and so to $HOME/go/pkg/mod, and
+	// this fence does not move HOME. herdr_test.go pins it because that
+	// TestMain does. A row here would move nothing, and a row that moves
+	// nothing is a row the next reader has to disprove.
+	if out, gerr := exec.Command("go", "env", "GOCACHE").Output(); gerr == nil {
+		if v := strings.TrimSpace(string(out)); v != "" {
+			if serr := os.Setenv("GOCACHE", v); serr != nil {
+				os.RemoveAll(dir)
+				panic("cache fence: pinning GOCACHE: " + serr.Error())
+			}
+		}
+	}
+	cache, err := os.MkdirTemp("", "posse-cache-fence-")
+	if err != nil {
+		os.RemoveAll(dir)
+		panic("cache fence: " + err.Error())
+	}
+	if err := os.Setenv(cacheHomeVar, cache); err != nil {
+		os.RemoveAll(dir)
+		os.RemoveAll(cache)
+		panic("cache fence: " + err.Error())
+	}
+	// And ASK, in the style of the fence above rather than on the strength of
+	// one Setenv: UpgradeLockPath is the one EXPORTED resolver that reads
+	// posseCacheDir with no override of its own — SuiteLockDir answers
+	// $POSSE_SUITE_LOCK_DIR first, which a seat may set on purpose — so it is
+	// the resolver that says whether the cache root really moved. Asking beats
+	// trusting the write: it is what catches a resolution this fence does not
+	// know the shape of, which is ranger-base-vxir7's lesson one variable over.
+	//
+	// When ranger-base-h3n11 lands posse.FenceCacheHome, this block and
+	// cmd/posse/configdirfence_test.go's hand-rolled twin both become one row
+	// of that call, which unsets the names the resolvers honour and asks them
+	// all. Until then the fence is up and the ask is one resolver deep.
+	if got := posse.UpgradeLockPath(); !strings.HasPrefix(got, cache+string(os.PathSeparator)) {
+		os.RemoveAll(dir)
+		os.RemoveAll(cache)
+		panic("cache fence: with " + cacheHomeVar + "=" + cache + ", posse.UpgradeLockPath() answers " + got + " — outside the fence, so every cache-rooted store this binary and its children resolve is still the operator's own")
+	}
 	code := m.Run()
 	os.RemoveAll(dir)
+	os.RemoveAll(cache)
 	os.Exit(code)
 }
+
+// cacheHomeVar is the one name posseCacheDir reads ahead of $HOME. Spelled
+// here because internal/posse exports no constant for it yet; it becomes
+// posse.CacheHomeVar when ranger-base-h3n11 lands.
+const cacheHomeVar = "XDG_CACHE_HOME"
 
 // The pin, two arms one variable apart, on the one verb in this package's
 // reach that READS the config dir rather than only resolving it. See

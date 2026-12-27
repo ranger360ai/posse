@@ -30,6 +30,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-by207](ranger-base-by207.md) — ranger-base-by207 — the next posse release: version, notes, cuts, landing page — 2026-12-27
 - [ranger-base-b2zx9](ranger-base-b2zx9.md) — ranger-base-b2zx9 — a §3a skip's comment is also its dedupe key — 2026-12-27
 - [ranger-base-aabw9](ranger-base-aabw9.md) — G12 reads hook sightings: the third source (ranger-base-aabw9) — 2026-12-27
+- [ranger-base-a42aa](ranger-base-a42aa.md) — ranger-base-a42aa — the third fence gets its cache root, and what the GOCACHE pin beside it is worth — 2026-12-27
 - [ranger-base-a1n52](ranger-base-a1n52.md) — The hook-wall note says whose repos it named (ranger-base-a1n52) — 2026-12-27
 - [ranger-base-7l0td](ranger-base-7l0td.md) — ranger-base-7l0td — a resumed seat carries the env of its own create, and says so — 2026-12-27
 - [ranger-base-7kpjp](ranger-base-7kpjp.md) — ranger-base-7kpjp — an outside kill a chatty seat cannot abstain on, and the half of its account the bead never got — 2026-12-27
