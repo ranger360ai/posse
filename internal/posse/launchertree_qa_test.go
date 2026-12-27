@@ -132,7 +132,15 @@ func TestQALauncherTreeRootIsComparedAsComposedNotResolved(t *testing.T) {
 	// still be refused THROUGH that one, and this pin would red for the
 	// message rather than for the hole.
 	for i, r := range roots {
-		if err := os.Symlink(filepath.Join(elsewhere, fmt.Sprintf("r%d", i)), r); err != nil {
+		// The target EXISTS, which is load-bearing: absResolve falls back to
+		// the unresolved spelling for a dangling link, so over one that
+		// dangles the mutant and the fix answer the same path and this pin
+		// cannot grade either (MEASURED 2026-12-27 — it survived).
+		tgt := filepath.Join(elsewhere, fmt.Sprintf("r%d", i))
+		if err := os.MkdirAll(tgt, 0o755); err != nil {
+			t.Fatal(err)
+		}
+		if err := os.Symlink(tgt, r); err != nil {
 			t.Fatal(err)
 		}
 	}
