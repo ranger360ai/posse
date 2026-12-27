@@ -380,7 +380,7 @@ func (c *landedChecker) wall(repo, base, tip, tree, run string, judged landVerdi
 // executes outside the cage.
 func (c *landedChecker) measure(repo, run, tree string) (landVerdict, string, string, bool) {
 	r := wallCheckRule
-	path := filepath.Join(run, landedTreeName)
+	path := launcherTreeIn(repo, run).Path
 	check, from, err := c.extract(r, repo, run, tree)
 	if err != nil {
 		return landUnanswered, oneLine(err.Error()), "", false

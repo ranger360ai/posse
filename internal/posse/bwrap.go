@@ -3684,6 +3684,29 @@ func (a *App) bwrapRender(ag *AgentFile, rt *Runtime, cwd, gatesDir string) (bwr
 	// about which store this seat owns.
 	r.Carve.ReadMaskDir = credentialStoreReadMaskDirs(stateDirs)
 	r.Set, r.Keep = BwrapWritable(ag, writable, cwd)
+	// NO WRITE GRANT OVERLAPS A LAUNCHER-TREE ROOT, in either direction
+	// (refuseLauncherTreeGrant, launchertree.go). ADR 0100 D2(a)'s rule over
+	// the directories the launcher cuts its own detached worktrees in.
+	//
+	// ASKED HERE AND NOT INSIDE BwrapArgs, for the reason that function's own
+	// comment measures: the landed-check judge and the wall venue come
+	// through BwrapArgs too, and their write grant IS a launcher tree's run
+	// dir, so a rule asked of every render would refuse the render it exists
+	// to protect. This is the render a PID's `writable:` extra becomes, which
+	// is the grant the rule is about; RenderSeatbelt asks the same function
+	// over its own set.
+	//
+	// AND ON THE DECLARED SET RATHER THAN THE FINAL ONE, which is the gate
+	// beside it (claudePrivateStateGate) and its reason in the same words: a
+	// grant that is not there yet is dropped by D23 below, or CREATED by the
+	// prep and bound read-write — so a refusal read off the post-D23 set
+	// would stay silent over exactly the extra that names a root the
+	// launcher has not cut a run dir under yet (MEASURED 2026-12-27: with
+	// the check below D23, an extra naming the landing root itself rendered
+	// clean, and only a grant that already existed was refused).
+	if err := refuseLauncherTreeGrant(a, r.Set); err != nil {
+		return bwrapRendered{}, err
+	}
 	// The seat's own /tmp (ranger-base-7wdb7): the host dir BwrapArgs binds
 	// over /tmp, and the grants it replaces out of the set, so the report
 	// prints the wall the argv builds.

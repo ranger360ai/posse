@@ -4875,6 +4875,21 @@ func SessionTreesIn(dirs []string) ([]*SessionTree, error) {
 		}
 		path, branch := "", ""
 		flush := func() {
+			// A LAUNCHER TREE IS NOT A SESSION TREE (launchertree.go). The
+			// launcher cuts detached worktrees of this repo for its own
+			// steps — ADR 0088's landed check, and the landing's replay —
+			// and they transit `<common>/worktrees/` like any other linked
+			// worktree, so this listing sees them. They are detached and
+			// their directory is named `tree`, which is the recovery below:
+			// MEASURED 2026-12-27 — with a branch `posse/tree` in the repo,
+			// a live landed-check tree was claimed as a session tree and
+			// reported "nothing unlanded", which is a tree the retire sweep
+			// offers to remove while the check is reading it. Skipped by
+			// the marker beside it and not by its path, because nothing in
+			// this function knows posse's state dir.
+			if isLauncherTree(path) {
+				return
+			}
 			if path != "" && branch == "" && resolveExisting(path) != resolveExisting(repo) {
 				// Never the main checkout itself: it appears in this listing
 				// too, and a detached one would otherwise be claimed as a

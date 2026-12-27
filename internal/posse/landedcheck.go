@@ -819,11 +819,6 @@ func goBuildCache() string {
 
 // ─── D4: ONE AT A TIME, COALESCED ───────────────────────────────────────────
 
-// landedTreeName is the detached worktree's directory inside a run dir, and
-// `<it>.git` is the private git dir beside it. Named rather than spelled
-// twice because the write grant and the `worktree add` have to agree.
-const landedTreeName = "tree"
-
 // landedChecker is D2 and D4: the landings say what moved, this runs the
 // check, and the two are not the same goroutine.
 //
@@ -1093,20 +1088,19 @@ func (c *landedChecker) once(repo, base string) {
 	if !landedCheckShipped(landedJudgeRule, repo, tree) {
 		return // the repo has not opted in, which is every repo until it does
 	}
-	run, err := os.MkdirTemp(landedCheckWorkDirEnsured(c.a), "run-")
+	// The run dir, the worktree it will hold and the removal of both are one
+	// substrate the landing arm shares (launchertree.go): the lifecycle this
+	// function had is the lifecycle a replay in a tree no seat writes needs,
+	// and the root is the parameter that tells the two apart. The tree
+	// itself is added inside judge(), because the two failures are reported
+	// differently and D6.2's wall is timed from between them.
+	lt, done, err := newLauncherRun(repo, landedCheckWorkDir(c.a))
 	if err != nil {
 		c.warn("%s could not be judged: the landed check has nowhere to work (%v)", AbbrevHome(repo), err)
 		return
 	}
-	// The worktree and everything beside it are the launcher's to remove.
-	// `git worktree remove` first, so the repo's administrative record goes
-	// with the directory rather than being left pointing at a path that is
-	// gone — and best effort, because a removal that fails is a directory to
-	// sweep and never a reason to lose the verdict.
-	defer func() {
-		_, _ = git(repo, "worktree", "remove", "--force", filepath.Join(run, landedTreeName))
-		_ = os.RemoveAll(run)
-	}()
+	run := lt.Run
+	defer done()
 	// D6.2: EVERY verdict line prints its wall, including the one that says
 	// there is no verdict. Timed around c.judge and not around the whole of
 	// once(), because what the ceiling prices is the judge — the worktree,
@@ -1214,11 +1208,12 @@ func (c *landedChecker) once(repo, base string) {
 // the whole of what this process executes outside the cage; the judge's own
 // first instruction runs behind the wall.
 func (c *landedChecker) judge(repo, run, tip, tree string) (landVerdict, string, bool) {
-	path := filepath.Join(run, landedTreeName)
-	// `--no-checkout` is deliberately NOT passed: the check's subject is the
-	// tree's bytes. Detached, so this creates no branch and the repo's own
-	// refs are untouched.
-	if _, err := git(repo, "worktree", "add", "--detach", path, tip); err != nil {
+	lt := launcherTreeIn(repo, run)
+	path := lt.Path
+	// Detached and checked out, which is the substrate's own rule and the
+	// reason it is one (launchertree.go): the check's subject is the tree's
+	// bytes.
+	if err := lt.add(tip); err != nil {
 		return landUnanswered, fmt.Sprintf("a detached worktree of %s could not be created (%s)", abbrevSHA(tip), gitSaid(err)), false
 	}
 	judge, from, err := c.extract(landedJudgeRule, repo, run, tree)

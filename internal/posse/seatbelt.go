@@ -3045,6 +3045,13 @@ func (a *App) renderSeatbeltInto(w wallWrite, ag *AgentFile, cwd string, stateDi
 	if err := keepLeafRefusal(carve.Keep); err != nil {
 		return "", err
 	}
+	// The launcher's own landing trees are in no seat's write set, at this
+	// mechanism as at the other (refuseLauncherTreeGrant, launchertree.go).
+	// One function for both renders, so a `writable:` extra that bwrap
+	// refuses is not a profile sandbox-exec writes.
+	if err := refuseLauncherTreeGrant(a, writable); err != nil {
+		return "", err
+	}
 	prof := SeatbeltProfile(ag.Name, writable, SeatbeltSiblings(stateDirs, carve), carve, sessionRefDirsFor(ag, cwd)...)
 	return p, os.WriteFile(p, []byte(prof), 0o644)
 }

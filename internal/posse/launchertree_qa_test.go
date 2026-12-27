@@ -1,0 +1,291 @@
+//go:build !posse_arm2 && !posse_arm3
+
+package posse
+
+// Pins for the launcher-tree substrate (ranger-base-rg6gy).
+//
+// Claim, in three parts:
+//
+//  1. no SEAT render — bwrap's or seatbelt's — grants write on a path that
+//     overlaps a launcher-tree root, in either direction;
+//  2. the renders that READ a launcher tree are not caught by that rule,
+//     because their own write grant is a run dir inside one of those roots;
+//  3. a launcher tree standing in a repo is not a session tree: the passes
+//     that walk a repo's worktrees neither list it, nor retire it, nor
+//     import an object store from it.
+//
+//	go test ./internal/posse -run 'LauncherTree' -v
+//
+// THE FIXTURE STATE DIR IS wallUngrantedDir's AND THAT IS LOAD-BEARING. The
+// refusal stands down where the root lies inside a blanket temp grant
+// (launcherTreeRootGranted), which every `t.TempDir()` on this box does — so
+// a pin rooted there would be green over a rule that never ran. The last arm
+// of the first pin is the stand-down's own positive case, so the two cannot
+// be confused for each other.
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// ltqaRoots is the fixture's two launcher-tree roots, with the state dir
+// they hang off — taken from the shipped namers and never recomposed, so a
+// slice that moves a root moves this pin with it.
+func ltqaRoots(t *testing.T, a *App) (state string, roots []string) {
+	t.Helper()
+	roots = launcherTreeRoots(a)
+	if len(roots) != 2 {
+		t.Fatalf("launcherTreeRoots named %d roots for a state dir of %s, and this pin is written for the landed check's and the landing's: %v", len(roots), a.StateDir, roots)
+	}
+	return a.StateDir, roots
+}
+
+// Pin (1): a PID `writable:` extra that overlaps a launcher-tree root is
+// refused by BOTH seat renders, in both directions and at both roots, with
+// the root named in the refusal. The control is the identical render with no
+// extra at all.
+//
+// BOTH DIRECTIONS ARE TWO RULES, as ADR 0100 D2(a)'s are. A grant at or
+// above a root hands the seat a COMPONENT of the next landing's tree path; a
+// grant inside one hands it the bytes a check is reading. The second is the
+// arm that cannot be asked of every render (pin 2 below).
+//
+// MUTATION RUN 2026-12-27: dropping either arm of refuseLauncherTreeGrant
+// reds the rows that arm covers and leaves the others green; dropping the
+// call from bwrapRender reds the bwrap rows only, and from
+// renderSeatbeltInto the seatbelt rows only.
+func TestQALauncherTreeRootGrantIsRefusedByBothSeatRenders(t *testing.T) {
+	// No t.Parallel: the fixture sets HOME and the CLI home variables.
+	f := weFixtureIn(t, wallUngrantedDir(t))
+	state, roots := ltqaRoots(t, f.a)
+	if _, err := f.a.bwrapRender(f.ag, f.rt, f.dir, f.gates); err != nil {
+		t.Fatalf("control: this seat's bwrap render is already refused with no extra (%v), so every arm below measures nothing", err)
+	}
+	if _, err := f.a.RenderSeatbelt(f.ag, f.dir); err != nil {
+		t.Fatalf("control: this seat's seatbelt render is already refused with no extra (%v), so every arm below measures nothing", err)
+	}
+	for _, c := range []struct{ name, extra, want string }{
+		{"the state dir, which contains both roots", state, roots[0]},
+		{"the landed check's root itself", roots[0], roots[0]},
+		{"the landing root itself", roots[1], roots[1]},
+		{"a run dir inside the landing root", filepath.Join(roots[1], "run-7"), roots[1]},
+		{"the tree inside a run dir inside the landed check's root", filepath.Join(roots[0], "run-7", launcherTreeName), roots[0]},
+	} {
+		f.ag.Writable = []string{c.extra}
+		if _, err := f.a.bwrapRender(f.ag, f.rt, f.dir, f.gates); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("bwrap: a `writable:` extra of %s (%s) rendered (err %v) — the seat reaches the tree the launcher judges a landing in", c.extra, c.name, err)
+		}
+		if _, err := f.a.RenderSeatbelt(f.ag, f.dir); err == nil || !strings.Contains(err.Error(), c.want) {
+			t.Errorf("seatbelt: a `writable:` extra of %s (%s) rendered (err %v) — the two mechanisms must refuse the same grant", c.extra, c.name, err)
+		}
+	}
+	// The stand-down's positive case, and the reason every arm above is cut
+	// from wallUngrantedDir: with the state dir inside a blanket temp grant
+	// there is nothing for this refusal to take away, so the same extra
+	// renders. A box whose posse home is under /tmp is no production box and
+	// is most of this package's fixtures.
+	g := weFixtureIn(t, wallStandDownDir(t))
+	gstate, groots := ltqaRoots(t, g.a)
+	if !launcherTreeRootGranted(groots[0]) {
+		t.Fatalf("CONTROL: %s is not inside a blanket temp grant, so the row below is not the stand-down's case at all", groots[0])
+	}
+	g.ag.Writable = []string{gstate}
+	if _, err := g.a.bwrapRender(g.ag, g.rt, g.dir, g.gates); err != nil && strings.Contains(err.Error(), groots[0]) {
+		t.Errorf("bwrap: the refusal spoke over a state dir inside a blanket temp grant (%v) — every fixture of this package is that shape and the rule would refuse them all", err)
+	}
+	if _, err := g.a.RenderSeatbelt(g.ag, g.dir); err != nil && strings.Contains(err.Error(), groots[0]) {
+		t.Errorf("seatbelt: the refusal spoke over a state dir inside a blanket temp grant (%v)", err)
+	}
+}
+
+// Pin (2): the landed-check judge and the wall venue are NOT refused by that
+// rule, and this is the pin that holds the one place it differs from ADR
+// 0100 D2(a)'s. Those two renders come through BwrapArgs like the seat's,
+// and their write grant IS a run dir strictly inside the landed-check root
+// (landedCheckWritable) — so a rule asked of every render would refuse the
+// very render it exists to protect, with the judge then recording "not
+// judged" on every landing. MEASURED 2026-12-27: of the judge's two grants
+// the run dir answers inside-root TRUE and the tree's own git dir, outside
+// the state dir entirely, answers both directions FALSE.
+//
+// MUTATION RUN 2026-12-27: moving the refuseLauncherTreeGrant call out of
+// bwrapRender and into BwrapArgs reds this and nothing else.
+func TestQALauncherTreeTheJudgesOwnRunDirIsStillGranted(t *testing.T) {
+	// No t.Parallel: the fixture sets HOME.
+	f := newLandedCageFixture(t)
+	a := &App{StateDir: filepath.Join(f.root, "state")}
+	_, roots := ltqaRoots(t, a)
+	run := filepath.Join(roots[0], "run-pin")
+	if err := os.MkdirAll(run, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if !insideDir(roots[0], absResolve(run)) {
+		t.Fatalf("CONTROL: %s is not inside %s, so this pin is not measuring the judge's own run dir", run, roots[0])
+	}
+	// The measurement, as a pin: the rule WOULD refuse this render's own
+	// grant set, so an arm that asked it of every render is not a stricter
+	// version of today — it is a judge that records "not judged" on every
+	// landing (ADR 0088 D3).
+	if err := refuseLauncherTreeGrant(a, landedCheckWritable(run, f.tree)); err == nil {
+		t.Errorf("CONTROL: the judge's own grant set does not overlap %s at all, so this pin is not measuring the exemption it is about", roots[0])
+	}
+	// And the render it is not asked of.
+	for _, kind := range []landedCageKind{landedCageJudge, landedCageVenue} {
+		if _, err := boxLandedCage(a, kind, filepath.Join(run, "judge"), f.tree, landedCheckWritable(run, f.tree), nil); err != nil {
+			t.Errorf("the %s cage over a run dir under %s will not render: %v — the launcher tree's own readers must not be caught by the rule that keeps seats out of it", kind, roots[0], err)
+		}
+	}
+}
+
+// ltqaRepo is a repo with one launcher tree standing in it, as a landing
+// step leaves one: made through the substrate, detached at the tip, with the
+// run dir under a landing root of its own.
+func ltqaRepo(t *testing.T) (repo string, lt *launcherTree) {
+	t.Helper()
+	repo = wtRepo(t)
+	a := &App{StateDir: filepath.Join(wallUngrantedDir(t), "state")}
+	lt, done, err := newLauncherRun(repo, landingWorkDir(a))
+	if err != nil {
+		t.Fatal(err)
+	}
+	t.Cleanup(done)
+	if err := lt.add(mustGit(t, repo, "rev-parse", "HEAD")); err != nil {
+		t.Fatal(err)
+	}
+	return repo, lt
+}
+
+// Pin (3a): a launcher tree is no session tree, and the pass that walks a
+// repo's worktrees says so.
+//
+// THE BRANCH IS THE WHOLE REASON THIS NEEDS A PIN. A launcher tree is
+// DETACHED, and the detached arm of SessionTreesIn recovers a session name
+// from the tree's own directory (ranger-base-t4f1) — which for a launcher
+// tree is `tree`, so a repo carrying a branch `posse/tree` had its live
+// landed-check tree claimed as a session and reported "nothing unlanded":
+// MEASURED 2026-12-27, before the skip. That is a tree the retire sweep
+// offers to remove while the check is reading it.
+//
+// The last arm is the mutant kept as a pin: with the marker gone the claim
+// comes back, which is what says the marker is doing the work and not the
+// fixture's shape.
+func TestQALauncherTreeIsNotListedAsASessionTree(t *testing.T) {
+	t.Parallel()
+	repo, lt := ltqaRepo(t)
+	mustGit(t, repo, "branch", SessionBranch(filepath.Base(lt.Path)), "HEAD")
+	// The control: a real session tree in the same repo, so the arms below
+	// are read over a listing that does find something.
+	session := filepath.Join(filepath.Dir(filepath.Dir(lt.Run)), "posse-session")
+	mustGit(t, repo, "worktree", "add", "-b", SessionBranch("a-session"), session, "HEAD")
+	t.Cleanup(func() { _, _ = git(repo, "worktree", "remove", "--force", session) })
+
+	trees, err := SessionTreesIn([]string{repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, tr := range trees {
+		names = append(names, tr.Path)
+		if tr.Path == lt.Path {
+			t.Errorf("the launcher tree %s is claimed as session %s — the retire sweep and `posse worktrees` act on this list, and the landing is still using that tree", tr.Path, tr.Branch)
+		}
+	}
+	if len(trees) != 1 || trees[0].Path != session {
+		t.Fatalf("CONTROL: the session tree %s is not the one thing listed (%v), so the arm above read a listing that finds nothing", session, names)
+	}
+	var out strings.Builder
+	if err := ListSessionTrees(&out, []string{repo}, nil); err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(out.String(), lt.Path) {
+		t.Errorf("`posse worktrees` names the launcher tree:\n%s", out.String())
+	}
+	// The mutant, kept: remove the marker and the claim comes back.
+	if err := os.Remove(launcherTreeMarker(lt.Run)); err != nil {
+		t.Fatal(err)
+	}
+	trees, err = SessionTreesIn([]string{repo})
+	if err != nil {
+		t.Fatal(err)
+	}
+	claimed := false
+	for _, tr := range trees {
+		claimed = claimed || tr.Path == lt.Path
+	}
+	if !claimed {
+		t.Errorf("CONTROL: with the marker removed the launcher tree is STILL not claimed, so the arms above pass for some other reason than the marker — and this fixture cannot grade the skip")
+	}
+}
+
+// Pin (3b): the object-store import pass meets a launcher tree's admin dir
+// and imports nothing from it. It skips by positive evidence rather than by
+// a rule of its own — a store has to BE there (seatStoreAt) — so the pin's
+// job is to hold that, and to prove the pass really met the directory.
+func TestQALauncherTreeIsNotImportedAsASeatStore(t *testing.T) {
+	t.Parallel()
+	repo, lt := ltqaRepo(t)
+	var met bool
+	for _, ad := range seatAdmins(repo) {
+		if absResolve(ad.tree) != absResolve(lt.Path) {
+			continue
+		}
+		met = true
+		if store, ok := seatStoreAt(ad.admin); ok {
+			t.Errorf("the import pass reads %s as a seat object store for the launcher tree %s", store, lt.Path)
+		}
+	}
+	if !met {
+		t.Fatalf("CONTROL: the import pass never met the launcher tree's admin dir, so the arm above measured nothing: %v", seatAdmins(repo))
+	}
+	if got := orphanedSeatStores(repo); len(got) != 0 {
+		t.Errorf("a live launcher tree put %v in the orphaned-store sweep", got)
+	}
+	if err := importAllSeatStores(repo); err != nil {
+		t.Errorf("the import pass failed over a repo holding a launcher tree: %v", err)
+	}
+}
+
+// Pin: the substrate removes BOTH resources by every path, and the marker
+// goes with them. `done` is callable whether or not the worktree was ever
+// added, which is what makes it a `defer` the caller can take out one line
+// after the run dir exists.
+func TestQALauncherTreeDoneRemovesTheTreeAndTheRunDir(t *testing.T) {
+	t.Parallel()
+	repo := wtRepo(t)
+	root := filepath.Join(wallUngrantedDir(t), "state", "landing")
+	// Added, then removed.
+	lt, done, err := newLauncherRun(repo, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !isLauncherTree(lt.Path) {
+		t.Fatalf("a tree the substrate made does not say it is one: no marker at %s", launcherTreeMarker(lt.Run))
+	}
+	if err := lt.add(mustGit(t, repo, "rev-parse", "HEAD")); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Stat(filepath.Join(lt.Path, "README.md")); err != nil {
+		t.Fatalf("the launcher tree has no checkout, and its subject is the tree's bytes: %v", err)
+	}
+	done()
+	if _, err := os.Stat(lt.Run); !os.IsNotExist(err) {
+		t.Errorf("the run dir survives the removal (%v)", err)
+	}
+	for _, ad := range seatAdmins(repo) {
+		if absResolve(ad.tree) == absResolve(lt.Path) {
+			t.Errorf("the repo's administrative record still points at the removed tree: %s", ad.admin)
+		}
+	}
+	// Never added: `done` must still clear the run dir rather than fail on a
+	// `worktree remove` of a path git has never heard of.
+	lt2, done2, err := newLauncherRun(repo, root)
+	if err != nil {
+		t.Fatal(err)
+	}
+	done2()
+	if _, err := os.Stat(lt2.Run); !os.IsNotExist(err) {
+		t.Errorf("a run dir whose worktree was never added survives the removal (%v)", err)
+	}
+}

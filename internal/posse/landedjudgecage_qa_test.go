@@ -51,7 +51,7 @@ func TestQALandedCheckJudgeIsNoStrongerThanASeat(t *testing.T) {
 	if err := os.MkdirAll(run, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = git(repo, "worktree", "remove", "--force", filepath.Join(run, landedTreeName)) })
+	t.Cleanup(func() { _, _ = git(repo, "worktree", "remove", "--force", launcherTreeIn(repo, run).Path) })
 
 	// The renderer is the box's; the seam only keeps what it was handed and
 	// what it rendered, and then refuses, so the judge never runs.
@@ -165,7 +165,7 @@ func TestQALandedCheckJudgeIsNoStrongerThanASeat(t *testing.T) {
 			// reviewed; a step resolved from that tree would let the code
 			// being judged choose its own wall, which is worse than having
 			// no step at all.
-			if tree := filepath.Join(run, landedTreeName); underDir(tree, self) {
+			if tree := launcherTreeIn(repo, run).Path; underDir(tree, self) {
 				t.Errorf("the socket-wall step names %s, which is inside the tree being judged (%s) — the code under judgement would be choosing its own wall (ranger-base-i92tj)", self, tree)
 			}
 		} else {
@@ -509,7 +509,7 @@ func TestQALandedCheckJudgeEnvIsTheAllowlist(t *testing.T) {
 	if err := os.MkdirAll(run, 0o755); err != nil {
 		t.Fatal(err)
 	}
-	t.Cleanup(func() { _, _ = git(repo, "worktree", "remove", "--force", filepath.Join(run, landedTreeName)) })
+	t.Cleanup(func() { _, _ = git(repo, "worktree", "remove", "--force", launcherTreeIn(repo, run).Path) })
 
 	// A gates-shaped element at the head of this process's PATH, so the PATH
 	// row below can discriminate. Last of the Setenvs and after the git
