@@ -326,11 +326,23 @@ func TestPreambleStatesTheRuleForEverySubcommand(t *testing.T) {
 	catalog := usageCatalog()
 	// The preamble is everything above the first catalog ENTRY, found by the
 	// same rule catalogBlock slices on rather than by a section heading typed
-	// in here. It used to look for `sessions (herdr workspaces):`, and when
-	// ranger-base-rd9hd took the herdr claim out of that heading the lookup
-	// would have missed, left `head` as the WHOLE catalog, and stayed green
-	// over a preamble that no longer said any of this — the absence-assertion
-	// below reads as satisfied once the haystack is everything.
+	// in here. It used to read `strings.Index(catalog, "sessions (herdr
+	// workspaces):")` and fall back to the WHOLE catalog when that missed —
+	// and ranger-base-rd9hd renamed that heading, so from then on it missed
+	// every time.
+	//
+	// WHAT THAT COSTS IS POSITION, NOT PRESENCE, and the difference is worth
+	// knowing before trusting the old shape again. Deleting these sentences
+	// outright reds under either form: the phrase is then nowhere in the
+	// catalog, so the widened haystack does not hide it. What the widened
+	// haystack hides is the sentences MOVING — out of the preamble and down
+	// into a verb entry, where no reader of `posse help`'s header meets them.
+	// MEASURED 2026-12-27: with the preamble replaced by one unrelated line
+	// and its four phrases moved verbatim into `posse list`'s entry, the old
+	// form passes and this one fails.
+	//
+	// So the claim is "the PREAMBLE says this", and a lookup that can miss
+	// silently downgrades it to "the catalog says this somewhere".
 	i := strings.Index(catalog, "\n"+catalogEntryIndent+"posse ")
 	if i < 0 {
 		t.Fatal("the catalog names no entry at all — this test is reading the wrong thing")
