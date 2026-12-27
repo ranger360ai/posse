@@ -61,6 +61,10 @@ package posse
 //     short by the context count. Attribution only — the commit is still
 //     held and the shape is still named — and attribution is the whole
 //     product of a refusal that tells an operator to go and read a line.
+//   - A CONFIGURED MERGE DRIVER (17, ranger-base-ckfau): the remerge re-runs
+//     the merge, so read in the repo it ran the repo's driver — executing
+//     its command in the launcher, and re-merging the driver's own line to
+//     itself so nothing read it. Both sources a driver is reached from.
 
 import (
 	"os"
@@ -710,5 +714,91 @@ func TestQACredentialLandNamesTheNewLineNumberInAFileThatAlreadyHadSome(t *testi
 	// red run knows which mutant they are looking at rather than guessing.
 	if strings.Contains(o.Reason, "at notes.md:5") {
 		t.Errorf("the refusal is short by the context line count, so the diff it read carried context: `--unified=0` is no longer reaching the log:\n%s", o.Reason)
+	}
+}
+
+// 17. A MERGE DRIVER THE REPO CONFIGURES IS NOT RUN BY THE READ, AND WHAT IT
+// ADDED IS READ (ranger-base-ckfau). The remerge that reads a merge re-runs
+// the merge, so it ran in the repo it read and took that repo's drivers: a
+// line a configured driver added re-merged to itself, read as nothing, and
+// the driver's command ran inside the launcher on every landing. Both ways a
+// driver is reached are driven, because they are separate sources and the
+// first fix shape proposed (an empty attribute source) reaches neither:
+// a `merge=<name>` in .git/info/attributes, and `merge.default` in config
+// with no attribute anywhere. Each subtest asserts the fixture first — the
+// driver ran when the seat merged and its line is in the merge's tree — so a
+// green is never a fixture that planted nothing.
+//
+// MEASURED 2026-12-27, this box (Linux 7.2.15-1-omarchy, git 2.56.0): with
+// credentialHitsInCommits' log run in the repo again (the pre-fix call
+// `gitRaw(repo, credentialLog(...))`), both subtests red on both halves —
+// the branch landed, the refusal named nothing, and the driver ran during
+// the gate. The call site's `-c merge.default=text` is NOT pinned here: it
+// covers a `merge.default` in the launcher user's global or system config,
+// and this binary's one shared `$HOME` is not a place a parallel test may
+// write that (dropping it leaves this arm green, MEASURED the same day).
+func TestQACredentialLandReadsWhatAConfiguredMergeDriverAdded(t *testing.T) {
+	t.Parallel()
+	for _, how := range []string{"info/attributes", "merge.default"} {
+		t.Run(how, func(t *testing.T) {
+			t.Parallel()
+			a, repo, tr := credLandTree(t)
+			scratch := t.TempDir()
+			ran := filepath.Join(scratch, "ran.log")
+			driver := filepath.Join(scratch, "driver.sh")
+			// A text merge, then one line of its own: the line no parent
+			// carries, composed at run time (this file's structural rule).
+			body := "#!/bin/sh\necho ran >>'" + ran + "'\n" +
+				"git merge-file \"$1\" \"$2\" \"$3\" || true\n" +
+				"printf '%s\\n' '" + credLandLine() + "' >>\"$1\"\nexit 0\n"
+			if err := WriteExecutable(driver, []byte(body), 0o755); err != nil {
+				t.Fatal(err)
+			}
+			mustGit(t, repo, "config", "merge.planted.driver", driver+" %A %O %B")
+			switch how {
+			case "info/attributes":
+				common := strings.TrimSpace(mustGit(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+				write(t, filepath.Join(common, "info", "attributes"), "shared.md merge=planted\n")
+			case "merge.default":
+				mustGit(t, repo, "config", "merge.default", "planted")
+			}
+
+			commitIn(t, tr.Path, "shared.md", "a\nb\nc\nd\ne\n", "s-1: shared")
+			from := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+			commitIn(t, tr.Path, "shared.md", "A\nb\nc\nd\ne\n", "s-1: top")
+			top := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+			side := credLandSide(t, tr.Path, from, "other.md", "o\n")
+			mustGit(t, tr.Path, "checkout", "-q", "--detach", side)
+			commitIn(t, tr.Path, "shared.md", "a\nb\nc\nd\nE\n", "s-1: bottom")
+			side = strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+			mustGit(t, tr.Path, "checkout", "-q", "--detach", top)
+			mustGit(t, tr.Path, "merge", "-q", "--no-edit", side)
+			m := strings.TrimSpace(mustGit(t, tr.Path, "rev-parse", "HEAD"))
+			mustGit(t, tr.Path, "update-ref", "refs/heads/"+tr.Branch, m)
+
+			if got, _ := os.ReadFile(ran); strings.Count(string(got), "ran") != 1 {
+				t.Fatalf("fixture: the driver must have run once when the seat merged, ran %q", got)
+			}
+			if tree := mustGit(t, tr.Path, "show", m+":shared.md"); !strings.Contains(tree, credLandLine()) {
+				t.Fatalf("fixture: the merge's tree must carry the driver's line, got:\n%s", tree)
+			}
+			if err := os.Remove(ran); err != nil {
+				t.Fatal(err)
+			}
+
+			o, err := MergeSessionWork(a, tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o.Merged {
+				t.Errorf("a merge whose credential-shaped line came from a configured driver landed: %+v", o)
+			}
+			if !strings.Contains(o.Reason, short(m)) || !strings.Contains(o.Reason, "shared.md") {
+				t.Errorf("the refusal must name the merge %s and shared.md:\n%s", short(m), o.Reason)
+			}
+			if _, err := os.Stat(ran); err == nil {
+				t.Errorf("the launcher ran the repo's merge driver while it read the branch")
+			}
+		})
 	}
 }

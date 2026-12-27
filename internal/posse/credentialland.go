@@ -88,13 +88,20 @@ package posse
 // the carrying commit on the base for `log -p` and the next push to read —
 // and the refusal's own "take it out of the branch" was that route.
 // credentialOnBranch now reads every commit in the range, and the refusal
-// says that a credential is rotated and the branch rewritten. And (5), not
-// closed here and named by its id alone:
+// says that a credential is rotated and the branch rewritten.
 //
-//   - ranger-base-ckfau
+// AND (5), CLOSED (ranger-base-ckfau): the remerge that reads a merge ran in
+// the repo, so it ran whatever merge driver the repo's config and attributes
+// named, and a line that driver added re-merged to itself and was read by
+// nothing — with the driver's command executed by the launcher on every
+// landing. The log now runs in a git dir holding nothing of the repo's but
+// its objects (credentialReadDir says how, and what that costs).
 
 import (
 	"fmt"
+	"os"
+	"path/filepath"
+	"regexp"
 	"strings"
 )
 
@@ -214,7 +221,13 @@ func credentialInCommits(repo string, revs ...string) (what, file string, line i
 // nothing here.
 func credentialHitsInCommits(repo string, max int, revs ...string) ([]credHit, error) {
 	rng := strings.Join(revs, " ")
-	out, err := gitRaw(repo, credentialLog(append([]string{"--unified=0"}, revs...)...)...)
+	iso, ids, err := credentialReadDir(repo, revs)
+	if err != nil {
+		return nil, err
+	}
+	defer os.RemoveAll(iso)
+	out, err := gitRaw(iso, append([]string{"--git-dir", iso, "-c", "merge.default=text"},
+		credentialLog(append([]string{"--unified=0"}, ids...)...)...)...)
 	if err != nil {
 		return nil, err
 	}
@@ -253,6 +266,97 @@ func credentialHitsInCommits(repo string, max int, revs ...string) ([]credHit, e
 	}
 	return hits, nil
 }
+
+// credentialReadDir is the git dir credentialHitsInCommits reads in: a fresh
+// temp directory holding HEAD, an empty refs/ and an objects/ whose
+// info/alternates names repo's object store — so every object of repo's
+// history reads, and nothing ELSE of repo's does: no config, no
+// info/attributes, no worktree .gitattributes, no replace refs. `revs` are
+// resolved to object ids in repo first, since no name resolves in a dir with
+// no refs. The caller removes the dir.
+//
+// WHY A DIR OF ITS OWN (ranger-base-ckfau). `--diff-merges=remerge` reads a
+// merge against git's own re-merge of its parents, and that re-merge runs the
+// merge DRIVER the repo's attributes and config name for each path. A merge
+// whose added line came from a configured driver therefore re-merges to its
+// own tree when the launcher reads it, its remerge diff is empty, and the
+// line is read by nothing — while the driver, a shell command out of the
+// shared config, runs inside the launcher on every landing. MEASURED
+// 2026-12-27, git 2.56.0, this box, a driver that text-merges and appends an
+// AWS-key-shaped line: named from .git/info/attributes, 0 added lines in the
+// remerge and the driver ran; named by `merge.default` alone, with no
+// attributes file at all, the same; `--attr-source` at the empty tree, and
+// GIT_ATTR_SOURCE with GIT_ATTR_NOSYSTEM, the same — neither reaches
+// info/attributes, and neither touches `merge.default`, so the fix shape the
+// bead first proposed closes nothing. In this dir: 1 added line, driver not
+// run. `-c merge.default=text` at the call site covers the one source left,
+// a `merge.default` in the launcher user's global or system config (same
+// probe, repo config: command line wins, 1 line, driver not run).
+//
+// It reads as if no driver were configured, which is what this gate read on
+// this box anyway (no `merge.*` config, MEASURED 2026-12-26): a driver that
+// would have resolved a conflict cleanly now re-merges to conflict markers,
+// and the resolved lines read as what the merge adds — the same answer a
+// hand resolution gets, and every one of those lines came from a parent.
+//
+// It closes a second door of the same kind for free: an attribute of `-diff`
+// or `binary` from info/attributes turned an ordinary text file into
+// `Binary files … differ`, which the table cannot read (residual (1) by
+// configuration rather than by content; MEASURED in the same probe, 0 lines
+// in repo and 1 here). What remains of (1) is content git itself calls
+// binary, which no config decides.
+//
+// It costs two `rev-parse` calls and a temp dir: 95-98ms against 80-103ms
+// for the same log in the repo over main's last 40 commits (MEASURED
+// 2026-12-27, this box, warm, five runs each at a load average of 12-20).
+//
+// What the dir cannot read fails closed, as an unread diff and never a
+// green: a shallow or partial clone, whose missing parents and objects this
+// dir has no way to fetch, and a repo whose object format is not the default.
+func credentialReadDir(repo string, revs []string) (string, []string, error) {
+	raw, err := gitRaw(repo, append([]string{"rev-parse"}, revs...)...)
+	if err != nil {
+		return "", nil, err
+	}
+	ids := strings.Fields(string(raw))
+	for _, id := range ids {
+		if !credObjectID.MatchString(id) {
+			return "", nil, fmt.Errorf("the range %s did not resolve to commit ids (%q)", strings.Join(revs, " "), id)
+		}
+	}
+	objs, err := gitRaw(repo, "rev-parse", "--path-format=absolute", "--git-path", "objects")
+	if err != nil {
+		return "", nil, err
+	}
+	iso, err := os.MkdirTemp("", "posse-credland-")
+	if err != nil {
+		return "", nil, err
+	}
+	files := []struct{ path, body string }{
+		{"HEAD", "ref: refs/heads/none\n"},
+		{filepath.Join("objects", "info", "alternates"), strings.TrimSpace(string(objs)) + "\n"},
+	}
+	for _, d := range []string{"refs", filepath.Join("objects", "info")} {
+		if err = os.MkdirAll(filepath.Join(iso, d), 0o700); err != nil {
+			break
+		}
+	}
+	for _, f := range files {
+		if err != nil {
+			break
+		}
+		err = os.WriteFile(filepath.Join(iso, f.path), []byte(f.body), 0o600)
+	}
+	if err != nil {
+		os.RemoveAll(iso)
+		return "", nil, err
+	}
+	return iso, ids, nil
+}
+
+// credObjectID is one line of `rev-parse` over a revision set: an object id,
+// excluded or not.
+var credObjectID = regexp.MustCompile(`^\^?[0-9a-f]{40}([0-9a-f]{24})?$`)
 
 // credLandCommitMark heads each commit in credentialLog's output.
 const credLandCommitMark = "posse-credland-commit "
