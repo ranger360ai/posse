@@ -1706,6 +1706,35 @@ func (a *App) WrapInCage(ag *AgentFile, rt *Runtime, session, dir, inner string,
 // still what supplies the Dockerfile.
 const CageDockerfile = "etc/cage/Dockerfile"
 
+// goInstallBins names where `go install pkg@version` may have left a
+// binary under a staged GOPATH with GOBIN cleared, most likely first.
+//
+// go puts a binary in bin/<goos>_<goarch>/ only for a CROSS build; when the
+// target goos AND goarch BOTH match the host it writes bin/<name>. So the
+// path is a property of the pair, not of the target, and BuildCageImage —
+// which asks for GOOS=linux at whatever the host's GOARCH is — reads one
+// path on darwin and the other on Linux. It used to read the cross path
+// unconditionally, with a comment reading "verified on go1.26": verified on
+// darwin, where GOOS=linux never matches the host, so a native-Linux
+// operator could not build the cage image at all (ranger-base-1blsm).
+//
+// MEASURED 2026-12-27 on this box, linux/amd64, go1.27.3, `go install .` of
+// a one-file module with CGO_ENABLED=0 GOBIN= GOPATH=<staged>: linux/amd64
+// landed at bin/hello, windows/amd64 at bin/windows_amd64/hello.exe, and
+// linux/arm64 at bin/linux_arm64/hello — both axes decide it, which is why
+// the caller passes the host's GOARCH too and not just its GOOS. The second
+// candidate is a belt: the only thing ever installed into this GOPATH is
+// one GOOS=linux build, so whichever path holds a bd, that bd is the one
+// just fetched — and if go's layout moves again the error names both.
+func goInstallBins(gopath, name, goos, goarch, hostOS, hostArch string) []string {
+	native := filepath.Join(gopath, "bin", name)
+	cross := filepath.Join(gopath, "bin", goos+"_"+goarch, name)
+	if goos == hostOS && goarch == hostArch {
+		return []string{native, cross}
+	}
+	return []string{cross, native}
+}
+
 // BuildCageImage stages a build context — the Dockerfile plus Linux builds
 // of posse and bd — and hands it to the engine. src is a posse source
 // checkout; runtimes is the npm package list the image installs (empty =
@@ -1750,8 +1779,9 @@ func (a *App) BuildCageImage(src, runtimes string, out *os.File) error {
 		return Die("building linux posse: %v", err)
 	}
 	// `go install pkg@version` refuses a cross-compile with GOBIN set, so
-	// the binary is fetched into a staged GOPATH and copied out of
-	// bin/<goos>_<goarch>/ (verified on go1.26).
+	// the binary is fetched into a staged GOPATH and copied back out of
+	// wherever go left it — which is NOT one fixed path: see goInstallBins,
+	// and ranger-base-1blsm for the Linux host this line used to break on.
 	fmt.Fprintf(out, "cross-building linux/%s bd %s\n", arch, CageBdVersion)
 	gopath := filepath.Join(stage, "gopath")
 	inst := protocolCmd(exec.Command("go", "install", CageBdPackage+"@"+CageBdVersion))
@@ -1770,9 +1800,16 @@ func (a *App) BuildCageImage(src, runtimes string, out *os.File) error {
 	if err := inst.Run(); err != nil {
 		return Die("building linux bd %s: %v", CageBdVersion, err)
 	}
-	b, err := os.ReadFile(filepath.Join(gopath, "bin", "linux_"+arch, "bd"))
-	if err != nil {
-		return Die("linux bd not where go install left it: %v", err)
+	cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+	var b []byte
+	var rerr error
+	for _, p := range cand {
+		if b, rerr = os.ReadFile(p); rerr == nil {
+			break
+		}
+	}
+	if rerr != nil {
+		return Die("linux bd not where go install left it (looked in %s): %v", strings.Join(cand, ", "), rerr)
 	}
 	if err := WriteExecutable(filepath.Join(bin, "bd"), b, 0o755); err != nil {
 		return err
