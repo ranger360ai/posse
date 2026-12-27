@@ -66,6 +66,17 @@ const hookSightingsRel = "hook-sightings"
 // directory in.
 const hookSightingSuffix = ".sighting"
 
+// hookSightingTempPattern is what the atomic write hands os.CreateTemp, and
+// its whole job is to render a name the reader's `*<suffix>` glob does NOT
+// match: the suffix moves to the FRONT, behind a dot, and CreateTemp's `*`
+// expands at the end. Both hookSightingSuffix's comment and hsgRecords' rest
+// on that, and until ranger-base-c59mg it was an inline literal at the one
+// call site — so spelling it `"*"+hookSightingSuffix`, which makes every
+// half-written file visible to every reader, moved no pin's verdict. It is a
+// named constant because that is what lets a pin assert the property instead
+// of retyping the spelling (hooksighting_qa_test.go arm 9).
+const hookSightingTempPattern = "." + hookSightingSuffix + "-*"
+
 // hookSightingsMax bounds ONE read of the store (ADR 0092 D10.3), and the
 // report says so when it binds — the walk arm's `Capped` rule, one source
 // over, and for the walk's reason: a bound nobody can see is a partial
@@ -224,7 +235,7 @@ func recordHookSighting(dir string) {
 	// Temp plus rename, in the SAME directory — a rename is only atomic
 	// within a filesystem — so a reader sees the old line or the new one and
 	// never half of either.
-	f, err := os.CreateTemp(store, "."+hookSightingSuffix+"-*")
+	f, err := os.CreateTemp(store, hookSightingTempPattern)
 	if err != nil {
 		return
 	}

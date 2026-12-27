@@ -17,11 +17,21 @@ package posse
 // THREE LAYERS, because they fail differently. The rendered hooks run for real
 // against a built binary (arms 1 and 2: a hook run of each verb leaves exactly
 // one record naming its tree, and the push and the commit are otherwise
-// untouched); the writer is driven in-process (arms 3 to 5: one record per repo
-// however many worktrees, nothing recorded outside a working tree, and no
-// verdict moved when the store cannot be written at all); and each verb is run
-// as the PROCESS a hook runs, over clean input, with its stdout read as the
-// verdict channel it is (arm 6).
+// untouched); the writer is driven in-process (arms 3 to 5 and 7 to 9: one
+// record per repo however many worktrees, nothing recorded outside a working
+// tree, no verdict moved when the store cannot be written at all, a record
+// written ahead of the push verb's earliest early return, no write at all when
+// the content would not change, and a temp name the reader's glob misses); and
+// each verb is run as the PROCESS a hook runs, over clean input, with its
+// stdout read as the verdict channel it is and its stderr read where the verb
+// has nothing of its own to say (arm 6).
+//
+// ARMS 7 TO 9, AND ARM 6'S STDERR RULE, ARE ranger-base-c59mg — findings 4 to 7
+// of ranger-base-kk51b's verify of this close. All four hold properties
+// ranger-base-59sn2's `Build:` paragraph STATES and its `Pins:` paragraph did
+// not ask to be witnessed, so the escape was in the acceptance and not in the
+// work: the six arms asked for were all present, correct and graded. Each was a
+// surviving mutant, measured on this box at main ec6ec1df.
 //
 // EVERY ARM ISOLATES XDG_CACHE_HOME under t.TempDir(), and the hook arms give
 // the child a scratch HOME as well, so nothing here can write the box's own
@@ -61,6 +71,7 @@ import (
 	"sort"
 	"strings"
 	"testing"
+	"time"
 )
 
 // hsgZeroSHA is git's "the destination has no such ref" sha — the new-branch
@@ -302,14 +313,27 @@ func TestQAHookSightingTheVerbsPrintNothingOnTheVerdictChannel(t *testing.T) {
 	tip := strings.TrimSpace(mustGit(t, repo, "rev-parse", "main"))
 
 	for _, c := range []struct {
-		what  string
-		args  []string
+		what string
+		args []string
+		// quiet: and stderr is empty too. "A failure writes nowhere at all,
+		// NOT EVEN STDERR" is hooksighting.go's own first bullet, and nothing
+		// held it — an os.Stderr.WriteString in the writer left all six arms
+		// green (ranger-base-c59mg, finding 7). This arm already captures the
+		// child's stderr and in these two cases it is empty today, so saying
+		// so costs one line and kills that mutant.
+		//
+		// THE PUSH CASE CANNOT, and the reason belongs in the pin rather than
+		// in a reader's head: `posse gates push-scan` writes a legitimate note
+		// to stderr when the destination's refs cannot be listed, which
+		// `https://example.invalid` guarantees (ranger-base-fejz6). So the
+		// stdout rule is every case's and the stderr rule is these two.
+		quiet bool
 		stdin string
 	}{
-		{"push-scan over a clean range", []string{"gates", "push-scan", "origin"},
+		{"push-scan over a clean range", []string{"gates", "push-scan", "origin"}, false,
 			"refs/heads/main " + tip + " refs/heads/main " + hsgZeroSHA + "\n"},
-		{"vuln-private-scan over a clean staged line", []string{"gates", "vuln-private-scan"}, "+a line\n"},
-		{"vuln-private-scan over a clean message", []string{"gates", "vuln-private-scan", "--message"}, "fixture\n"},
+		{"vuln-private-scan over a clean staged line", []string{"gates", "vuln-private-scan"}, true, "+a line\n"},
+		{"vuln-private-scan over a clean message", []string{"gates", "vuln-private-scan", "--message"}, true, "fixture\n"},
 	} {
 		// A cache of its own per case: each run must be the FIRST write for
 		// its store, or a second run's "the content would not change" early
@@ -328,6 +352,159 @@ func TestQAHookSightingTheVerbsPrintNothingOnTheVerdictChannel(t *testing.T) {
 		if err != nil {
 			t.Errorf("%s exited nonzero over clean input: %v\nstderr: %s", c.what, err, errb.String())
 		}
+		if c.quiet && errb.String() != "" {
+			t.Errorf("%s wrote to stderr: %q. The sighting writer may write NOWHERE at all on a failure (hooksighting.go's first bullet), and this verb says nothing of its own over clean input", c.what, errb.String())
+		}
 		hsgWantOneRecord(t, c.what, runCache, repo)
+	}
+}
+
+// hsgRecordPaths is hsgRecords' sibling for the arms whose subject is the FILE
+// rather than its line: the same reader glob, the paths themselves.
+func hsgRecordPaths(t *testing.T, cache string) []string {
+	t.Helper()
+	paths, err := filepath.Glob(filepath.Join(cache, "posse", hookSightingsRel, "*"+hookSightingSuffix))
+	if err != nil {
+		t.Fatal(err)
+	}
+	sort.Strings(paths)
+	return paths
+}
+
+// 7. THE RECORD IS WRITTEN WHATEVER THE VERDICT — AHEAD OF EVERY EARLY RETURN,
+// for the PUSH verb (ranger-base-c59mg, finding 4 of ranger-base-kk51b's
+// verify).
+//
+// hooksighting.go's fourth bullet and both call sites' own comments say the
+// call "sits at the head of each verb, ahead of every early return". Arm 5
+// holds that for RunGatesVulnPrivateScan — it drives that verb's own early
+// return with an absent bd — and nothing held it for RunGatesPushScan: moving
+// `recordHookSighting(dir)` below the `parsePushRefs` error return left all
+// six arms green, and a push whose ref list cannot be read then recorded
+// NOTHING, although it had just proved that a hook of that repo execs this
+// binary. That is the one reading the sighting exists for, lost on the one
+// push a human is most likely to be looking at.
+//
+// A THREE-FIELD REF LINE is the earliest return the verb has: parsePushRefs
+// refuses git's four fields, the verb prints its refusal on stdout and returns
+// refused. Both halves are asserted — the refusal, so the fixture cannot
+// quietly stop reaching the branch, and the record, which is the claim.
+func TestQAHookSightingThePushVerbRecordsAheadOfItsEarliestEarlyReturn(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	repo := wtRepo(t)
+
+	var out, errb bytes.Buffer
+	refused := RunGatesPushScan(repo, "origin", "", strings.NewReader("refs/heads/main deadbeef refs/heads/main\n"), &out, &errb)
+	if !refused {
+		t.Fatalf("fixture premise: a ref line with three fields must be refused, not judged — stdout %q, stderr %q", out.String(), errb.String())
+	}
+	if !strings.Contains(out.String(), "ref list could not be read") {
+		t.Fatalf("fixture premise: the refusal is not parsePushRefs' — stdout %q", out.String())
+	}
+	hsgWantOneRecord(t, "after a push whose ref list could not be read", cache, repo)
+}
+
+// 8. THE STEADY STATE IS A READ AND NOTHING ELSE (ranger-base-c59mg, finding 5).
+//
+// "Write only when content would change" is ranger-base-59sn2's own Build
+// list, and the code says why: a repo whose hooks run fifty times a day holds
+// the same line every time, so the common path is one open-and-read — "which
+// is also what keeps a record's mtime from turning into a liveness claim
+// nobody pinned". Deleting the read-and-compare early return left all six arms
+// green, because every arm reads the record's CONTENT and the content is the
+// same either way.
+//
+// So this reads the file and not the line: same inode, same mtime, after a
+// second call that would write the identical body. The inode is what a
+// temp+rename replaces, and the mtime is the claim the header disclaims.
+func TestQAHookSightingWritesNothingWhenTheContentWouldNotChange(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	repo := wtRepo(t)
+
+	recordHookSighting(repo)
+	paths := hsgRecordPaths(t, cache)
+	if len(paths) != 1 {
+		t.Fatalf("the first call left %d records, want 1", len(paths))
+	}
+	// Backdated FIRST, so this arm does not rest on a filesystem's stamp
+	// resolution: a second write of the identical body is then detected by
+	// the mtime having been brought forward to now, which is an hour away.
+	old := time.Now().Add(-time.Hour)
+	if err := os.Chtimes(paths[0], old, old); err != nil {
+		t.Fatal(err)
+	}
+	before, err := os.Stat(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	recordHookSighting(repo)
+	after, err := os.Stat(paths[0])
+	if err != nil {
+		t.Fatalf("the second call replaced the record with something this reader cannot stat: %v", err)
+	}
+	if !after.ModTime().Equal(before.ModTime()) {
+		t.Errorf("a second sighting of the same tree moved the record's mtime from %s to %s. The steady state is one read and no write at all (hooksighting.go), and a record whose mtime moves on every hook run is a liveness claim nobody pinned",
+			before.ModTime().UTC(), after.ModTime().UTC())
+	}
+	if !os.SameFile(before, after) {
+		t.Errorf("a second sighting of the same tree replaced the record's inode — a temp+rename ran where the content would not change")
+	}
+	if got := hsgRecords(t, cache); len(got) != 1 || got[0] != absResolve(repo)+"\n" {
+		t.Errorf("after the second call the store reads %q, want the one unchanged line", got)
+	}
+}
+
+// 9. THE HALF-WRITTEN FILE IS INVISIBLE TO THE READER (ranger-base-c59mg,
+// finding 6), which is the half of "atomic temp+rename" a fixture can hold.
+//
+// The rename is what makes the swap atomic; the NAME is what makes the file
+// mid-rename invisible, and that half rested on a spelling nobody read. Both
+// hookSightingSuffix's comment ("the temp file an atomic write leaves
+// mid-rename carries a LEADING dot instead — so a reader globbing
+// `*<suffix>` cannot pick up a half-written one") and hsgRecords' own comment
+// rest on it, and spelling the pattern `"*"+hookSightingSuffix` — which makes
+// every half-written file match every reader's glob — left all six arms green.
+// Writing the body with os.Create in place of CreateTemp+Rename left them
+// green too: no arm looked at the file, only at its line.
+//
+// A race is not worth a fixture. This is the property instead, off the
+// constant the writer really hands os.CreateTemp: the pattern RENDERS names
+// the reader's glob misses, and hookSightingName renders names it matches. The
+// two spellings are asserted against ONE glob, the reader's own.
+func TestQAHookSightingTheTempNameIsInvisibleToTheReadersGlob(t *testing.T) {
+	t.Parallel()
+	dir := t.TempDir()
+	glob := func(p string) bool {
+		ok, err := filepath.Match("*"+hookSightingSuffix, filepath.Base(p))
+		if err != nil {
+			t.Fatal(err)
+		}
+		return ok
+	}
+
+	// The record's own name, which the reader MUST see. Keyed on a path, so
+	// this is also the one assertion that the suffix is on the record at all.
+	if name := hookSightingName("/some/repo"); !glob(name) {
+		t.Errorf("hookSightingName renders %q, which the reader's `*%s` glob does not match — then no record is readable at all", name, hookSightingSuffix)
+	}
+
+	// And the temp name, which it must NOT. Rendered by os.CreateTemp itself
+	// rather than by this test's idea of what the pattern expands to: the `*`
+	// is the pattern's own, and a reader that modelled the expansion would be
+	// a second implementation of it.
+	for i := 0; i < 8; i++ {
+		f, err := os.CreateTemp(dir, hookSightingTempPattern)
+		if err != nil {
+			t.Fatal(err)
+		}
+		name := filepath.Base(f.Name())
+		f.Close()
+		if glob(name) {
+			t.Fatalf("os.CreateTemp(%q) rendered %q, which the reader's `*%s` glob MATCHES — so a reader listing the store mid-rename can read a half-written record as a whole one, and both hookSightingSuffix's comment and hsgRecords' rest on it not matching",
+				hookSightingTempPattern, name, hookSightingSuffix)
+		}
 	}
 }
