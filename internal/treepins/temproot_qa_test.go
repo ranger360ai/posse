@@ -61,15 +61,24 @@ package treepins
 //   - A ROOT WHOSE PARENT IS NOT A SHARED TEMP DIRECTORY is covered by its
 //     parent and is not this pin's business. The census reads the parent
 //     argument and scores anything else out, which is the rule and not a
-//     waiver. Three live roots are in that position and every one of them
+//     waiver. Five live roots are in that position and every one of them
 //     was audited rather than assumed: internal/posse/app_test.go's
 //     `abbrev-probe-` and internal/posse/readingslog_qa_test.go's `rl-repo-`
 //     both sit under this test binary's temp HOME, which IS
-//     `posse-testhome-*` (internal/posse/herdr_test.go:198), and
+//     `posse-testhome-*` (internal/posse/herdr_test.go:198);
 //     internal/posse/landedcheck.go's `run-` sits under the launcher's state
-//     dir, which is not in any temp root at all. Collecting the parent takes
-//     the child with it; naming the parent's namespace again in the child
-//     would be a second place for it to drift.
+//     dir, which is not in any temp root at all;
+//     internal/posse/upgrade.go:857's `posse-upgrade-run.` sits under
+//     `upgradePrivateRoot()`, which is `<a blanket temp grant>/posse-upgrade`
+//     — inside the namespace itself, so the posse-scratch glob collects the
+//     parent (`/tmp/posse-upgrade` was live on this box while this was
+//     audited); and internal/posse/wall_helpers_test.go:265's
+//     `posse-ungranted-` sits under whatever root the SEAT declared in
+//     `envUngrantedFixtureRoot`, which is a value no source reader can read.
+//     The last two were in this census until ranger-base-yq5bx, on a literal
+//     another function's local of the same name held; see trScope.
+//     Collecting the parent takes the child with it; naming the parent's
+//     namespace again in the child would be a second place for it to drift.
 //   - A TEMP FILE, not a directory: `os.CreateTemp`, `tempfile.mkstemp`,
 //     `tempfile.NamedTemporaryFile`, `mktemp` with no `-d`. Every class in
 //     the reaper's table finds candidates with `-type d`, so a leaked FILE is
@@ -118,13 +127,16 @@ package treepins
 // one more: internal/posse/bwraptmp_qa_test.go's `bwt7wdb7-`, whose parent is
 // the package const `bwrapTmpMount` — `"/tmp"`, declared in a different file
 // of that package (wallseatcache.go). A grep for `MkdirTemp("/tmp"` cannot
-// see that line and neither can a grep for `MkdirTemp(""`. So trStrings
-// resolves a name to its literal across the whole package. A PREFIX it cannot
-// read is scored RED, because there the strict answer is the safe one and the
-// remedy is one line at the call site.
+// see that line and neither can a grep for `MkdirTemp(""`. So the reader
+// resolves a name to its literal through the scope chain that call sits in
+// (trScope), whose foot is the package's own declarations — a package const
+// in another file of the package resolves, a local in another FUNCTION of it
+// does not. A PREFIX it cannot read is scored RED, because there the strict
+// answer is the safe one and the remedy is one line at the call site.
 //
 // AN AMBIGUOUS PARENT IS SCORED IN, NOT OUT (ranger-base-sxez7, and this is
-// the one rule in this file that has been reversed). trStrings used to DROP
+// the first of the two rules in this file that have been reversed; the other
+// is the scope chain ranger-base-yq5bx put under it, below). trStrings used to DROP
 // any name the package binds to two different literals, and a dropped name
 // took its call site out of the census with it — so a root could leave the
 // census in silence, for a reason the author of the rename that caused it
@@ -137,24 +149,39 @@ package treepins
 // (`base` -> `varTmpRoot`), and left the reader's rule standing; nobody would
 // be hand-counting the next one.
 //
-// The rule now (trParent): a name the package binds to more than one literal
-// is still not RESOLVED to either — the reader does not guess which one a
-// call site meant — but if ANY of its bindings is a shared temp parent, the
-// root is IN scope and its prefix is demanded. That can only add in-scope
-// roots and never remove one; it costs a false positive only at a call site
-// whose parent name really is bound to a shared temp directory somewhere in
-// its package, and the remedy there is the one-token rename
+// The rule now (trParent): a name its own scope binds to more than one
+// literal is still not RESOLVED to either — the reader does not guess which
+// one a call site meant — but if ANY of those bindings is a shared temp
+// parent, the root is IN scope and its prefix is demanded. That can only add
+// in-scope roots and never remove one; it costs a false positive only at a
+// call site whose parent name really is bound to a shared temp directory in
+// that same scope, and the remedy there is the one-token rename
 // ranger-base-qbg7c already made once. Prefix resolution is unchanged and
 // still strict: an ambiguous name in a PREFIX resolves to nothing, which
 // reds.
 //
+// A NAME IS READ IN ITS OWN SCOPE, NOT THE PACKAGE'S (ranger-base-yq5bx, the
+// second reversal). The rule above was written over one flat name-to-literal
+// map for the whole package, function bodies and all, so a bare ident at a
+// call site inherited any single-literal binding of that name from anywhere —
+// another function, another file, with no relation to the call. A PARAMETER
+// therefore resolved, which is the one thing a parameter cannot do, and two
+// live roots were in the census for that reason and no other. trScope is the
+// chain that reads it the way Go does, and the measurement of what it moved
+// is at trGoRoots. What it does NOT touch is the reading that found site
+// eleven: a parent resolved across files through a package-level const, which
+// is the foot of every chain.
+//
 // WHAT IS STILL LOOSE, said here rather than half-handled: a parent this
 // reader cannot read AT ALL — a function parameter, a name bound to no string
-// literal, a `+` chain over either — is scored OUT of scope. The ROOTS FLOOR
-// at the foot of the pin is what covers that direction, and it is why the
-// floor sits AT the live count rather than under it: a root that leaves the
-// census for any reason, including one this reader never learns to read, reds
-// the door instead of passing it.
+// literal, a `+` chain over either — is scored OUT of scope. That is now what
+// the reader actually does, which is the half ranger-base-yq5bx fixed; it was
+// the stated rule for four weeks before it was the implemented one. The ROOTS
+// FLOOR at the foot of the pin is what covers that direction, and it is why
+// the floor sits AT the live count rather than under it: a root that leaves
+// the census for any reason, including one this reader never learns to read,
+// reds the door instead of passing it. Block scoping inside one function is
+// not modelled either, and trBindStmts says why that direction is safe.
 //
 // (Site three of the ten was not a site: internal/treepins/
 // gittempdirroot_qa_test.go:373's `os.MkdirTemp("/tmp", "x")` is TEXT inside
@@ -230,9 +257,30 @@ const trRequired = "posse-"
 // line is set from the LOGGED count and not from the diff. The Python line
 // does not move: this bead added no Python root and still has no
 // before-reading of the live 8.
+//
+// MEASURED 2026-12-27 (linux, this box, ranger-base-yq5bx) — and this is the
+// first landing to LOWER the Go line. Before the scope fix the census read 22
+// Go roots against a trGoRoots of 21, the one-directional silence for a third
+// time; after it, 20. The two that left are the two the flat package-wide map
+// had scored in on another function's local, named in trScope's comment
+// (internal/posse/upgrade.go:857 and
+// internal/posse/wall_helpers_test.go:265), and every one of the other 20 is
+// byte-identical in file, line, parent, prefix and verdict across the two
+// runs — which is the whole of what makes this a conformance fix rather than
+// a rule change. Neither call has a shared temp parent, so neither was ever
+// this pin's business; both carry a `posse-` prefix anyway, which is why four
+// weeks of green said nothing about it.
+//
+// The Python line moves 7 -> 8, which is a SEPARATE decision with its own
+// before-reading and is not this bead's defect: the Python half anchors
+// trPyAssign at column 0, so it never read a function-local binding and never
+// had this hole. 8 is the live count both before and after the fix, so the
+// reading ranger-base-ydw7p and ranger-base-1aayx each declined to take for
+// want of a before-reading is now taken: a floor one under the live count
+// reds nothing, and that is the state this file's own argument is against.
 const (
-	trGoRoots  = 21
-	trPyRootsN = 7
+	trGoRoots  = 20
+	trPyRootsN = 8
 )
 
 // trTempParents — the parent directories that make a root this pin's
@@ -261,77 +309,275 @@ func (r trRoot) At() string { return fmt.Sprintf("%s:%d", r.File, r.Line) }
 
 // ─── the Go half ─────────────────────────────────────────────────────────────
 
-// trStrings resolves string-literal names across one package: every `const`
-// or `var` spec and every `:=`/`=` assignment in the package's files whose
-// right-hand side is a single string literal, package level and function
-// level alike.
+// trScope resolves a string name the way Go's own scoping does: the innermost
+// function that knows the name answers, and the package answers only for a
+// name no enclosing function knows at all.
 //
-// It returns TWO maps, because the two things a name can be read for want
-// opposite answers when the package binds it twice. `env` holds the names
-// bound to exactly one distinct literal, and that is the only resolution any
-// caller gets — the reader never guesses which binding a call site meant.
-// `amb` holds every name bound to two or more, mapped to all of them, sorted;
-// trParent uses it to score an ambiguous PARENT in scope rather than dropping
-// the call site, which is the reversal ranger-base-sxez7 made and the head
-// comment argues. Nothing resolves a prefix out of `amb`.
+// A CHAIN AND NOT ONE FLAT MAP (ranger-base-yq5bx, and this is the second
+// rule in this file to be reversed). trStrings used to build ONE
+// name-to-literal map for the whole package — package level and function
+// level alike, every file of the package in it — and trParent applied it to a
+// bare ident. So a PARAMETER inherited whatever literal some other function's
+// local of the same name was bound to, in another file, with no relation to
+// the call at all. MEASURED 2026-12-27 (linux, this box), before this fix,
+// over the tree as it then stood: two of the 22 in-scope Go roots were in
+// scope for exactly that reason and for no other —
+// internal/posse/upgrade.go's `os.MkdirTemp(root, …)`, whose `root` is a
+// local bound to `upgradePrivateRoot()` and which the census reported under a
+// parent of `""` taken from memoryland.go's two `root := ""` lines, and
+// internal/posse/wall_helpers_test.go's `os.MkdirTemp(declared, …)`, whose
+// `declared` comes out of a three-value assignment the reader binds nothing
+// from and which it reported as ambiguous on the strength of
+// prephostfence.go's `declared = ""` and wallungrantedroot_qa_test.go's
+// `const … declared = "/elsewhere/ungranted"`. Neither call has a shared temp
+// parent; both diagnostics would have named a parent the code does not have.
+// ranger-base-yq5bx was filed from a THIRD site that hit the same reader and
+// renamed its parameter to get out of the way.
 //
-// A flat map is what lets the parent resolve across files — `bwrapTmpMount`
-// is declared in wallseatcache.go and used in bwraptmp_qa_test.go — and
-// holding the ambiguous names apart is what keeps that flatness from
-// inventing an answer when two functions both have a local called `dir`.
-func trStrings(files map[string]*ast.File) (env map[string]string, amb map[string][]string) {
-	all := map[string][]string{}
-	bind := func(name string, rhs ast.Expr) {
-		if name == "" || name == "_" {
+// The flatness was load-bearing for one reading and one only: a parent
+// resolved across FILES, which is how site eleven was found —
+// `bwrapTmpMount` is a package const in wallseatcache.go used in
+// bwraptmp_qa_test.go. That is the package scope at the foot of the chain,
+// and it is unchanged. What the chain takes away is the rest of it: a
+// function-level binding is now visible to its own function (and the closures
+// inside it) and to nothing else, which is what Go itself says and what the
+// sites above were each paying for by hand.
+//
+// AMBIGUITY SURVIVES, PER SCOPE. ranger-base-sxez7's rule — a name bound to
+// several literals resolves to none of them, but puts its call site IN scope
+// when any of those literals is a shared temp parent — is intact and now
+// reads the scope that owns the name rather than the package. The incident it
+// was written for (a local `const base = "/var/tmp"` in one function against
+// seven `base` yaml literals in another, which dropped a live root out of the
+// census) is not ambiguous at all under the chain: each function's `base` is
+// its own, so wall_helpers_test.go's root is IN by resolution rather than by
+// bias. The bias is still what covers a name a single scope really does bind
+// twice — `dir := "/tmp"` with a `dir = "/private/tmp"` under a GOOS switch
+// is the live shape — and the control arm plants all three readings of it.
+type trScope struct {
+	parent *trScope
+	env    map[string]string   // names this scope binds to exactly one distinct literal
+	amb    map[string][]string // names this scope binds to two or more, sorted
+	names  map[string]bool     // every name this scope KNOWS, the unreadable ones included
+}
+
+// trBinding is what the scope chain knows about one name. `Owned` is the
+// answer that matters to trParent: a name some enclosing function knows but
+// binds to no literal — a parameter, a receiver, a result, a local bound to a
+// call — is read as unreadable, which is out of scope, and NOT as whatever
+// the package happens to bind that name to somewhere else.
+type trBinding struct {
+	Lit   string   // the one literal, when Known
+	Known bool     // the name resolves to exactly one literal
+	Amb   []string // every literal, when the owning scope binds it to two or more
+	Owned bool     // some scope in the chain knows this name
+}
+
+// lookup walks out from the innermost scope. The first scope that KNOWS the
+// name answers, whether or not it can say what the name holds — that is what
+// shadowing means, and a parameter shadows its package's const of the same
+// name just as a local does.
+func (s *trScope) lookup(name string) trBinding {
+	for sc := s; sc != nil; sc = sc.parent {
+		if !sc.names[name] {
+			continue
+		}
+		b := trBinding{Owned: true, Amb: sc.amb[name]}
+		if lit, ok := sc.env[name]; ok {
+			b.Lit, b.Known = lit, true
+		}
+		return b
+	}
+	return trBinding{}
+}
+
+// trBinder collects one scope's string-literal bindings and, separately,
+// every name it knows. The two are not the same set and the difference is
+// this bead: `names` is what stops a lookup falling through to an outer
+// scope, and a name with no readable literal belongs in it.
+type trBinder struct {
+	all   map[string][]string
+	names map[string]bool
+}
+
+func newTrBinder() *trBinder {
+	return &trBinder{all: map[string][]string{}, names: map[string]bool{}}
+}
+
+// know records a name this scope declares and says nothing about its value.
+func (b *trBinder) know(name string) {
+	if name == "" || name == "_" {
+		return
+	}
+	b.names[name] = true
+}
+
+// bind records a name this scope declares, with its literal when the
+// right-hand side is one. A non-literal right-hand side still KNOWS the name:
+// `root := upgradePrivateRoot()` is the live shape and the whole point.
+func (b *trBinder) bind(name string, rhs ast.Expr) {
+	if name == "" || name == "_" {
+		return
+	}
+	b.names[name] = true
+	lit, ok := trLit(rhs)
+	if !ok {
+		return
+	}
+	for _, prev := range b.all[name] {
+		if prev == lit {
 			return
 		}
-		lit, ok := trLit(rhs)
-		if !ok {
-			return
+	}
+	b.all[name] = append(b.all[name], lit)
+}
+
+// scope splits what was collected the way ranger-base-sxez7's rule needs it:
+// one literal resolves, two or more are held apart and resolve to nothing.
+func (b *trBinder) scope(parent *trScope) *trScope {
+	s := &trScope{parent: parent, env: map[string]string{}, amb: map[string][]string{}, names: b.names}
+	for name, lits := range b.all {
+		if len(lits) == 1 {
+			s.env[name] = lits[0]
+			continue
 		}
-		for _, prev := range all[name] {
-			if prev == lit {
-				return
+		sort.Strings(lits)
+		s.amb[name] = lits
+	}
+	return s
+}
+
+// trBindStmts collects the bindings a scope's own statements make, and stops
+// at a nested function: a name declared inside a closure belongs to that
+// closure's scope, which trFuncScope builds with this scope as its parent.
+//
+// Block scoping inside one function is NOT modelled, deliberately: a `dir`
+// declared in an if-branch and a `dir` declared in the else-branch are read as
+// one name bound twice, which is sxez7's ambiguous reading and scores the call
+// site in rather than out. Modelling blocks could only ever take a root out of
+// the census, which is the direction this file does not go.
+func trBindStmts(b *trBinder, n ast.Node) {
+	ast.Inspect(n, func(x ast.Node) bool {
+		if x == nil {
+			return false
+		}
+		switch v := x.(type) {
+		case *ast.FuncLit, *ast.FuncDecl:
+			return false
+		case *ast.ValueSpec:
+			for i, name := range v.Names {
+				if i < len(v.Values) {
+					b.bind(name.Name, v.Values[i])
+					continue
+				}
+				b.know(name.Name)
+			}
+		case *ast.AssignStmt:
+			if len(v.Lhs) == len(v.Rhs) {
+				for i := range v.Lhs {
+					if id, ok := v.Lhs[i].(*ast.Ident); ok {
+						b.bind(id.Name, v.Rhs[i])
+					}
+				}
+				return true
+			}
+			// A multi-value assignment — `declared, dark, refusal :=
+			// ungrantedFixtureRoot()`. No literal to read, and the names are
+			// still this scope's.
+			for _, l := range v.Lhs {
+				if id, ok := l.(*ast.Ident); ok {
+					b.know(id.Name)
+				}
+			}
+		case *ast.RangeStmt:
+			if id, ok := v.Key.(*ast.Ident); ok {
+				b.know(id.Name)
+			}
+			if id, ok := v.Value.(*ast.Ident); ok {
+				b.know(id.Name)
 			}
 		}
-		all[name] = append(all[name], lit)
-	}
+		return true
+	})
+}
+
+// trPkgScope is the foot of every chain: the package's own `const` and `var`
+// declarations, across all its files, and nothing from inside a function
+// body. Reading those files in sorted order is what makes an ambiguous name's
+// literal list deterministic.
+func trPkgScope(files map[string]*ast.File) *trScope {
+	b := newTrBinder()
 	paths := make([]string, 0, len(files))
 	for p := range files {
 		paths = append(paths, p)
 	}
 	sort.Strings(paths)
 	for _, p := range paths {
-		ast.Inspect(files[p], func(n ast.Node) bool {
-			switch v := n.(type) {
-			case *ast.ValueSpec:
-				for i, name := range v.Names {
-					if i < len(v.Values) {
-						bind(name.Name, v.Values[i])
-					}
+		for _, d := range files[p].Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok {
+				continue // a FuncDecl's body is its own scope
+			}
+			for _, sp := range gd.Specs {
+				vs, ok := sp.(*ast.ValueSpec)
+				if !ok {
+					continue
 				}
-			case *ast.AssignStmt:
-				if len(v.Lhs) == len(v.Rhs) {
-					for i := range v.Lhs {
-						if id, ok := v.Lhs[i].(*ast.Ident); ok {
-							bind(id.Name, v.Rhs[i])
-						}
+				for i, name := range vs.Names {
+					if i < len(vs.Values) {
+						b.bind(name.Name, vs.Values[i])
+						continue
 					}
+					b.know(name.Name)
 				}
 			}
-			return true
-		})
-	}
-	env, amb = map[string]string{}, map[string][]string{}
-	for name, lits := range all {
-		if len(lits) == 1 {
-			env[name] = lits[0]
-			continue
 		}
-		sort.Strings(lits)
-		amb[name] = lits
 	}
-	return env, amb
+	return b.scope(nil)
+}
+
+// trFuncScope is one function's own scope over its parent's: the receiver,
+// the parameters and the results — none of which has a literal the reader can
+// read — plus every name the body binds outside a nested function.
+//
+// Type parameters are not collected. A type parameter is a type and cannot be
+// a temp parent, and naming one `root` would shadow nothing this reader looks
+// at; it is named here so the omission is a decision rather than a gap.
+func trFuncScope(fn ast.Node, parent *trScope) *trScope {
+	b := newTrBinder()
+	var ftype *ast.FuncType
+	var body *ast.BlockStmt
+	switch v := fn.(type) {
+	case *ast.FuncDecl:
+		ftype, body = v.Type, v.Body
+		if v.Recv != nil {
+			for _, f := range v.Recv.List {
+				for _, n := range f.Names {
+					b.know(n.Name)
+				}
+			}
+		}
+	case *ast.FuncLit:
+		ftype, body = v.Type, v.Body
+	default:
+		return b.scope(parent)
+	}
+	if ftype != nil {
+		for _, fl := range []*ast.FieldList{ftype.Params, ftype.Results} {
+			if fl == nil {
+				continue
+			}
+			for _, f := range fl.List {
+				for _, n := range f.Names {
+					b.know(n.Name)
+				}
+			}
+		}
+	}
+	if body != nil {
+		trBindStmts(b, body)
+	}
+	return b.scope(parent)
 }
 
 // trLit unquotes a string literal, and nothing else.
@@ -348,22 +594,22 @@ func trLit(e ast.Expr) (string, bool) {
 }
 
 // trStr resolves an expression to the whole string it names: a literal, a
-// name trStrings bound, or a `+` chain of those.
-func trStr(e ast.Expr, env map[string]string) (string, bool) {
+// name the scope chain binds to one literal, or a `+` chain of those.
+func trStr(e ast.Expr, sc *trScope) (string, bool) {
 	switch v := e.(type) {
 	case *ast.BasicLit:
 		return trLit(v)
 	case *ast.Ident:
-		s, ok := env[v.Name]
-		return s, ok
+		b := sc.lookup(v.Name)
+		return b.Lit, b.Known
 	case *ast.ParenExpr:
-		return trStr(v.X, env)
+		return trStr(v.X, sc)
 	case *ast.BinaryExpr:
 		if v.Op != token.ADD {
 			return "", false
 		}
-		l, lok := trStr(v.X, env)
-		r, rok := trStr(v.Y, env)
+		l, lok := trStr(v.X, sc)
+		r, rok := trStr(v.Y, sc)
 		if !lok || !rok {
 			return "", false
 		}
@@ -377,17 +623,17 @@ func trStr(e ast.Expr, env map[string]string) (string, bool) {
 // even though its tail is a runtime value (internal/posse/runtimeprobe.go),
 // so the rule is stated over what the string STARTS with and not over what it
 // is.
-func trHead(e ast.Expr, env map[string]string) (string, bool) {
+func trHead(e ast.Expr, sc *trScope) (string, bool) {
 	switch v := e.(type) {
 	case *ast.ParenExpr:
-		return trHead(v.X, env)
+		return trHead(v.X, sc)
 	case *ast.BinaryExpr:
 		if v.Op != token.ADD {
 			return "", false
 		}
-		return trHead(v.X, env)
+		return trHead(v.X, sc)
 	}
-	return trStr(e, env)
+	return trStr(e, sc)
 }
 
 // trIsTempDirCall reports whether e is `os.TempDir()`, which is the other
@@ -415,21 +661,27 @@ func trUnparen(e ast.Expr) ast.Expr {
 // AMBIGUOUS PARENT IS SCORED IN, NOT OUT"):
 //
 //   - `os.TempDir()`, the other spelling of "straight into $TMPDIR".
-//   - A string the reader resolves outright — a literal, a name bound once in
-//     the package, or a `+` chain of those. In scope iff that string is one
-//     of trTempParents.
-//   - A bare name the package binds to SEVERAL literals, which the reader
-//     refuses to resolve to any one of them. In scope if ANY of those
-//     bindings is a shared temp parent, so that the next `const base` does
-//     not take its call site out of the census in silence. Only the name
-//     itself, through parens: a `+` chain over an ambiguous name is not read
-//     this way, because the concatenation would have to come out equal to
-//     "/tmp" and no live site spells that.
-func trParent(e ast.Expr, env map[string]string, amb map[string][]string) (string, bool) {
+//   - A string the reader resolves outright — a literal, a name the scope
+//     chain binds once, or a `+` chain of those. In scope iff that string is
+//     one of trTempParents.
+//   - A bare name whose OWN scope binds it to SEVERAL literals, which the
+//     reader refuses to resolve to any one of them. In scope if ANY of those
+//     bindings is a shared temp parent, so that the next `dir = "/private/tmp"`
+//     under a GOOS switch does not take its call site out of the census in
+//     silence. Only the name itself, through parens: a `+` chain over an
+//     ambiguous name is not read this way, because the concatenation would
+//     have to come out equal to "/tmp" and no live site spells that.
+//
+// A name an enclosing function knows and binds to no literal at all — a
+// parameter, a receiver, a result, a local bound to a call — reaches none of
+// the three: lookup stops at the scope that owns it, so it is unreadable and
+// OUT, which is the rule the head comment has always stated and the thing
+// ranger-base-yq5bx fixed (trScope).
+func trParent(e ast.Expr, sc *trScope) (string, bool) {
 	if trIsTempDirCall(e) {
 		return "os.TempDir()", true
 	}
-	if s, ok := trStr(e, env); ok {
+	if s, ok := trStr(e, sc); ok {
 		if trTempParents[s] {
 			return strconv.Quote(s), true
 		}
@@ -439,8 +691,9 @@ func trParent(e ast.Expr, env map[string]string, amb map[string][]string) (strin
 	if !ok {
 		return "", false
 	}
+	amb := sc.lookup(id.Name).Amb
 	var hits []string
-	for _, s := range amb[id.Name] {
+	for _, s := range amb {
 		if trTempParents[s] {
 			hits = append(hits, strconv.Quote(s))
 		}
@@ -448,8 +701,8 @@ func trParent(e ast.Expr, env map[string]string, amb map[string][]string) (strin
 	if len(hits) == 0 {
 		return "", false
 	}
-	return fmt.Sprintf("%s, which this package binds to %d different literals — %s among them",
-		id.Name, len(amb[id.Name]), strings.Join(hits, " and ")), true
+	return fmt.Sprintf("%s, which its own scope binds to %d different literals — %s among them",
+		id.Name, len(amb), strings.Join(hits, " and ")), true
 }
 
 // trGoPkg reads one package directory's files and returns every in-scope
@@ -470,7 +723,7 @@ func trGoPkg(files []string) ([]trRoot, error) {
 		}
 		parsed[p] = f
 	}
-	env, amb := trStrings(parsed)
+	pkg := trPkgScope(parsed)
 	var out []trRoot
 	paths := make([]string, 0, len(parsed))
 	for p := range parsed {
@@ -479,27 +732,45 @@ func trGoPkg(files []string) ([]trRoot, error) {
 	sort.Strings(paths)
 	for _, p := range paths {
 		f := parsed[p]
-		ast.Inspect(f, func(n ast.Node) bool {
-			call, ok := n.(*ast.CallExpr)
-			if !ok || !ewdIsSel(call.Fun, "os", "MkdirTemp") || len(call.Args) != 2 {
+		// One walk per file, carrying the scope a call sits in. A nested
+		// function is walked with its OWN scope over this one, which is the
+		// chain trScope documents: an inner closure sees its enclosing
+		// function's locals, and a parameter of either shadows them.
+		var walk func(n ast.Node, sc *trScope)
+		walk = func(n ast.Node, sc *trScope) {
+			ast.Inspect(n, func(x ast.Node) bool {
+				if x == nil {
+					return false
+				}
+				if x != n {
+					switch x.(type) {
+					case *ast.FuncDecl, *ast.FuncLit:
+						walk(x, trFuncScope(x, sc))
+						return false
+					}
+				}
+				call, ok := x.(*ast.CallExpr)
+				if !ok || !ewdIsSel(call.Fun, "os", "MkdirTemp") || len(call.Args) != 2 {
+					return true
+				}
+				parent, inScope := trParent(call.Args[0], sc)
+				if !inScope {
+					return true
+				}
+				pos := fset.Position(call.Lparen)
+				prefix, known := trHead(call.Args[1], sc)
+				out = append(out, trRoot{
+					File:   filepath.ToSlash(p),
+					Line:   pos.Line,
+					Code:   trExprText(call, fset),
+					Parent: parent,
+					Prefix: prefix,
+					Known:  known,
+				})
 				return true
-			}
-			parent, inScope := trParent(call.Args[0], env, amb)
-			if !inScope {
-				return true
-			}
-			pos := fset.Position(call.Lparen)
-			prefix, known := trHead(call.Args[1], env)
-			out = append(out, trRoot{
-				File:   filepath.ToSlash(p),
-				Line:   pos.Line,
-				Code:   trExprText(call, fset),
-				Parent: parent,
-				Prefix: prefix,
-				Known:  known,
 			})
-			return true
-		})
+		}
+		walk(f, pkg)
 	}
 	return out, nil
 }
@@ -581,11 +852,18 @@ func trPyRoots(path string) ([]trRoot, error) {
 		return nil, err
 	}
 	lines := strings.Split(string(b), "\n")
-	// env and amb split the module's string names the way trStrings splits a
-	// Go package's, and for the same reason: a name bound twice resolves to
-	// nothing, but an ambiguous `dir=` still puts its call site IN scope when
-	// any of those bindings is a shared temp parent, rather than dropping the
-	// root in silence (ranger-base-sxez7).
+	// env and amb split the module's string names the way a Go scope's are
+	// split (trBinder), and for the same reason: a name bound twice resolves
+	// to nothing, but an ambiguous `dir=` still puts its call site IN scope
+	// when any of those bindings is a shared temp parent, rather than
+	// dropping the root in silence (ranger-base-sxez7).
+	//
+	// MODULE LEVEL ONLY, and that is why the Python half never had
+	// ranger-base-yq5bx's defect: trPyAssign is anchored at column 0, so a
+	// binding inside a function is not read here at all and cannot be
+	// mistaken for another function's local the way a Go ident was. A
+	// function-local `dir` in Python is simply unresolved, which is out of
+	// scope and covered by the roots floor.
 	all := map[string][]string{}
 	for _, line := range lines {
 		m := trPyAssign.FindStringSubmatch(line)
@@ -833,7 +1111,7 @@ func TestQAEveryTempRootInTheTreeIsInPossesTempNamespace(t *testing.T) {
 	for _, r := range roots {
 		if !r.Known {
 			t.Errorf("%s makes a temp root under a shared temp directory (%s) with a prefix this census cannot read:\n  %s\n"+
-				"Spell the prefix as a string literal, or as a const this package binds to one — the census resolves a name across the whole package (trStrings) and drops a name bound to two different literals. A prefix nobody can read is a prefix nobody can check, and what is being checked is that it begins %q.",
+				"Spell the prefix as a string literal, or as a const bound to one in this function or at package level — the census resolves a name through the scope chain the call sits in (trScope) and resolves a name its own scope binds to two different literals to nothing at all. A parameter or a local bound to a call resolves nowhere, by design. A prefix nobody can read is a prefix nobody can check, and what is being checked is that it begins %q.",
 				r.At(), r.Parent, r.Code, trRequired)
 			continue
 		}
@@ -863,7 +1141,7 @@ func TestQAEveryTempRootInTheTreeIsInPossesTempNamespace(t *testing.T) {
 	t.Logf("in-scope temp roots: %d Go, %d Python, over %d .go files in %d package directories and %d .py files",
 		gos, pyn, goFiles, len(goPkgs), len(pys))
 	if gos < trGoRoots || pyn < trPyRootsN {
-		t.Fatalf("the census found %d in-scope Go root(s) and %d Python root(s), want at least %d and %d (MEASURED 2026-11-13, linux, this box)\n"+
+		t.Fatalf("the census found %d in-scope Go root(s) and %d Python root(s), want at least %d and %d (MEASURED 2026-12-27, linux, this box)\n"+
 			"A root LEAVING this census is what this floor is for, and it does not care why: a reader that stopped recognising a call, a parent spelled some way trParent cannot read, or a temp root genuinely deleted all read the same here. Check the diff for a call site whose parent or prefix changed spelling; if a root really was removed, trGoRoots/trPyRootsN at the head of this file are the two lines to lower, and lowering them is a decision rather than a formality — a floor under the live count is the state this pin was in when ranger-base-sxez7 found that seven roots could leave it in silence.", gos, pyn, trGoRoots, trPyRootsN)
 	}
 }
@@ -897,9 +1175,7 @@ func TestQATheTempRootCensusCanStillSayNo(t *testing.T) {
 		`const tmpMount = "/tmp"`,
 		`const goodPrefix = "posse-probe-"`,
 		`const badPrefix = "probe-"`,
-		`const ambiguous = "/tmp"`,
-		`const halfTemp = "/tmp"`,
-		`const neither = "/opt/a"`,
+		`const nonTemp = "/opt/a"`,
 		"",
 	}, "\n"))
 	body := write("probe.go", strings.Join([]string{
@@ -918,20 +1194,94 @@ func TestQATheTempRootCensusCanStillSayNo(t *testing.T) {
 		`	os.MkdirTemp("", runtimeName)`,                   // 13 RED, unreadable prefix
 		`	os.MkdirTemp(parent, "f-")`,                      // 14 out: parent unreadable
 		`	os.MkdirTemp(someHome, "g-")`,                    // 15 out: parent unbound
-		`	os.MkdirTemp(ambiguous, "h-")`,                   // 16 RED: two bindings, BOTH temp
-		`	os.CreateTemp("", "i-")`,                         // 17 out: a FILE
-		`	_ = "os.MkdirTemp(\"/tmp\", \"x\") in a string"`, // 18 out: text, not a call
-		`	t.TempDir()`,                                     // 19 out: the Test*[0-9] class
-		`	os.MkdirTemp(halfTemp, "j-")`,                    // 20 RED: two bindings, ONE temp
-		`	os.MkdirTemp(neither, "k-")`,                     // 21 out: two bindings, NEITHER temp
-		`	os.MkdirTemp("", ambiguous)`,                     // 22 RED: ambiguous PREFIX, unreadable
-		`	ambiguous := "/var/tmp"`,
-		`	_ = ambiguous`,
-		`	halfTemp := "/opt/scratch"`,
-		`	_ = halfTemp`,
-		`	neither := "/opt/b"`,
-		`	_ = neither`,
-		`}`,
+		`	os.CreateTemp("", "i-")`,                         // 16 out: a FILE
+		`	_ = "os.MkdirTemp(\"/tmp\", \"x\") in a string"`, // 17 out: text, not a call
+		`	t.TempDir()`,                                     // 18 out: the Test*[0-9] class
+		`	os.MkdirTemp(nonTemp, "k-")`,                     // 19 out: a package const, not a temp parent
+		`	local := "/var/tmp"`,                             // 20
+		`	os.MkdirTemp(local, "l-")`,                       // 21 RED: this function's own local
+		`}`,                                                // 22
+		``,                                                 // 23
+		// ranger-base-yq5bx, and the pair is the whole fix: g's `root` is a
+		// PARAMETER and h's is a local bound to "". Under the flat
+		// package-wide map that preceded trScope, line 25 inherited h's
+		// literal and was scored in under a parent of `""` it does not have
+		// — which is what two live roots were doing. Line 31 is the other
+		// half, and the reason the fix is a scope chain rather than "score
+		// any function-declared name unknown": h's own `root` must still
+		// resolve, exactly as wall_helpers_test.go's local `const
+		// varTmpRoot` must.
+		`func g(root string) {`,     // 24
+		`	os.MkdirTemp(root, "m-")`, // 25 out: a parameter, though h binds `root` to ""
+		`}`,                         // 26
+		``,                          // 27
+		`func h() {`,                // 28
+		`	root := ""`,               // 29
+		`	_ = root`,                 // 30
+		`	os.MkdirTemp(root, "n-")`, // 31 RED: h's OWN root is ""
+		`}`,                         // 32
+		``,                          // 33
+		// ranger-base-sxez7's rule, re-planted as a scope really binds a
+		// name twice: a default and a GOOS override, which is the live
+		// shape. Three readings to tell apart, exactly as before — both
+		// bindings temp (35-38), one of them temp (41-44), neither (47-50).
+		`func amb(darwin bool) {`,             // 34
+		`	dir := "/tmp"`,                      // 35
+		`	if darwin { dir = "/private/tmp" }`, // 36
+		`	os.MkdirTemp(dir, "o-")`,            // 37 RED: two bindings, BOTH temp
+		`	os.MkdirTemp("", dir)`,              // 38 RED: ambiguous PREFIX, unreadable
+		`}`,                                   // 39
+		``,                                    // 40
+		`func half(alt bool) {`,               // 41
+		`	dir := "/tmp"`,                      // 42
+		`	if alt { dir = "/opt/scratch" }`,    // 43
+		`	os.MkdirTemp(dir, "p-")`,            // 44 RED: two bindings, ONE temp
+		`}`,                                   // 45
+		``,                                    // 46
+		`func nope(alt bool) {`,               // 47
+		`	dir := "/opt/a"`,                    // 48
+		`	if alt { dir = "/opt/b" }`,          // 49
+		`	os.MkdirTemp(dir, "q-")`,            // 50 out: two bindings, NEITHER temp
+		`}`,                                   // 51
+		``,                                    // 52
+		// Shadowing, both ways round, because "the innermost scope that
+		// knows the name answers" is not the same claim as "a local is
+		// preferred when it has a literal".
+		`func shadow() {`,               // 53
+		`	tmpMount := "/opt/elsewhere"`, // 54
+		`	os.MkdirTemp(tmpMount, "r-")`, // 55 out: the local shadows the package const "/tmp"
+		`}`,                             // 56
+		``,                              // 57
+		`func unshadow() {`,             // 58
+		`	nonTemp := "/tmp"`,            // 59
+		`	os.MkdirTemp(nonTemp, "s-")`,  // 60 RED: the local shadows the package const "/opt/a"
+		`}`,                             // 61
+		``,                              // 62
+		// A closure sees its enclosing function's locals and its own
+		// parameter shadows them, which is the chain and not one scope.
+		`func closure() {`,           // 63
+		`	base := "/tmp"`,            // 64
+		`	run(func(base string) {`,   // 65
+		`		os.MkdirTemp(base, "t-")`, // 66 out: the closure's own parameter
+		`	})`,                        // 67
+		`	run(func() {`,              // 68
+		`		os.MkdirTemp(base, "u-")`, // 69 RED: the enclosing function's local
+		`	})`,                        // 70
+		`}`,                          // 71
+		``,                           // 72
+		// The chain runs one way. A binding made INSIDE a closure is that
+		// closure's, so `d` here stays "/opt/a" and this root stays out;
+		// were trBindStmts to walk into the FuncLit, `d` would be ambiguous
+		// over "/opt/a" and "/tmp" and the root would be scored in on the
+		// strength of a literal that is not in its scope.
+		`func litscope() {`,      // 73
+		`	d := "/opt/a"`,         // 74
+		`	run(func() {`,          // 75
+		`		d := "/tmp"`,          // 76
+		`		_ = d`,                // 77
+		`	})`,                    // 78
+		`	os.MkdirTemp(d, "v-")`, // 79 out: the closure's `d` is not this scope's
+		`}`,                      // 80
 		"",
 	}, "\n"))
 	got, err := trGoPkg([]string{consts, body})
@@ -958,14 +1308,19 @@ func TestQATheTempRootCensusCanStillSayNo(t *testing.T) {
 		{11, "posse-e-", true},
 		{12, "e-", true},
 		{13, "", false},
-		{16, "h-", true},
-		{20, "j-", true},
-		{22, "", false},
+		{21, "l-", true},
+		{31, "n-", true},
+		{37, "o-", true},
+		{38, "", false},
+		{44, "p-", true},
+		{60, "s-", true},
+		{69, "u-", true},
 	}
 	if fmt.Sprint(gotSeen) != fmt.Sprint(wantSeen) {
 		t.Errorf("the Go reader found\n  %v\nwant\n  %v\n"+
-			"The lines that must be IN are the four parent spellings, the two the head resolution reaches, and the two ambiguous parents (16, 20); the ones that must be OUT are an unreadable parent, an unbound name, an ambiguous name no binding of which is a temp parent (21), os.CreateTemp, a call inside a string literal, and t.TempDir().\n"+
-			"Lines 16, 20 and 21 are ranger-base-sxez7's rule and the three readings it has to tell apart: `ambiguous` is bound to \"/tmp\" and \"/var/tmp\" and is IN, `halfTemp` to \"/tmp\" and \"/opt/scratch\" and is IN on the strength of the one binding, `neither` to two non-temp literals and is OUT. Line 22 is the other half of that rule — an ambiguous name in a PREFIX resolves to nothing, which is unreadable and reds.", gotSeen, wantSeen)
+			"The lines that must be IN are the four parent spellings, the two the head resolution reaches, this function's own local (21), another function's own local (31), the two ambiguous parents (37, 44), a local that shadows a non-temp package const (60) and a closure's reading of its enclosing function's local (69). The ones that must be OUT are a parameter (14), an unbound name (15), os.CreateTemp, a call inside a string literal, t.TempDir(), a package const that is not a temp parent (19), an ambiguous name no binding of which is one (50), a local that shadows a temp-parent package const (55), a closure's own parameter (66) and a name a closure bound that the enclosing function did not (79).\n"+
+			"Lines 25 and 31 are ranger-base-yq5bx, and they are one claim in two halves: `root` is g's PARAMETER and is OUT even though h binds the same name to \"\" — the state before trScope read the package as one flat map and scored line 25 IN under a parent of `\"\"` — while h's own `root` must still resolve, because a fix that scored every function-declared name unknown would take the live local `const varTmpRoot` out of the census with it.\n"+
+			"Lines 37, 44 and 50 are ranger-base-sxez7's rule and the three readings it has to tell apart, re-planted as a scope really does bind a name twice (a default and an override): `dir` is bound to \"/tmp\" and \"/private/tmp\" and is IN, to \"/tmp\" and \"/opt/scratch\" and is IN on the strength of the one binding, and to two non-temp literals and is OUT. Line 38 is the other half of that rule — an ambiguous name in a PREFIX resolves to nothing, which is unreadable and reds.", gotSeen, wantSeen)
 	}
 	var reds int
 	for _, r := range got {
@@ -973,8 +1328,8 @@ func TestQATheTempRootCensusCanStillSayNo(t *testing.T) {
 			reds++
 		}
 	}
-	if reds != 8 {
-		t.Errorf("the Go rule reds %d of the planted roots, want 8 (lines 5, 7, 9, 12, 13, 16, 20 and 22) — a census that cannot say no is not a census", reds)
+	if reds != 12 {
+		t.Errorf("the Go rule reds %d of the planted roots, want 12 (lines 5, 7, 9, 12, 13, 21, 31, 37, 38, 44, 60 and 69) — a census that cannot say no is not a census", reds)
 	}
 
 	// ─── Python ───

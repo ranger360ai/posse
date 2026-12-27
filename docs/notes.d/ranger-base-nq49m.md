@@ -34,6 +34,10 @@ bead was filed for is harmless exactly as the bead measured it:
   contradicted: **2** — `Build` ("dev" in version.go against a sha a test
   rebinds) and `mark` (a package-level glyph against seven function-level
   ones). The flat map resolved NEITHER, and no assertion consults either.
+  ranger-base-yq5bx's own probe read **1** over the same tree, and the
+  difference is method and not tree: it took the package-level half as a bare
+  literal, where this reading resolves that half the way the reader itself
+  does, which is what brings `mark` in.
 - Names bound only inside functions, to two or more literals between them:
   **202**, dropped the same way.
 - Both now resolve, in the scope that owns them.

@@ -271,7 +271,10 @@ func llLit(e ast.Expr) (string, bool) {
 // literal that a function-level binding contradicted — `Build`, which
 // version.go binds to "dev" and a test rebinds to a sha, and `mark`, a
 // package-level glyph against seven function-level ones — and the flat map
-// resolved NEITHER. No reading of this pin consulted either, which is why
+// resolved NEITHER. (ranger-base-yq5bx's probe read one, not two, and the
+// difference is method rather than tree: it took the package-level half as a
+// bare literal, where this reading resolves it the way the reader does, which
+// is what brings `mark` in.) No reading of this pin consulted either, which is why
 // four weeks of green said nothing about it; 202 further names were bound
 // only inside functions, to two or more literals between them, and were
 // dropped the same way.

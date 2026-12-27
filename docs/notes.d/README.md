@@ -8,6 +8,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 
 ## 2026-12
 
+- [ranger-base-yq5bx](ranger-base-yq5bx.md) — ranger-base-yq5bx — the temp-root census reads a name in its own scope — 2026-12-27
 - [ranger-base-x6t0h](ranger-base-x6t0h.md) — ranger-base-x6t0h — the replay arm's re-read names the commits this pass made — 2026-12-27
 - [ranger-base-x15fs](ranger-base-x15fs.md) — The twelfth delegated `posse upgrade`: the first range whose judge could not name one of its rows, and the pre-flight that settled it in four seconds (ranger-base-x15fs) — 2026-12-27
 - [ranger-base-vd9w9](ranger-base-vd9w9.md) — ranger-base-vd9w9 — the seat census keyed on a number the kernel hands back — 2026-12-27
