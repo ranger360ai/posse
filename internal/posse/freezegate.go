@@ -135,17 +135,45 @@ func (s *FreezeScope) Freeze(label string) Freeze {
 	return Freeze{Label: label}
 }
 
-// frozenLabel is which frozen label a label set carries, or "".
+// FrozenLabels is every frozen label a label set carries, in ReadFreezes'
+// order — the SET behind frozenLabel's single answer.
 //
-// The freezes are walked rather than the bead's labels, so the answer is
-// stable in ReadFreezes' order when a bead carries two — a bead under two
-// freezes is held by either, and naming the alphabetically first one every
-// time beats naming whichever the store happened to list first.
-func (s *FreezeScope) frozenLabel(labels []string) string {
+// The freezes are walked rather than the bead's labels, so the order is
+// ReadFreezes' and not whichever the store happened to list first. That
+// matters more here than it does for the single answer: ADR 0102 D4 groups
+// closes by this set, and a set rendered in store order would put two closes
+// under the same two freezes into two groups depending on which bd listed
+// first.
+//
+// Exported for D4 (verifyafter.go), which is the one caller that needs the
+// set rather than "is it frozen, and under what". Nil for a scope over no
+// freeze, and nil — never an empty non-nil slice — for a bead carrying none,
+// so "is this group frozen" is a len() and nothing else.
+func (s *FreezeScope) FrozenLabels(labels []string) []string {
+	if s == nil {
+		return nil
+	}
+	var out []string
 	for _, f := range s.freezes {
 		if hasLabel(labels, f.Label) {
-			return f.Label
+			out = append(out, f.Label)
 		}
+	}
+	return out
+}
+
+// frozenLabel is which frozen label a label set carries, or "" — the first of
+// FrozenLabels, because a bead under two freezes is held by either and one of
+// them has to be the one every rendering names.
+//
+// It is the set's first element rather than a second walk of the same freezes:
+// two walks that answer "which freeze holds this" are two things to keep in
+// one order. It allocates nothing on the path that matters — a scope over no
+// freeze returns before FrozenBy ever asks, and a bead carrying no frozen
+// label appends nothing.
+func (s *FreezeScope) frozenLabel(labels []string) string {
+	if ls := s.FrozenLabels(labels); len(ls) > 0 {
+		return ls[0]
 	}
 	return ""
 }
