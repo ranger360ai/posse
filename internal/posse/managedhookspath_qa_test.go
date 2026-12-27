@@ -310,10 +310,21 @@ func TestQAAnUnwritableHooksDirInsideTheRepoIsNotManaged(t *testing.T) {
 // ─── caller: the hook-wall sweep ─────────────────────────────────────────────
 
 // mhpSweepApp declares one repo in config and returns the app that sweeps it.
+//
+// hermetic() and not a raw NewAppAt, for the same reason hwsFixture adopts it
+// (ranger-base-5ed71, ranger-base-stb15): a sweep reads two box-wide stores
+// this binary's one $HOME would otherwise share with every sibling test.
+// App.HookSightingsDir is the third G12 source's store — empty resolves to
+// ~/.cache/posse/hook-sightings, which four test files write scratch repos
+// into — and WorktreeRootDefault is the root the undeclared arm walks. A
+// scratch home declares nothing, so the counted arms cost nothing here; the
+// Sighted term does not come from config at all, and one live record in the
+// box's own store is enough to turn ReportHookWall's verdict true under a
+// fixture that measured none.
 func mhpSweepApp(t *testing.T, repo, visibility string) *App {
 	t.Helper()
 	home := t.TempDir()
-	a := NewAppAt(home)
+	a := hermetic(t, NewAppAt(home))
 	if err := os.WriteFile(a.ConfigPath, []byte("beads_visibility:\n  "+repo+": "+visibility+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
@@ -406,8 +417,12 @@ func TestQAHookWallReportCountsAManagedRepoUnderNeitherSkipHeadingTwice(t *testi
 	mhpLock(t, managed)
 	gone := filepath.Join(filepath.Dir(repo), "retired")
 
+	// hermetic(): this pin asserts ReportHookWall returns FALSE, and it is the
+	// only one in this file that does — so it is the only one a box-wide store
+	// read through an unseamed App can flip (ranger-base-5ed71). mhpSweepApp
+	// carries the same seam and says why.
 	home := t.TempDir()
-	a := NewAppAt(home)
+	a := hermetic(t, NewAppAt(home))
 	if err := os.WriteFile(a.ConfigPath, []byte("beads_visibility:\n  "+repo+": "+VisibilityPrivate+"\n  "+gone+": "+VisibilityPrivate+"\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}

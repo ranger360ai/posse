@@ -382,6 +382,27 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(1)
 	}
+	// WHAT THE HOME PIN ABOVE DOES NOT FENCE: `XDG_CACHE_HOME`
+	// (ranger-base-5ed71, and see ranger-base-h3n11 for the fix). posseCacheDir
+	// (suitelock.go) reads that variable AHEAD of $HOME, so on a seat or a CI
+	// leg whose environment exports it, every cache the resolver serves is the
+	// real box-wide one and not this temp HOME's: the hook-sightings store G12's
+	// third source reads, bdWriteLockDir, SuiteLockDir. It is NOT in
+	// FenceCLIHomes, which fences the CLI config homes only, and it is left set
+	// on purpose two blocks up — MISE_CACHE_DIR is DERIVED from it so mise finds
+	// the operator's real installs.
+	//
+	// Unset on this box today, which is the only reason the shipped resolution
+	// lands under the temp HOME at all. MEASURED 2026-12-27, linux, pre-built
+	// arm-1 binary: with XDG_CACHE_HOME pointed at a store holding one
+	// hook-sighting record, a sweep pin whose App carried no HookSightingsDir
+	// seam read that record and reddened; with it unset, green 5 for 5. That is
+	// a latent venue dependency of the ranger-base-m33n5 tmpdir class — the
+	// verdict turns on the environment the box hands the binary — so until it is
+	// fenced, an App that reads a cache-resolved store takes the per-test seam:
+	// `hermetic()` for HookSightingsDir, t.Setenv for the rest
+	// (hooksighting_qa_test.go, bdgatesfreepath_test.go).
+	//
 	// codexSigninProbe (interstitial.go, ranger-base-d1r4x) reads whether
 	// THIS box can authenticate codex, and the temp HOME above has no
 	// ~/.codex/auth.json — a fact every dispatch test that uses the codex
