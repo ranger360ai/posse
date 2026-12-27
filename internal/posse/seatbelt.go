@@ -2026,6 +2026,32 @@ func (a *App) SeatbeltCarveOut(ag *AgentFile, cwd, gatesDir string, writable []s
 		// a launch with no redirect nothing, and keying it on this launch
 		// having one would leave the hole open on the next.
 		add(&c.Deny, filepath.Join(a.StateDir, "hooks"))
+		// The launcher's own worktree roots (launchertree.go), denied on the
+		// same terms and for the same shape of reason: what lies under them
+		// is a tree the launcher judges or replays a landing in, and a
+		// session able to write one decides a verdict about bytes it wrote.
+		//
+		// A DENY HERE AND A REFUSAL AT THE RENDER, and the two are about two
+		// grants. refuseLauncherTreeGrant refuses a render whose write set
+		// reaches a root through a grant posse CHOSE or a PID declared,
+		// because ADR 0100 D2(a)'s reason holds there — a wall that silently
+		// narrows a promised grant fails later and somewhere else, and the
+		// remedy is the PID's own list. The one grant that cannot be refused
+		// is the session's working directory: the operator says where the
+		// seat works, and a posse home that lives inside that directory is
+		// the shape ADR 0015 §2 already answers HERE, with a printed
+		// carve-out. MEASURED 2026-12-27 over this package's own
+		// constitution fixture (sbNewFixture, where the home is a link into
+		// the session's repo): `state/gates` and `state/hooks` were denied
+		// and every other member of `state/` — the launcher roots among them
+		// — was write-granted to that seat.
+		//
+		// Unconditional, for the reason the line above gives: a deny over a
+		// root no grant reaches costs that launch nothing, and keying it on
+		// this launch's grants would leave the hole open on the next one.
+		for _, r := range launcherTreeRoots(a) {
+			add(&c.Deny, r)
+		}
 	}
 	for _, h := range sessionHooksDirs(cwd) {
 		add(&c.Deny, h)
@@ -3049,7 +3075,7 @@ func (a *App) renderSeatbeltInto(w wallWrite, ag *AgentFile, cwd string, stateDi
 	// mechanism as at the other (refuseLauncherTreeGrant, launchertree.go).
 	// One function for both renders, so a `writable:` extra that bwrap
 	// refuses is not a profile sandbox-exec writes.
-	if err := refuseLauncherTreeGrant(a, writable); err != nil {
+	if err := refuseLauncherTreeGrant(a, cwd, writable); err != nil {
 		return "", err
 	}
 	prof := SeatbeltProfile(ag.Name, writable, SeatbeltSiblings(stateDirs, carve), carve, sessionRefDirsFor(ag, cwd)...)

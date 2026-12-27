@@ -231,6 +231,20 @@ func isLauncherTree(tree string) bool {
 // later and somewhere else. The remedy is the PID's own list, and the
 // refusal names it.
 //
+// EXCEPT FOR THE ONE GRANT THAT CANNOT BE REFUSED: the session's own working
+// directory, and anything inside it. The operator says where a seat works,
+// and a posse home that lives INSIDE that directory is a shape this tree
+// supports and fixtures (ADR 0015 §2, and sbNewFixture, whose home is a link
+// into the session's own repo) — so refusing it would refuse the render that
+// prints the carve-out for exactly that case. That grant is answered where
+// ADR 0015 §2 answers every other posse-owned path under it: a printed deny
+// in SeatbeltCarveOut, beside `state/gates` and `state/hooks`, which the
+// rename seal over the state dir already covers. MEASURED 2026-12-27 over
+// that fixture: of `state/`, only `gates` and `hooks` were denied and every
+// other member — the launcher roots among them — was write-granted to that
+// seat, which is the hole the deny closes and the reason the deny is
+// unconditional.
+//
 // IT STANDS DOWN WHERE THE ROOT IS ITSELF INSIDE A BLANKET TEMP GRANT, which
 // is landedCheckTmp's and bwrapSeatTmp's stand-down read one class over.
 // `/tmp`, `/private/tmp` and `$TMPDIR` are granted write by every rendered
@@ -240,13 +254,17 @@ func isLauncherTree(tree string) bool {
 // writes. No production launch is that shape, and most of this package's
 // fixtures are, which is why the pins for this rule put their state dir
 // under wallUngrantedDir.
-func refuseLauncherTreeGrant(a *App, writable []string) error {
+func refuseLauncherTreeGrant(a *App, cwd string, writable []string) error {
+	work := absResolve(cwd)
 	for _, root := range launcherTreeRoots(a) {
 		if launcherTreeRootGranted(root) {
 			continue
 		}
 		for _, g := range writable {
 			gr := absResolve(g)
+			if cwd != "" && insideDir(work, gr) {
+				continue // the session's own area; see the deny above
+			}
 			switch {
 			case insideDir(gr, root):
 				return Die("posse cannot grant this seat write on %s: it contains %s, where the launcher cuts the detached worktree it judges a landing in — a seat with that grant renames a component of that tree's path and the launcher's own `git worktree add` lands where the seat prepared, with no race to win (ADR 0088, ADR 0100 D2(a)). Narrow the grant: name the directory the seat needs, not a parent of posse's state dir", g, root)

@@ -84,6 +84,26 @@ is not there yet is either dropped by D23 or created by the prep and bound
 read-write, and the extra that names a root no run dir has been cut under yet
 is exactly the one a PID would carry.
 
+**Except for the one grant that cannot be refused: the session's own working
+directory, and anything inside it.** The operator says where a seat works,
+and a posse home that lives INSIDE that directory is a shape this tree
+supports and fixtures — `sbNewFixture`, whose home is a link into the
+session's own repo — so refusing it would refuse the very render that prints
+ADR 0015 §2's carve-out verdict for that case. It is answered where that
+record answers every other posse-owned path under such a cwd: an
+unconditional deny in `SeatbeltCarveOut`, beside `state/gates` and
+`state/hooks`, which the rename seal over the state dir already covers, and
+which `posse gates` prints. MEASURED 2026-12-27 over that fixture, before the
+deny: of `state/`, only `gates` and `hooks` were denied, and every other
+member — the launcher roots among them — was write-granted to that seat. The
+rest of what that reading found under such a cwd is not this bead's and is
+filed; its id is at the foot of this page.
+
+The venue found this, not a reading: `make tmpdir-check` unfiltered red
+`TestQAGatesPrintsTheCarveOutUnderTheSet`, because on a box whose fixtures
+live under `/tmp` the stand-down below hides the whole rule and only the
+off-`/tmp` venue runs it (ADR 0098 D5.2's "anything new of that shape").
+
 **It stands down where the root is itself inside a blanket temp grant**,
 which is `landedCheckTmp`'s and `bwrapSeatTmp`'s stand-down read one class
 over: `/tmp`, `/private/tmp` and `$TMPDIR` are granted write by every
@@ -122,6 +142,8 @@ fixture's shape.
 ### Not closed here
 
 - ranger-base-mznb1
-
-The venue change itself is that bead's. This slice is the substrate under it
-and the refusal beside it, and it moves no step into a launcher tree.
+- ranger-base-lfkuk
+- the venue change itself is the first of those, and the rest of what the
+  carve-out reading above found under such a cwd is the second. This slice is
+  the substrate, the refusal beside it and the deny under it, and it moves no
+  step into a launcher tree.

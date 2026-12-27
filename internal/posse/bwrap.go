@@ -3704,7 +3704,7 @@ func (a *App) bwrapRender(ag *AgentFile, rt *Runtime, cwd, gatesDir string) (bwr
 	// launcher has not cut a run dir under yet (MEASURED 2026-12-27: with
 	// the check below D23, an extra naming the landing root itself rendered
 	// clean, and only a grant that already existed was refused).
-	if err := refuseLauncherTreeGrant(a, r.Set); err != nil {
+	if err := refuseLauncherTreeGrant(a, cwd, r.Set); err != nil {
 		return bwrapRendered{}, err
 	}
 	// The seat's own /tmp (ranger-base-7wdb7): the host dir BwrapArgs binds

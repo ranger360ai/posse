@@ -183,13 +183,61 @@ func TestQALauncherTreeTheJudgesOwnRunDirIsStillGranted(t *testing.T) {
 	// grant set, so an arm that asked it of every render is not a stricter
 	// version of today — it is a judge that records "not judged" on every
 	// landing (ADR 0088 D3).
-	if err := refuseLauncherTreeGrant(a, landedCheckWritable(run, f.tree)); err == nil {
+	if err := refuseLauncherTreeGrant(a, f.tree, landedCheckWritable(run, f.tree)); err == nil {
 		t.Errorf("CONTROL: the judge's own grant set does not overlap %s at all, so this pin is not measuring the exemption it is about", roots[0])
 	}
 	// And the render it is not asked of.
 	for _, kind := range []landedCageKind{landedCageJudge, landedCageVenue} {
 		if _, err := boxLandedCage(a, kind, filepath.Join(run, "judge"), f.tree, landedCheckWritable(run, f.tree), nil); err != nil {
 			t.Errorf("the %s cage over a run dir under %s will not render: %v — the launcher tree's own readers must not be caught by the rule that keeps seats out of it", kind, roots[0], err)
+		}
+	}
+}
+
+// Pin: the one grant that is NOT refused is the session's own working
+// directory, and what answers it instead is the carve-out's deny.
+//
+// THE SHAPE IS THIS TREE'S OWN and it is fixtured two files over
+// (sbNewFixture): a posse home that lives inside the repo the session works
+// in, reached through a link. ADR 0015 §2 answers that shape with a printed
+// carve-out rather than a refused launch — the operator says where a seat
+// works — so refusing it here would refuse the very render that prints the
+// verdict for it. MEASURED 2026-12-27 over that fixture, before the deny:
+// of `state/`, only `gates` and `hooks` were denied, and every other member
+// — the launcher roots among them — was write-granted to that seat.
+//
+// MUTATION RUN 2026-12-27: dropping the launcher roots from
+// SeatbeltCarveOut's state-dir block reds the deny arm here and nothing
+// else; dropping the cwd skip in refuseLauncherTreeGrant reds the render
+// arms here and nothing else.
+func TestQALauncherTreeTheSessionsOwnCwdIsAnsweredByTheDenyNotARefusal(t *testing.T) {
+	// No t.Parallel: the fixture sets HOME and the CLI home variables.
+	f := weFixtureIn(t, wallUngrantedDir(t))
+	// The session works in posse's own home, which is the shape in one
+	// directory: the cwd grant contains the state dir and so contains both
+	// roots. The OS home is a sibling of it and not inside it, so the wall
+	// root's own refusal (ADR 0100 D2(a)) is not what this pin reads — that
+	// is the fixture detail sbNewFixture spells as "HOME elsewhere".
+	work := f.a.Home
+	_, roots := ltqaRoots(t, f.a)
+	if !insideDir(absResolve(work), roots[0]) {
+		t.Fatalf("CONTROL: %s does not contain %s, so this is not the shape the pin is about", work, roots[0])
+	}
+	if _, err := f.a.bwrapRender(f.ag, f.rt, work, f.gates); err != nil {
+		t.Errorf("bwrap: a session whose working directory contains posse's home is refused (%v) — that shape is ADR 0015 §2's and it is answered by the carve-out, not by a refused launch", err)
+	}
+	if _, err := f.a.RenderSeatbelt(f.ag, work); err != nil {
+		t.Errorf("seatbelt: the same (%v)", err)
+	}
+	// And the deny that answers it, at the producer both mechanisms read.
+	w := f.a.SeatbeltWritable(f.ag, work, f.gates)
+	c := f.a.SeatbeltCarveOut(f.ag, work, f.gates, w)
+	for _, r := range roots {
+		if !writeGranted(w, r) {
+			t.Fatalf("CONTROL: %s is in no write grant of this render, so the deny below takes nothing back: %v", r, w)
+		}
+		if !writeGranted(c.Deny, r) {
+			t.Errorf("the carve-out does not deny %s, so a session working where posse's home lives writes the tree the launcher judges a landing in:\n  %s", r, strings.Join(c.Deny, "\n  "))
 		}
 	}
 }
