@@ -47,6 +47,13 @@ func pushScanRev(t *testing.T, repo, rev string) string {
 
 const pushScanZero = "0000000000000000000000000000000000000000"
 
+// pushScanOverrideOffer is the tail of the sentence that tells a reader to
+// push again with the override on the line. Spelled here once because arm 13
+// asserts it on the refusal the override lifts and asserts its ABSENCE on the
+// one it does not (ranger-base-t3fgx) — two assertions over one phrase, which
+// drift apart the moment there are two spellings of it.
+const pushScanOverrideOffer = PushCredentialOverrideEnv + "=<bead-id> on the line"
+
 func pushScan(t *testing.T, repo, remote, override, stdin string) (refused bool, out, errOut string) {
 	t.Helper()
 	var o, e bytes.Buffer
@@ -455,6 +462,19 @@ func TestQAPushScanNamesEveryHitAndLogsOnePassPerHit(t *testing.T) {
 // (ranger-base-1zvn0). And an unread range is refused whatever the override
 // says — nothing named what a human would have read — with the hits the
 // readable ranges DID carry still listed.
+//
+// THE REMEDY EACH REFUSAL NAMES IS THE ONE IT HONOURS (ranger-base-t3fgx).
+// The behaviour above is right and the SENTENCE was wrong: the unread-range
+// refusal printed "read the log yourself, then push with
+// POSSE_PUSH_CREDENTIAL_READ=<bead-id> on the line", and this arm is the
+// proof it opens nothing — the same push with a valid id is refused again,
+// identically. A human who follows a printed remedy and is refused twice
+// reaches for `--no-verify`, which skips the whole gate, so that sentence
+// cost what ADR 0068 is about. The two halves are pinned together on
+// purpose: the offer phrase must be on the HIT refusal, where a bead id does
+// pass, and absent from the unread-range one, where it does not. A pin on
+// the absence alone would pass over a gate that had stopped offering the
+// override anywhere.
 func TestQAPushScanReadsEveryRefAndRefusesAnUnreadRangeUnderTheOverride(t *testing.T) {
 	t.Parallel()
 	repo, _ := pushScanRepo(t)
@@ -476,6 +496,11 @@ func TestQAPushScanReadsEveryRefAndRefusesAnUnreadRangeUnderTheOverride(t *testi
 			t.Errorf("the refusal does not name %q — the second ref was never read:\n%s", want, out)
 		}
 	}
+	// The offer, on the refusal a bead id DOES pass.
+	if !strings.Contains(out, pushScanOverrideOffer) {
+		t.Errorf("a hit refusal does not offer the override (%q) — a hit is what a bead id vouches for, "+
+			"and the human who is shown none reaches for --no-verify:\n%s", pushScanOverrideOffer, out)
+	}
 
 	// An octopus merge is the one commit shape no diff git writes can read,
 	// so it is this gate's unreadable range. With a valid bead id on the
@@ -496,6 +521,24 @@ func TestQAPushScanReadsEveryRefAndRefusesAnUnreadRangeUnderTheOverride(t *testi
 	for _, want := range []string{"could not be read", "octopus merge", "conf/app.env:1"} {
 		if !strings.Contains(out, want) {
 			t.Errorf("the refusal does not name %q:\n%s", want, out)
+		}
+	}
+	// And the sentence matches the behaviour this arm just measured: the
+	// override is named as what does NOT lift an unread range, the routes
+	// that do are named, and the offer is nowhere.
+	if strings.Contains(out, pushScanOverrideOffer) {
+		t.Errorf("the unread-range refusal offers %q, and the push above was refused with a valid bead id on "+
+			"the line — a remedy that opens nothing, followed once and refused twice (ranger-base-t3fgx):\n%s",
+			pushScanOverrideOffer, out)
+	}
+	for _, want := range []string{
+		PushCredentialOverrideEnv + " does NOT lift",
+		"two-parent merges",
+		"fetch the objects git could not read",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the unread-range refusal does not say %q — it must name what this gate does honour, "+
+				"or the reader is refused with no route at all (ADR 0068):\n%s", want, out)
 		}
 	}
 }

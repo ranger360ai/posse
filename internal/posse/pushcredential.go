@@ -64,8 +64,10 @@ package posse
 //     override all that was logged). An unreadable range is refused and not
 //     waved through —
 //     credentialOnBranch's rule — because, unlike a missing binary, it has a
-//     remedy this refusal can name (the override below, whose unread-range
-//     half names a route it does not open: ranger-base-t3fgx);
+//     remedy this refusal can name: a range git can read. That is the merge
+//     of more than two parents rewritten, or the objects git could not read
+//     fetched, and it is NOT the override (ranger-base-t3fgx — the refusal
+//     used to name the override and the override does not lift this arm);
 //   - could not look at all (no posse on PATH, a usage error, a panic):
 //     nonzero with nothing on stdout. The hook says so out loud and lets the
 //     push through — ADR 0068's lockout lesson, and the same fail-open check
@@ -83,6 +85,17 @@ package posse
 // vouches for the other by silence. It is an env var and not an allow list
 // for credentialland.go's reason: a pattern is a standing statement about
 // every future commit, which nobody can make.
+//
+// IT PASSES HITS AND NOT AN UNREAD RANGE, and the refusal says so out loud
+// (ranger-base-t3fgx). A bead id vouches for lines this gate NAMED, and an
+// unread range names none — so the err arm below returns refused before the
+// id is looked at, deliberately. What that refusal printed until
+// ranger-base-t3fgx was "read the log yourself, then push with
+// POSSE_PUSH_CREDENTIAL_READ=<bead-id> on the line": a remedy that opens
+// nothing, so the human who follows it is refused a second time, identically,
+// and the next thing they type is `--no-verify`. That is ADR 0068's lesson
+// read backwards — a refusal naming a remedy it does not honour costs what a
+// refusal naming none does.
 //
 // RESIDUALS, STATED, and every one is the cooperative class (ADR 0025 §1):
 // `git push --no-verify` skips the hook outright and `-c core.hooksPath=`
@@ -281,12 +294,17 @@ func RunGatesPushScan(dir, remote, override string, stdin io.Reader, stdout, std
 		}
 		// max 0: every hit. An unread range is refused and not waved
 		// through, override or not — nothing named what a human would have
-		// read, so there is nothing for a bead id to vouch for.
+		// read, so there is nothing for a bead id to vouch for. The refusal
+		// says that, and names the range git CAN read as what passes it
+		// (ranger-base-t3fgx): it used to offer the override here, which
+		// this arm returns past.
 		found, err := credentialHitsInCommits(dir, 0, revs...)
 		if err != nil {
 			fmt.Fprintf(stdout, "refused by posse gate: git push — the commits %s would carry could not be read: %v\n", r.LocalRef, err)
-			fmt.Fprintf(stdout, "  An unread range is not a clean one (ranger-base-i4c9y). Read `git log -p %s` yourself, then push with %s=<bead-id> on the line.\n", strings.Join(revs[:len(revs)-len(held)], " ")+pushHeldNote(len(held)), PushCredentialOverrideEnv)
 			pushListHits(stdout, hits, fmt.Sprintf("  The ranges this DID read carry %s:", pushHitCount(len(hits))))
+			fmt.Fprintf(stdout, "  An unread range is not a clean one (ranger-base-i4c9y), and %s does NOT lift this one: a bead id vouches for the lines this gate named, and an unread range names none.\n", PushCredentialOverrideEnv)
+			fmt.Fprintf(stdout, "  What passes it is a range git can read — rewrite a merge of more than two parents as two-parent merges, or fetch the objects git could not read — and then the same push. The range is `%s`.\n", strings.Join(revs[:len(revs)-len(held)], " ")+pushHeldNote(len(held)))
+			fmt.Fprintln(stdout, "  If the error above is neither of those, this gate met a log it cannot parse: nothing you type to git fixes that, so file it and push the refs it can read on their own.")
 			return true
 		}
 		for _, h := range found {
