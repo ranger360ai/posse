@@ -185,8 +185,9 @@ type credHit struct {
 }
 
 // credentialInCommits is credentialOnBranch's reader over any revision set
-// git's log takes — `base..tip` for a landing, `<tip> ^<old> --not
-// --remotes=<name>` for a push (pushcredential.go, ranger-base-i4c9y). One
+// git's log takes — `base..tip` for a landing, `<tip> ^<old> ^<each commit
+// the destination advertises>` for a push (pushcredential.go,
+// ranger-base-i4c9y, ranger-base-fejz6). One
 // reader for both, so the two gates cannot come to disagree about what a
 // commit adds. It is credentialHitsInCommits stopped at the first hit, which
 // is the whole of what a LANDING needs: one refusal naming one line, and the

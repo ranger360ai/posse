@@ -99,8 +99,8 @@ func TestQAPushScanDoesNotReJudgeWhatTheRemoteAlreadyHolds(t *testing.T) {
 	}
 }
 
-// 3. A NEW BRANCH reads only the commits on no remote-tracking ref of that
-// remote — git sends an all-zero remote sha, and the empty tree is never the
+// 3. A NEW BRANCH reads only the commits no ref the destination advertises
+// reaches — git sends an all-zero remote sha, and the empty tree is never the
 // base. The shape in main's (already pushed) history passes; the shape the
 // branch itself adds does not.
 func TestQAPushScanNewBranchReadsOnlyCommitsTheRemoteLacks(t *testing.T) {
@@ -156,8 +156,8 @@ func TestQAPushScanDeleteAndURLPush(t *testing.T) {
 	commitIn(t, repo, "fixture.txt", credLandLine()+"\n", "fixture")
 	mustGit(t, repo, "push", "-q", "origin", "main")
 	tip := pushScanRev(t, repo, "main")
-	// $1 is the URL itself: no tracking refs of its own, so the exclusion
-	// widens to every remote, which still holds the fixture.
+	// $1 is the URL itself, and it is listed at that URL, which holds the
+	// fixture (ranger-base-fejz6).
 	if refused, out, _ := pushScan(t, repo, bare, "",
 		"refs/heads/main "+tip+" refs/heads/mirror "+pushScanZero+"\n"); refused {
 		t.Fatalf("a URL push of already-public commits was refused:\n%s", out)
@@ -337,7 +337,7 @@ func TestQAPrePushHookDenyRefusesBeforeTheJudge(t *testing.T) {
 // list, fed to the real judge, refuses the planted commit.
 func TestQAPushScanEndToEndThroughGitPush(t *testing.T) {
 	t.Parallel()
-	repo, _ := pushScanRepo(t)
+	repo, bare := pushScanRepo(t)
 	if _, err := InstallPrePushHook(repo); err != nil {
 		t.Fatal(err)
 	}
@@ -361,10 +361,12 @@ func TestQAPushScanEndToEndThroughGitPush(t *testing.T) {
 	}
 	refused, out, _ := pushScan(t, repo, "origin", "", string(refs))
 	if refused {
-		// Already on the tracking ref after the push: must pass.
+		// Already on the remote after the push: must pass.
 		t.Fatalf("a range the remote now holds was refused:\n%s", out)
 	}
-	mustGit(t, repo, "update-ref", "refs/remotes/origin/main", f[3])
+	// The REMOTE's ref, not the tracking ref: the destination is what is
+	// listed (ranger-base-fejz6).
+	mustGit(t, bare, "update-ref", "refs/heads/main", f[3])
 	if refused, out, _ := pushScan(t, repo, "origin", "", string(refs)); !refused || !strings.Contains(out, "conf/app.env:1") {
 		t.Fatalf("git's own ref list, before the push, was not refused: refused=%v\n%s", refused, out)
 	}
@@ -585,4 +587,57 @@ func filterEnv(env []string, name string) []string {
 		}
 	}
 	return out
+}
+
+// 15. A TRACKING REF IS NOT THE REMOTE (ranger-base-fejz6, verifying
+// ranger-base-i4c9y). The exclusion read `--not --remotes=<name>`, and the
+// remote-tracking refs it named are files in the git COMMON dir that every
+// worktree of the repo can write: one planted at the tip emptied the range
+// and the push passed with stdout and stderr both empty. The exclusion is
+// what the destination advertises now, so the plant changes nothing — under
+// the named remote, under another remote's name, and under a push to the
+// URL, which used to widen to every remote's tracking refs. And a
+// destination that cannot be listed over-reads and says so: a new branch is
+// then judged over its whole history, which carries the fixture.
+func TestQAPushScanATrackingRefPlantDoesNotEmptyTheRange(t *testing.T) {
+	t.Parallel()
+	repo, bare := pushScanRepo(t)
+	old := pushScanRev(t, repo, "main")
+	commitIn(t, repo, "conf/app.env", "a\n"+credLandLine()+"\n", "operator: config")
+	tip := pushScanRev(t, repo, "main")
+	line := "refs/heads/main " + tip + " refs/heads/main " + old + "\n"
+	newRef := "refs/heads/main " + tip + " refs/heads/side " + pushScanZero + "\n"
+
+	for _, plant := range []string{"refs/remotes/origin/evil", "refs/remotes/elsewhere/evil"} {
+		mustGit(t, repo, "update-ref", plant, tip)
+		for _, c := range []struct{ remote, stdin string }{
+			{"origin", line}, {"origin", newRef}, {bare, line}, {bare, newRef},
+		} {
+			refused, out, errOut := pushScan(t, repo, c.remote, "", c.stdin)
+			if !refused || !strings.Contains(out, "conf/app.env:2") {
+				t.Errorf("with %s planted at the tip, a push to %q passed: refused=%v\nout=%q\nerr=%q", plant, c.remote, refused, out, errOut)
+			}
+		}
+		mustGit(t, repo, "update-ref", "-d", plant)
+	}
+
+	// An unlistable destination: the new branch's history holds the
+	// fixture main already pushed, so the over-read refuses it, and says why.
+	commitIn(t, repo, "fixture.txt", credLandLine()+"\n", "fixture")
+	mustGit(t, repo, "push", "-q", "origin", "main")
+	mustGit(t, repo, "checkout", "-q", "-b", "topic")
+	commitIn(t, repo, "notes.md", "plain\n", "topic: clean")
+	topic := pushScanRev(t, repo, "topic")
+	topicLine := "refs/heads/topic " + topic + " refs/heads/topic " + pushScanZero + "\n"
+	if refused, out, _ := pushScan(t, repo, "origin", "", topicLine); refused {
+		t.Fatalf("premise: a clean new branch over pushed history was refused:\n%s", out)
+	}
+	gone := filepath.Join(gitTempDir(t), "no-such-remote")
+	refused, out, errOut := pushScan(t, repo, gone, "", topicLine)
+	if !refused || !strings.Contains(out, "fixture.txt:1") {
+		t.Errorf("an unlistable destination under-read: refused=%v\n%s", refused, out)
+	}
+	if !strings.Contains(errOut, "could not be listed") {
+		t.Errorf("the over-read was not said on stderr: %q", errOut)
+	}
 }

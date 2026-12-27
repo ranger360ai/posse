@@ -10,6 +10,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 
 - [ranger-base-x6t0h](ranger-base-x6t0h.md) — ranger-base-x6t0h — the replay arm's re-read names the commits this pass made — 2026-12-27
 - [ranger-base-pnclw](ranger-base-pnclw.md) — G20 — the pulse carries a row while the constitution is unratified (ranger-base-pnclw) — 2026-12-27
+- [ranger-base-fejz6](ranger-base-fejz6.md) — ranger-base-fejz6 — the push scan excludes what the destination advertises, and the regen operand is pinned — 2026-12-27
 - [ranger-base-ydtaz](ranger-base-ydtaz.md) — ranger-base-ydtaz — the landing gates read which paths a branch touches and never a line of what it says — 2026-12-26
 - [ranger-base-xvwfh](ranger-base-xvwfh.md) — ranger-base-xvwfh — the deterministic half: a landing carries no commit that names no bead — 2026-12-26
 - [ranger-base-wpiwa](ranger-base-wpiwa.md) — ranger-base-wpiwa — verify-after under a freeze (ADR 0102 D4) — 2026-12-26

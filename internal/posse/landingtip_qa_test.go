@@ -463,3 +463,163 @@ func TestQALandingTipRefusesACommitTheReplayDidNotMake(t *testing.T) {
 		t.Errorf("the refusal does not name the commit this pass made (%s): %s", abbrevSHA(made), stale)
 	}
 }
+
+// 10. THE OPERAND IS THE SHA THE COMMIT RETURNED, and nothing re-read
+// (ranger-base-fejz6, verifying ranger-base-hpinu). Arms 7 and 9 drive the
+// compare; nothing drove what it is handed. ranger-base-hpinu's whole point
+// was that commitGeneratedIndex knows the commit it made, so the re-read is
+// checked against THAT sha — and `made = refSHA(t.Repo, t.Branch)` at the
+// binding, which is the pre-fix reading rebuilt one step earlier, left every
+// landing test green (MEASURED 2026-12-27 by the verify): the compare then
+// asks a re-read whether it equals a re-read, and the protection is a
+// property of the window again.
+//
+// Pinned over the source, for arm 5's reason: the only fixture that tells the
+// two apart is a hook that commits between the generated-index commit and a
+// re-read, which pins the hook's timing (mergeblocked_test.go declined it for
+// this call). What the pin says exactly is the chain, link by link:
+//
+//   - inside refreshGeneratedIndex, `made` is only ever "" or an identifier
+//     bound from commitGeneratedIndex's first result, that identifier is
+//     assigned nowhere else, and the success return hands `made` back;
+//   - at every consumer (regenTip's `want`, replayTipRefusal's `made`) the
+//     operand is the identifier bound from refreshGeneratedIndex's second
+//     result in the same function.
+//
+// It fails closed on the count: a consumer that disappears, or a third one
+// that appears, is a chain this pin is no longer reading.
+func TestQALandingTipOperandIsTheShaTheGeneratedCommitReturned(t *testing.T) {
+	t.Parallel()
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "worktree.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse worktree.go: %v", err)
+	}
+	callee := func(e ast.Expr) string {
+		if c, ok := e.(*ast.CallExpr); ok {
+			if id, ok := c.Fun.(*ast.Ident); ok {
+				return id.Name
+			}
+		}
+		return ""
+	}
+	// boundFrom is every identifier name bound at LHS[i] of an assignment
+	// whose single RHS is a call to fn, inside body.
+	boundFrom := func(body ast.Node, fn string, i int) map[string]bool {
+		names := map[string]bool{}
+		ast.Inspect(body, func(n ast.Node) bool {
+			if as, ok := n.(*ast.AssignStmt); ok && len(as.Rhs) == 1 && callee(as.Rhs[0]) == fn && len(as.Lhs) > i {
+				if id, ok := as.Lhs[i].(*ast.Ident); ok && id.Name != "_" {
+					names[id.Name] = true
+				}
+			}
+			return true
+		})
+		return names
+	}
+	var refresh *ast.FuncDecl
+	for _, d := range file.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Name.Name == "refreshGeneratedIndex" {
+			refresh = fd
+		}
+	}
+	if refresh == nil {
+		t.Fatal("no refreshGeneratedIndex in worktree.go — this pin is reading nothing")
+	}
+
+	// The binding.
+	shas := boundFrom(refresh.Body, "commitGeneratedIndex", 0)
+	if len(shas) != 1 {
+		t.Fatalf("refreshGeneratedIndex binds commitGeneratedIndex's sha to %d name(s), want 1: %v", len(shas), shas)
+	}
+	fromCommit := 0
+	ast.Inspect(refresh.Body, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		for k, l := range as.Lhs {
+			id, ok := l.(*ast.Ident)
+			if !ok {
+				continue
+			}
+			line := fset.Position(as.Pos()).Line
+			if shas[id.Name] && !(len(as.Rhs) == 1 && callee(as.Rhs[0]) == "commitGeneratedIndex") {
+				t.Errorf("worktree.go:%d assigns %s, the sha commitGeneratedIndex returned, from something else", line, id.Name)
+			}
+			if id.Name != "made" {
+				continue
+			}
+			if len(as.Rhs) != len(as.Lhs) {
+				t.Errorf("worktree.go:%d assigns made in a shape this pin cannot read", line)
+				continue
+			}
+			switch r := as.Rhs[k].(type) {
+			case *ast.BasicLit:
+				if r.Value != `""` {
+					t.Errorf("worktree.go:%d sets made to %s, want \"\" or the commit's own sha", line, r.Value)
+				}
+			case *ast.Ident:
+				if !shas[r.Name] {
+					t.Errorf("worktree.go:%d sets made from %s, which is not the sha commitGeneratedIndex returned", line, r.Name)
+				} else {
+					fromCommit++
+				}
+			default:
+				t.Errorf("worktree.go:%d sets made from an expression — a re-read of the ref in its place is ranger-base-hpinu's defect rebuilt at the binding (ranger-base-fejz6)", line)
+			}
+		}
+		return true
+	})
+	if fromCommit != 1 {
+		t.Errorf("made is set from commitGeneratedIndex's sha %d time(s), want 1", fromCommit)
+	}
+	handed := false
+	ast.Inspect(refresh.Body, func(n ast.Node) bool {
+		if r, ok := n.(*ast.ReturnStmt); ok && len(r.Results) == 3 {
+			if id, ok := r.Results[1].(*ast.Ident); ok && id.Name == "made" {
+				handed = true
+			}
+		}
+		return true
+	})
+	if !handed {
+		t.Error("refreshGeneratedIndex never returns made as its second result")
+	}
+
+	// The consumers.
+	consumers := map[string]int{"regenTip": 2, "replayTipRefusal": 3}
+	seen := map[string]int{}
+	for _, d := range file.Decls {
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok || fd.Body == nil {
+			continue
+		}
+		bound := boundFrom(fd.Body, "refreshGeneratedIndex", 1)
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			c, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			at, ok := consumers[callee(c)]
+			if !ok {
+				return true
+			}
+			seen[callee(c)]++
+			line := fset.Position(c.Pos()).Line
+			if len(c.Args) <= at {
+				t.Errorf("worktree.go:%d calls %s in a shape this pin cannot read", line, callee(c))
+				return true
+			}
+			if id, ok := c.Args[at].(*ast.Ident); !ok || !bound[id.Name] {
+				t.Errorf("worktree.go:%d hands %s an operand that is not the sha refreshGeneratedIndex returned — a re-read compared with a re-read checks nothing (ranger-base-fejz6)", line, callee(c))
+			}
+			return true
+		})
+	}
+	for fn := range consumers {
+		if seen[fn] != 1 {
+			t.Errorf("%d call(s) of %s in worktree.go, want 1 — a missing one means this pin reads nothing and a new one is unasserted", seen[fn], fn)
+		}
+	}
+}

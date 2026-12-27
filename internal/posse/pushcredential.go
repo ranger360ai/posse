@@ -31,16 +31,23 @@ package posse
 //   - an update reads `<local> ^<remote-sha>`, where git has that commit —
 //     which it does for every fast-forward, because git rejects a
 //     non-fast-forward before the hook runs;
-//   - and every line also excludes what this box already knows the remote
-//     holds (`--not --remotes=<name>`), so a new branch reads only commits on
-//     no remote-tracking ref of that remote, and a commit already public on
-//     another of its branches is not re-judged: refusing it could prevent
-//     nothing.
+//   - and every line also excludes what the DESTINATION advertises it holds
+//     (`git ls-remote` at each push URL, `^<sha>` for every advertised
+//     commit this repo has), so a new branch reads only commits no ref of
+//     the destination reaches, and a commit already public on another of
+//     its branches is not re-judged: refusing it could prevent nothing.
 //
-// A push to a URL rather than a named remote has no tracking refs of its
-// own, so the exclusion widens to every remote (`--remotes`). That is a
-// stated residual: a commit on some OTHER remote's tracking ref, pushed to a
-// URL that lacks it, is not read.
+// THE DESTINATION AND NEVER THE TRACKING REFS (ranger-base-fejz6). This
+// excluded `--not --remotes=<name>`, and remote-tracking refs are a local
+// cache in the git COMMON dir that every worktree of the repo can write: a
+// tracking ref planted at the tip took the whole range out of the read and
+// the push passed with nothing said, durably, however long before the push.
+// What the destination advertises over the wire is not a file on this box.
+// It costs one ls-remote per push URL per push. A push to a URL is listed
+// at that URL, so the old widening to every remote's tracking refs is gone
+// too. If a destination cannot be listed, nothing but the ref list's own
+// remote shas is excluded and that is said on stderr — an over-read, which
+// may refuse a new branch over history, and never an under-read.
 //
 // IT NEVER ECHOES WHAT IT MATCHED — credentialland.go's rule, for its
 // reason: a refusal that prints the bytes has published them into a
@@ -91,7 +98,9 @@ import (
 	"fmt"
 	"io"
 	"os"
+	"os/exec"
 	"path/filepath"
+	"sort"
 	"strings"
 	"time"
 )
@@ -135,8 +144,9 @@ func parsePushRefs(r io.Reader) ([]pushRef, error) {
 }
 
 // pushRevs is the revision set one ref line carries, or nil for a delete.
-// `remotes` is the exclusion pushRemoteExclusion chose for the whole push.
-func pushRevs(dir string, r pushRef, remotes string) []string {
+// `held` is the exclusion pushRemoteHeld read for the whole push: commits
+// the destination itself advertised, as `^<sha>`.
+func pushRevs(dir string, r pushRef, held []string) []string {
 	if allZeroSHA(r.LocalSHA) {
 		return nil
 	}
@@ -146,23 +156,72 @@ func pushRevs(dir string, r pushRef, remotes string) []string {
 			revs = append(revs, "^"+r.RemoteSHA)
 		}
 	}
-	return append(revs, "--not", remotes)
+	return append(revs, held...)
 }
 
-// pushRemoteExclusion is `--remotes=<name>` when git's $1 names a configured
-// remote, else `--remotes` (a push to a URL: see the file header). Matched
-// against `git remote`'s own list rather than trusted, so a $1 carrying glob
-// characters or a URL is never handed to git as a ref pattern.
-func pushRemoteExclusion(dir, remote string) string {
-	out, err := gitRaw(dir, "remote")
-	if err == nil {
+// pushRemoteHeld is `^<sha>` for every commit the push DESTINATION
+// advertises and this repo has, read off `git ls-remote` and never off the
+// remote-tracking refs (ranger-base-fejz6: see the file header). A named
+// remote is listed at each of its push URLs and only a commit every one of
+// them advertises is excluded, because a commit one destination holds is
+// still carried to the others. ok is false when a destination could not be
+// listed; the caller then excludes nothing but the ref list's own remote
+// shas, which over-reads and never under-reads.
+func pushRemoteHeld(dir, remote string) (held []string, ok bool) {
+	urls := []string{remote}
+	if out, err := gitRaw(dir, "remote"); err == nil {
 		for _, name := range strings.Split(string(out), "\n") {
-			if name = strings.TrimSpace(name); name != "" && name == remote {
-				return "--remotes=" + name
+			if strings.TrimSpace(name) == remote && remote != "" {
+				pu, err := gitRaw(dir, "remote", "get-url", "--push", "--all", remote)
+				if err != nil {
+					return nil, false
+				}
+				urls = strings.Fields(string(pu))
+				break
 			}
 		}
 	}
-	return "--remotes"
+	if len(urls) == 0 {
+		return nil, false
+	}
+	var common map[string]bool
+	for _, u := range urls {
+		// `--` so a destination spelled like an option is a repository.
+		out, err := gitRaw(dir, "ls-remote", "--", u)
+		if err != nil {
+			return nil, false
+		}
+		here := map[string]bool{}
+		for _, ln := range strings.Split(string(out), "\n") {
+			if f := strings.Fields(ln); len(f) == 2 && (common == nil || common[f[0]]) {
+				here[f[0]] = true
+			}
+		}
+		common = here
+	}
+	if len(common) == 0 {
+		return nil, true
+	}
+	// Only the objects this repo has and that are commits: an advertised
+	// sha this box never fetched cannot be an exclusion, and the peeled
+	// `^{}` line of an annotated tag already names its commit.
+	shas := make([]string, 0, len(common))
+	for s := range common {
+		shas = append(shas, s)
+	}
+	cmd := protocolCmd(exec.Command("git", "-C", dir, "cat-file", "--batch-check=%(objectname) %(objecttype)"))
+	cmd.Stdin = strings.NewReader(strings.Join(shas, "\n") + "\n")
+	out, err := cmd.Output()
+	if err != nil {
+		return nil, false
+	}
+	for _, ln := range strings.Split(string(out), "\n") {
+		if f := strings.Fields(ln); len(f) == 2 && f[1] == "commit" {
+			held = append(held, "^"+f[0])
+		}
+	}
+	sort.Strings(held)
+	return held, true
 }
 
 // pushHit is one credential-shaped line a push carries, with the ref whose
@@ -210,10 +269,13 @@ func RunGatesPushScan(dir, remote, override string, stdin io.Reader, stdout, std
 		fmt.Fprintln(stderr, "posse gate: the push credential scan was SKIPPED, not passed — no ref list on stdin. Nothing read whether this push carries a credential shape.")
 		return false
 	}
-	excl := pushRemoteExclusion(dir, remote)
+	held, ok := pushRemoteHeld(dir, remote)
+	if !ok {
+		fmt.Fprintf(stderr, "posse gate: the push destination's refs could not be listed (git ls-remote %s), so the credential scan reads every commit each ref carries past the remote sha git sent — a new branch's whole history included (ranger-base-fejz6).\n", shellQuote(remote))
+	}
 	var hits []pushHit
 	for _, r := range refs {
-		revs := pushRevs(dir, r, excl)
+		revs := pushRevs(dir, r, held)
 		if revs == nil {
 			continue
 		}
@@ -223,7 +285,7 @@ func RunGatesPushScan(dir, remote, override string, stdin io.Reader, stdout, std
 		found, err := credentialHitsInCommits(dir, 0, revs...)
 		if err != nil {
 			fmt.Fprintf(stdout, "refused by posse gate: git push — the commits %s would carry could not be read: %v\n", r.LocalRef, err)
-			fmt.Fprintf(stdout, "  An unread range is not a clean one (ranger-base-i4c9y). Read `git log -p %s` yourself, then push with %s=<bead-id> on the line.\n", strings.Join(revs, " "), PushCredentialOverrideEnv)
+			fmt.Fprintf(stdout, "  An unread range is not a clean one (ranger-base-i4c9y). Read `git log -p %s` yourself, then push with %s=<bead-id> on the line.\n", strings.Join(revs[:len(revs)-len(held)], " ")+pushHeldNote(len(held)), PushCredentialOverrideEnv)
 			pushListHits(stdout, hits, fmt.Sprintf("  The ranges this DID read carry %s:", pushHitCount(len(hits))))
 			return true
 		}
@@ -255,6 +317,15 @@ func RunGatesPushScan(dir, remote, override string, stdin io.Reader, stdout, std
 	fmt.Fprintln(stdout, "  Each is in a COMMIT, so removing it in a new commit still pushes it: rotate it, and rewrite the commit before pushing.")
 	fmt.Fprintf(stdout, "  If you have read EVERY line above and none of them is a credential (a test fixture, a doc example), push again with %s=<bead-id> on the line; one log line per hit is appended.\n", PushCredentialOverrideEnv)
 	return true
+}
+
+// pushHeldNote stands in for the destination's exclusions in a refusal's
+// `git log` line, which would otherwise print one `^<sha>` per remote ref.
+func pushHeldNote(n int) string {
+	if n == 0 {
+		return ""
+	}
+	return fmt.Sprintf(" --not <the %d commits the destination advertises>", n)
 }
 
 // pushHitCount spells the size of a hit list for a sentence.
