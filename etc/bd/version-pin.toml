@@ -82,6 +82,22 @@
 # fixing the mode and leaving it are the same migration, which is the line
 # below. docs/notes.d/ranger-base-bwp7h.md has the measurements.
 #
+# THE PIN IS SPELLED TWICE, and the second spelling is not on the live box
+# (ranger-base-i9fwr). `posse_pinned_version` below is what the operator's own
+# `bd` must report and what `make verify-bd-pin` asserts. The other is
+# `CageBdVersion` in internal/posse/cage.go: the bd that `posse cage build`
+# cross-builds INTO the container image, which nothing on the launcher's path
+# reads and which `verify-bd-pin` cannot see. That bd and the host's share ONE
+# store — the container tier mounts the repo `:ro` and `{dir}/.beads` back over
+# it read-write, so a caged create or close appends to the same issues.jsonl
+# the host bd reads and flushes — so the two must be the same version. They
+# were not: the 2026-09-01 bump below moved this key and left CageBdVersion at
+# v0.49.1 for ~4 months, because the four spellings named in the step-one
+# paragraph are the `--no-daemon` ones and that is a fifth, of the VERSION.
+# Release prep found it by reading. `make treepins-check` holds them together
+# now (TestQABdPinTheCageImageCarriesThePinnedVersion), so A BUMP OF THIS KEY
+# REDS until cage.go carries it too.
+#
 # LIFTING THE PIN is the operator's, and 1.x is a migration, not a version
 # bump: 0.51.0 Phase 2 replaced the SQLite backend with embedded Dolt and does
 # not read .beads/beads.db at all. HOLD at 0.50.3 stands.

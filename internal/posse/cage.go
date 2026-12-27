@@ -48,11 +48,82 @@ const (
 	// looks for; config `cage_image:` overrides both.
 	DefaultCageImage = "posse-cage:latest"
 
-	// CageBdVersion pins bd for the image. 0.49.1 is the operator's pin on
-	// this machine: bd 1.2.x is the Dolt migration and cannot read a 0.49
-	// database, so a caged persona built against it could not claim or close
-	// anything in the repo it was launched in.
-	CageBdVersion = "v0.49.1"
+	// CageBdVersion pins bd for the image, and it is the fleet pin
+	// (`posse_pinned_version` in etc/bd/version-pin.toml) with a `v` on the
+	// front — the SAME version the host runs, never a version of its own.
+	// The image's bd and the host's bd share one store: the repo goes `:ro`
+	// and `{dir}/.beads` is mounted back read-write (the carve-out below),
+	// so a caged create or close appends to the very `issues.jsonl` the host
+	// bd reads and flushes. One store, one bd version, is what the pin is
+	// for.
+	//
+	// CORRECTED 2026-12-27 (ranger-base-i9fwr), 0.49.1 -> 0.50.3. This
+	// constant said `v0.49.1` and justified it as "the operator's pin on
+	// this machine". That stopped being true on 2026-09-01, when the
+	// operator's ruling ranger-base-qrh1 moved the pin 0.49.1 -> 0.50.3
+	// (execution ranger-base-8ufhn). The skew was not a decision: the bump
+	// swept the four `--no-daemon` spellings ADR 0056 D5 and
+	// version-pin.toml's LIFTING THE PIN paragraph name, and this is a
+	// fifth spelling — of the VERSION, not of the flag — that neither names
+	// and nothing asserted. 291523c had already left three such copies
+	// behind once (ranger-base-5xhmz); this was the fourth, and it lasted
+	// ~4 months because `make verify-bd-pin` reads the live box and never
+	// this file. `TestQABdPinTheCageImageCarriesThePinnedVersion`
+	// (internal/treepins/bdpin_qa_test.go) is what holds the two together
+	// now.
+	//
+	// The old comment's second clause argued for the pin, not for 0.49.1.
+	// It is also two minors stale on its own facts: the Dolt default-init
+	// hazard landed at 0.50.0 and the backend replacement at 0.51.0, not at
+	// 1.2.x (version-pin.toml, "0.50.x still reads .beads/beads.db"). What
+	// it was right about is why a caged bd cannot be anything past the pin,
+	// and 0.50.3 satisfies that: it still reads the classic SQLite store,
+	// and `--no-daemon` is a deprecated no-op there rather than the
+	// `unknown flag` a >=0.51 binary answers (ADR 0056 D1).
+	//
+	// What 0.50.3 in the image buys over 0.49.1, beyond matching the pin:
+	// 0.49.1 auto-spawns a per-repo daemon on ANY call and nothing stops it,
+	// which is the whole failure class version-pin.toml's WHY A PIN
+	// paragraph describes. CageBdFlags suppresses the dial, but
+	// renderCageBd returns "" — no wrapper, no flags — when the persona's
+	// own `deny:` already owns the `bd` name, and the forms that deny lets
+	// through then reach the image's bare bd on the ordinary PATH. On
+	// 0.49.1 that is a daemon started inside the container against the
+	// carve-out mount; on 0.50.x there is no daemon code to start.
+	//
+	// MEASURED 2026-12-27, this box (linux/amd64, go1.26): `go install
+	// github.com/steveyegge/beads/cmd/bd@v0.50.3` under the exact
+	// environment BuildCageImage hands it — CGO_ENABLED=0, GOOS=linux,
+	// GOARCH=amd64, a staged GOPATH — exits 0 in 13s and produces a bd.
+	// CGO-free is what the operator's own pinned binary is (INSTALL.md §
+	// `--backend sqlite`, MEASURED 2026-11-07 on the release tarball and on
+	// a local build), so the image's build and the host's release tarball
+	// agree on backend behaviour and not merely on the tag.
+	//
+	// UNVERIFIED INSIDE THE IMAGE, and nothing here can verify it. ADR
+	// 0074's "Live exposure today: none" still holds on this instance —
+	// MEASURED 2026-12-27, re-taken rather than carried over, because that
+	// ADR's reading was a different box: of the 11 PIDs under the
+	// instance's agents dir, 6 set `cage: seatbelt` and 5 set no `cage:`
+	// key at all, which defaults to `shims` (DefaultCage); none sets
+	// `cage: container` and none declares `egress:`, which would imply it.
+	// So no seat has ever run this constant. The engine fact differs from
+	// ADR 0074's, and only for the worse as a verification route: docker is
+	// INSTALLED here (/usr/bin/docker), but its API socket answers
+	// `permission denied` from a caged seat, so a seat cannot build or run
+	// the image to read 0.50.3 in it either. The bump is the pin applied to
+	// this constant; a live reading waits on an instance that runs the
+	// tier.
+	CageBdVersion = "v0.50.3"
+	// CageBdPackage is the PRE-RENAME module path and stays that way. The
+	// beads repo moved to github.com/gastownhall/beads, and
+	// TestPublicSurfacesNameTheBeadsRepoPostRename holds every public
+	// surface to the new URL — but this is an import path, not a link.
+	// MEASURED 2026-12-27: the go.mod the proxy serves for BOTH paths at
+	// v0.50.3 declares `module github.com/steveyegge/beads`, so
+	// `go install github.com/gastownhall/beads/cmd/bd@v0.50.3` is a
+	// module-path mismatch and the old spelling is the only one that
+	// builds. Following the rename here would break `posse cage build`.
 	CageBdPackage = "github.com/steveyegge/beads/cmd/bd"
 )
 

@@ -402,6 +402,52 @@ func TestQABdPinDeclarationAndWiring(t *testing.T) {
 	}
 }
 
+// ranger-base-i9fwr: the pin is spelled TWICE, and only one spelling is about
+// the live box. `posse_pinned_version` in etc/bd/version-pin.toml is what
+// `make verify-bd-pin` asserts against the operator's own binary;
+// posse.CageBdVersion is what `posse cage build` cross-builds INTO THE IMAGE,
+// and nothing on the launcher's path reads it. The image's bd and the host's
+// bd share one store — the repo goes `:ro` and `{dir}/.beads` is mounted back
+// read-write (cage.go's carve-out), so a caged write appends to the same
+// issues.jsonl the host reads and flushes — so a version skew between the two
+// spellings is the pin not holding where it matters most.
+//
+// It went unheld for ~4 months. The 2026-09-01 bump (ruling ranger-base-qrh1,
+// execution ranger-base-8ufhn) moved `posse_pinned_version` 0.49.1 -> 0.50.3
+// and left CageBdVersion at v0.49.1, because the four spellings ADR 0056 D5
+// and version-pin.toml's LIFTING THE PIN paragraph name are the `--no-daemon`
+// ones and this is a fifth, of the VERSION. 291523c had done the same thing
+// to three other copies (ranger-base-5xhmz, and bpPinnedVer's own comment).
+// Release prep found it by reading (docs/notes.d/ranger-base-by207.md), which
+// is the detector this replaces.
+//
+// Chained through bpPinnedVer on purpose, rather than parsing the toml twice:
+// TestQABdPinDeclarationAndWiring already holds the toml to that literal, so
+// toml -> bpPinnedVer -> CageBdVersion is three files and two pinned links,
+// and a bump that misses any one of them reds here.
+func TestQABdPinTheCageImageCarriesThePinnedVersion(t *testing.T) {
+	t.Parallel()
+	if got, want := posse.CageBdVersion, "v"+bpPinnedVer; got != want {
+		t.Errorf("posse.CageBdVersion = %q, want %q — the cage image's bd must be the fleet pin "+
+			"(etc/bd/version-pin.toml posse_pinned_version = %q), not a version of its own: the image's bd "+
+			"writes the same .beads/issues.jsonl the host bd reads through the `:ro` carve-out", got, want, bpPinnedVer)
+	}
+	// The import path is NOT the public URL, and following the repo rename
+	// here breaks the build. MEASURED 2026-12-27: the go.mod the module
+	// proxy serves at v0.50.3 declares `module github.com/steveyegge/beads`
+	// under BOTH paths, so `go install github.com/gastownhall/beads/cmd/bd@
+	// v0.50.3` is a module-path mismatch. TestPublicSurfacesNameTheBeadsRepoPostRename
+	// (quickstart_test.go) holds README/INSTALL/www to the post-rename URL
+	// and reads no Go source, so the two pins do not disagree — this one
+	// says why the odd spelling in cage.go is correct, so that nobody
+	// "fixes" it.
+	if got, want := posse.CageBdPackage, "github.com/steveyegge/beads/cmd/bd"; got != want {
+		t.Errorf("posse.CageBdPackage = %q, want %q — the beads repo moved, but v0.50.3's own go.mod still "+
+			"declares the pre-rename module path, so the post-rename spelling is a module-path mismatch "+
+			"and `posse cage build` cannot install it", got, want)
+	}
+}
+
 func TestQABdPinHappyPathNoDaemons(t *testing.T) {
 	t.Parallel()
 	root, home, stubs, _ := bpFixture(t, "unlinked", nil)
