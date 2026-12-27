@@ -21,6 +21,7 @@ package posse
 //	go test ./internal/posse -run TestLiveWallWatchBackstop -v
 
 import (
+	"errors"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -415,10 +416,34 @@ func TestLiveWallWatchBackstopFilesAWatcherThatDiedUnderARunningSeat(t *testing.
 
 	st := &fakeWallWatchStore{}
 	lock := filepath.Join(t.TempDir(), "wall-watch.lock")
-	wallWatchBackstop(state, st, lock, time.Now, wallWatchProcProbe{})
-	wallWatchBackstop(state, st, lock, time.Now, wallWatchProcProbe{})
+	// WHAT THE TICKS SAID IS KEPT, because both arms below have to name the
+	// actor and neither could (ranger-base-r3hkp): "the seat is gone" is a
+	// reading about the seat, and "the tick ended it" is the only thing that
+	// makes it a finding about the wall.
+	said := wallWatchBackstop(state, st, lock, time.Now, wallWatchProcProbe{})
+	said = append(said, wallWatchBackstop(state, st, lock, time.Now, wallWatchProcProbe{})...)
 	if orphaned {
 		t.Logf("MEASURED: this host left the seat's leader (pid %d) running past both its watcher (pid %d) and its bwrap (pid %d), so the arm under test is ranger-base-5k7vf's kill and not D3's bead", r.SeatPid, r.WatcherPid, r.BwrapPid)
+		// THE 2s WAIT ABOVE NARROWS THE DISAGREEMENT AND DOES NOT CLOSE IT
+		// (ranger-base-r3hkp). A leader still live and reparented at the cap
+		// can go in the moment before the tick looks, and the tick then reads
+		// D3's shape and files D3's bead — correctly. The assertions below
+		// read that as the tick sparing an orphan, which is ADR 0097 D3's
+		// exit 1 and D5's P1 against whoever landed last. So when no tick
+		// says it killed anything, the leader is re-read: still there and
+		// still reparented is an orphan the tick LEFT, this arm's own
+		// negative, and it stays a Fatal; gone is the two readings
+		// disagreeing and nothing measured. What the re-read cannot see is a
+		// leader that died between the tick's own census and this line,
+		// which is microseconds against the seconds of load that produce the
+		// disagreement at all.
+		if wwTickKillLine(said) == "" {
+			if _, still := wallWatchSeatOrphaned(r, wallWatchProcProbe{}); still {
+				t.Fatalf("the tick left the reparented leader (pid %d) of a seat nothing bounds: %+v", r.SeatPid, st.issues)
+			}
+			bgSeatAbstainAccount(t, "the reparented leader (pid "+strconv.Itoa(r.SeatPid)+") of seat seat-e, read as orphaned before the tick and gone after it",
+				bgSeatAccount(syscall.Kill(r.SeatPid, 0), ""))
+		}
 		wwGone(t, r.SeatPid, "the orphaned seat's leader")
 		wwGone(t, bg, "the orphaned seat's backgrounded job")
 		if len(st.issues) != 1 || !strings.Contains(st.issues[0].Title, "outlived its wall-watch and its bwrap") {
@@ -426,8 +451,26 @@ func TestLiveWallWatchBackstopFilesAWatcherThatDiedUnderARunningSeat(t *testing.
 		}
 		return
 	}
-	if syscall.Kill(bg, 0) != nil {
-		t.Error("a seat whose walls were all up was killed")
+	// THREE ANSWERS AND NOT TWO (ranger-base-r3hkp): is the seat still there
+	// is yes / no / could-not-tell, and `!= nil` read the last two as the
+	// one finding this arm exists to report.
+	//
+	//   - EPERM is an answer about PERMISSION: kill(2) spends it on a process
+	//     that is there and may not be signalled from here, which is what a
+	//     pid outside a seat's own signal scope answers (ranger-base-e5un1).
+	//   - gone with no tick saying it killed anything is a seat something
+	//     outside this test ended. Nothing here then read the tick's
+	//     sparing, so it is ADR 0097 D3's exit 3 — the class 3 of the last
+	//     six wall reds were (ranger-base-3shug, -jqdm2, -evx07).
+	//   - gone with a tick that says it killed is the subject's own negative
+	//     and stays a FAIL, naming the line that did it.
+	switch err := syscall.Kill(bg, 0); {
+	case err == nil || errors.Is(err, syscall.EPERM):
+	case wwTickKillLine(said) != "":
+		t.Errorf("a seat whose walls were all up was killed by the tick: %s", wwTickKillLine(said))
+	default:
+		bgSeatAbstainAccount(t, "the backgrounded job (pid "+strconv.Itoa(bg)+") of seat seat-e, which no tick of the backstop killed",
+			bgSeatAccount(err, ""))
 	}
 	if len(st.issues) != 1 || !strings.Contains(st.issues[0].Title, "wall-watch of seat seat-e is gone") {
 		t.Fatalf("want one bead naming the dead watcher over two ticks, got %+v", st.issues)
@@ -435,6 +478,20 @@ func TestLiveWallWatchBackstopFilesAWatcherThatDiedUnderARunningSeat(t *testing.
 	if !wwStillRunningNames(st.issues[0].Description, bg) {
 		t.Errorf("the bead does not name the still-running process %d:\n%s", bg, st.issues[0].Description)
 	}
+}
+
+// wwTickKillLine: did either tick say it ended a seat, and in which words?
+// The two heads are the PRODUCER's own (wallWatchKillHead renders one of
+// them over every kill the backstop makes, confirmed or not), so a reworded
+// verdict cannot leave this reading quietly answering "nothing killed it" —
+// which is the answer that turns a FAIL into an abstention above.
+func wwTickKillLine(said []string) string {
+	for _, l := range said {
+		if strings.Contains(l, wallWatchKilledHead) || strings.Contains(l, wallWatchNotConfirmedHead) {
+			return l
+		}
+	}
+	return ""
 }
 
 // wwStillRunningNames: does the bead's "still running:" line name pid p as one
