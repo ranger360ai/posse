@@ -41,21 +41,29 @@ import (
 // on carrying a tally nothing could add to. Pinned by
 // TestQAEveryCountedSkipReasonHasAReportingSite (settledrace_qa_test.go).
 const (
-	skipBadID      = "bad bead id"
-	skipQuestion   = "for the operator"
-	skipUnroutable = "unroutable"
-	skipLaneBusy   = "lane busy"
-	skipCrewHeld   = "held by a crew session"
-	skipOrphaned   = "orphaned claim, assignee's crew session live"
-	skipForeign    = "held by another posse"
-	skipWaiting    = "held, agent waiting on its own background work"
-	skipGhostBox   = "held, box previewing claude's own suggestion"
-	skipGrace      = "inside another launcher's prompt grace"
-	skipBudget     = "budget window spent"
-	skipPlanGuard  = "plan guard"
-	skipRuntimeCap = "runtime cap"
-	skipSessFail   = "session failure"
-	skipBenched    = "slot benched"
+	skipBadID = "bad bead id"
+	// The three a freeze reports under (ADR 0102 D5, freezegate.go). The
+	// first is the DECISION and is already a per-label summary rather than a
+	// per-bead line, so inside a refill it folds a whole label's beads into
+	// one tally entry; the other two are FAULTS — a lineage this pass could
+	// not resolve — and hold the bead for that pass only.
+	skipFrozen       = "frozen"
+	skipFrozenUnread = "frozen, lineage unresolved"
+	skipFrozenBlind  = "frozen, store lineage unreadable"
+	skipQuestion     = "for the operator"
+	skipUnroutable   = "unroutable"
+	skipLaneBusy     = "lane busy"
+	skipCrewHeld     = "held by a crew session"
+	skipOrphaned     = "orphaned claim, assignee's crew session live"
+	skipForeign      = "held by another posse"
+	skipWaiting      = "held, agent waiting on its own background work"
+	skipGhostBox     = "held, box previewing claude's own suggestion"
+	skipGrace        = "inside another launcher's prompt grace"
+	skipBudget       = "budget window spent"
+	skipPlanGuard    = "plan guard"
+	skipRuntimeCap   = "runtime cap"
+	skipSessFail     = "session failure"
+	skipBenched      = "slot benched"
 )
 
 // outsideLaneSkip is the `--persona` filter's own reason: not a per-bead

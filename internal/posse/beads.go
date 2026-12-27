@@ -921,6 +921,69 @@ func (b Bd) ListAll(dir string) ([]BdIssue, error) {
 	return b.listIssues(dir, "list", "--all", "--json", "--limit", "0")
 }
 
+// BdEdge is one row of a bead's `dependencies` as bd's `--json` renders it:
+// the PARENT the edge points at, and the relation that names why.
+//
+// It is `depends_on_id` and nothing else of the row. The other side,
+// `issue_id`, is the bead the row is already nested under, so reading it
+// back would be one more way for a parse to disagree with where it found
+// the edge.
+type BdEdge struct {
+	DependsOn string `json:"depends_on_id"`
+	Type      string `json:"type"`
+}
+
+// BdLineageRow is one bead as the LINEAGE read sees it: its id, its labels,
+// and its edges. Three fields of the row and not BdIssue's twenty, because
+// this read's whole subject is the graph — see Lineage.
+type BdLineageRow struct {
+	ID     string   `json:"id"`
+	Labels []string `json:"labels"`
+	Edges  []BdEdge `json:"dependencies"`
+}
+
+// Lineage is every bead in the store WITH ITS EDGES — `bd list --all --json`,
+// the one read ADR 0102 D5 prices at 0.32s over 4,590 beads and the only
+// listing that carries edges at all (`bd ready --json` carries none,
+// MEASURED 2026-12-26 under ranger-base-3ye0z).
+//
+// It is `--all` and not the open list, which is the opposite of OpenIssues'
+// reasoning and for a reason that only holds here: the freeze predicate asks
+// about a bead's PARENT, and a parent is very often closed — the leak ADR
+// 0102 was written for ran from closed source beads through verify beads to
+// open findings. An open-only read would resolve no parent at all for most
+// of the queue, which under the predicate's own fail-closed rule would hold
+// every one of those beads.
+//
+// IT PARSES ITS OWN ROW TYPE rather than widening BdIssue. BdIssue is the
+// shape every other listing in this file hands back and is compared,
+// rendered and stored by a dozen readers; adding an edge list to it would
+// put a field on all of them for one caller's sake. BdLineageRow names what
+// this read is for.
+//
+// A SHORT OR EMPTY ANSWER IS NOT SOFTENED HERE, and that is deliberate.
+// listIssues asks emptyIsReadable whether an empty list is the store's
+// honest answer (ADR 0071 D2); this does not, because the predicate reading
+// it already fails closed on a bead whose own row is absent (freezegate.go,
+// frozenBy). An empty read therefore holds the whole queue rather than
+// freezing nothing, which is stronger than any discriminator this call could
+// take — and it costs no second fork on the ordinary pass.
+func (b Bd) Lineage(dir string) ([]BdLineageRow, error) {
+	out, err := b.run(dir, "list", "--all", "--json", "--limit", "0")
+	if err != nil {
+		return nil, err
+	}
+	trimmed := bytes.TrimSpace(out)
+	if len(trimmed) == 0 || string(trimmed) == "null" {
+		return nil, nil
+	}
+	var rows []BdLineageRow
+	if err := json.Unmarshal(trimmed, &rows); err != nil {
+		return nil, Die("bd list --all: bad JSON output: %v", err)
+	}
+	return rows, nil
+}
+
 // Ready lists unblocked open work in the repo at dir, optionally filtered to
 // one assignee (persona) — the head of the dispatch loop. --limit 0 lifts
 // bd's default cap of 10 (rangerhq-47v): dispatch and the cockpit must see

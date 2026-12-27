@@ -1575,11 +1575,26 @@ func main() {
 				fmt.Fprintln(out, "nothing frozen")
 				break
 			}
-			// No count: the open-bead count D1 asks for IS the D3 one-hop
-			// predicate (ranger-base-6moz5), and deriving it here would be
-			// that predicate written twice. See FreezeListLines.
-			for _, line := range posse.FreezeListLines(fs, nil) {
+			// D1's count, landed with the gate (ranger-base-6moz5). It IS
+			// the D3 one-hop predicate and is asked of the predicate rather
+			// than derived here, so the number the listing prints and the
+			// number dispatch holds to cannot disagree (FreezeOpenCounts,
+			// freezegate.go).
+			//
+			// `ok` is false when ANY configured store could not be read: a
+			// count over a store that did not answer is an undercount
+			// dressed as a number, and FreezeListLines' own contract is to
+			// print the freeze without one rather than print a wrong one.
+			counts, ok := posse.FreezeOpenCounts(a, posse.NewBd(), a.BeadsDirs())
+			var count func(string) (int, bool)
+			if ok {
+				count = func(label string) (int, bool) { n, seen := counts[label]; return n, seen }
+			}
+			for _, line := range posse.FreezeListLines(fs, count) {
 				fmt.Fprintf(out, "%s\n", line)
+			}
+			if !ok {
+				fmt.Fprintf(out, "(no bead counts: a configured beads store could not be read — the freezes above are in force either way)\n")
 			}
 			fmt.Fprintf(out, "`posse thaw <label>` lifts one; a thaw leaves the labels on the beads\n")
 			break
@@ -1607,13 +1622,16 @@ func main() {
 			die(err)
 		}
 		fmt.Fprintf(out, "%s\n", posse.FreezeLine(f))
-		// NOT YET A STOP, and saying so is the whole point of ADR 0102: a
-		// freeze that looks set and is not is the incident the ADR was
-		// written for. This slice is the store and the verbs; the gate that
-		// reads it is D3/D5 (ranger-base-6moz5), and until that lands the
-		// file is a record. Whoever lands it replaces these two lines with
-		// what dispatch then actually does.
-		fmt.Fprintf(out, "recorded — but dispatch does not read a freeze yet (ADR 0102 D3/D5 is not landed), so this holds nothing on its own\n")
+		// WHAT IT NOW HOLDS. The store slice (ranger-base-miei8) printed
+		// "dispatch does not read a freeze yet" here and asked whoever landed
+		// the gate to replace it with what dispatch actually does, which is
+		// this: ranger-base-6moz5 landed D3 and D5's gate, so the next pass
+		// holds a bead carrying this label and a bead filed discovered-from
+		// one. The sentence stays specific about the ONE HOP, because that
+		// bound is the measurement the ADR rests on and an operator who reads
+		// "inherited" as "transitive" will arm the freeze on the wrong bead.
+		fmt.Fprintf(out, "recorded — the next dispatch pass holds every bead carrying %s, and every bead filed discovered-from one (one hop, never transitive — ADR 0102 D3)\n", f.Label)
+		fmt.Fprintf(out, "seats already running keep running, as they do under a pause; arming the scope is still a one-time labelling judgment (ADR 0102, Consequences)\n")
 		fmt.Fprintf(out, "`posse thaw %s` lifts it; a thaw leaves the labels on the beads\n", f.Label)
 
 	case "thaw":
@@ -3940,16 +3958,17 @@ governance:
                                  label instead of the whole shop (ADR 0102).
                                  Writes state/freeze/<label>.yaml (by:, at:,
                                  why: — mandatory, same shape as the pause).
-                                 NOT YET A STOP: the store and these two
-                                 verbs are landed, the gate that reads them
-                                 (D3/D5) is not, so a freeze set today holds
-                                 nothing on its own and the verb says so.
-                                 Once it lands, dispatch holds a bead that
-                                 carries <label>, and a bead filed
-                                 discovered-from one — one hop, never
-                                 transitive — so a verify finding inherits
-                                 the freeze without any seat copying a
-                                 label. REFUSED for a label that is not a
+                                 Dispatch holds a bead that carries <label>,
+                                 and a bead filed discovered-from one — one
+                                 hop, never transitive — so a verify finding
+                                 inherits the freeze without any seat copying
+                                 a label. The fire loop and the cockpit's
+                                 d key both gate on it; each pass prints one
+                                 summary line per frozen label, and a bead
+                                 whose lineage a pass could not read is held
+                                 for that pass only. Seats already running
+                                 keep running, as under a pause.
+                                 REFUSED for a label that is not a
                                  plain token (it becomes the filename) and for
                                  a label any PID's labels: carries: a freeze
                                  label must not route, and freezing a lane
@@ -3958,7 +3977,8 @@ governance:
                                  and this is not it. The operator, and the
                                  coordinator; a second freeze on the same
                                  label keeps the first
-  posse freeze                   list the freezes in force
+  posse freeze                   list the freezes in force, with the count of
+                                 open beads each one holds
   posse thaw <label>             lift one, and the whole undo. Idempotent.
                                  The labels stay on the beads: they route
                                  nothing once no freeze names them, and they

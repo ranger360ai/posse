@@ -28,6 +28,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-b2hcd](ranger-base-b2hcd.md) — ranger-base-b2hcd — the credential gate reads every commit, because a fast-forward lands every commit — 2026-12-26
 - [ranger-base-a3ntx](ranger-base-a3ntx.md) — internal/treepins joins the parallel gate (ranger-base-a3ntx) — 2026-12-26
 - [ranger-base-8jxnl](ranger-base-8jxnl.md) — The 61s arm: a wait for a line that was never coming (ranger-base-8jxnl) — 2026-12-26
+- [ranger-base-6moz5](ranger-base-6moz5.md) — The one-hop freeze predicate and the dispatch gate (ranger-base-6moz5) — 2026-12-26
 - [ranger-base-1na7y](ranger-base-1na7y.md) — The global-scope fixture sheds the seat's own git identity (ranger-base-1na7y) — 2026-12-26
 - [ranger-base-stb15](ranger-base-stb15.md) — A coverage check that states its own coverage — 2026-12-14
 - [ranger-base-9asz6](ranger-base-9asz6.md) — Two routes to a hooks dir, both of them scoped to a repo posse was told about — 2026-12-14

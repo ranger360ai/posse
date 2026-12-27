@@ -2,8 +2,9 @@
 
 *Status: accepted 2026-12-26 (ranger-base-3ye0z) · owner: architect · extends
 ADR 0029 §3 (PAUSE) with a scoped form; D1-D2 landed 2026-12-26
-(ranger-base-miei8), D3-D5 not yet — the remaining slices are the beads named
-under Lineage*
+(ranger-base-miei8) and D3 with D5's gate the same day (ranger-base-6moz5), so
+a freeze is a stop. D4 and D5's governance half are the beads named under
+Lineage*
 
 ## Context
 
@@ -106,6 +107,33 @@ block is an ordering, not where the work came from. If a parent cannot be read
 for one pass, the bead is held for that pass with a skip line. That is a SKIP
 in ADR 0029 §3's sense: self-healing, and never latched.
 
+*Realized 2026-12-26 (ranger-base-6moz5), `internal/posse/freezegate.go`
+(`FreezeScope.FrozenBy`) with `Bd.Lineage` as the one read behind it, and one
+clause of the paragraph above read WIDER than it is written:* "if a parent
+cannot be read" is realized as "if the lineage cannot be resolved", which is
+three readings and not one. A named parent the read did not hold is the
+written case. The other two are the same question asked earlier: the bead's
+OWN row absent from a read that otherwise worked — posse then cannot know
+whether it has a parent at all — and the store's read failing outright, which
+holds every bead from that store and reports it as ONE line for the store
+rather than one per bead. Each is a SKIP on D3's own terms, nothing is
+written and nothing latches. The widening is what makes an EMPTY lineage read
+fail closed, which is why `Bd.Lineage` deliberately does not take ADR 0071
+D2's empty-read discriminator: the predicate already answers that case
+harder than the discriminator could. Holding a whole store's queue is the
+expensive half and it is bounded twice — it costs nothing unless a freeze is
+in force, and a freeze in force is a human having said "dispatch nothing for
+X", so when posse cannot tell whether a bead is in that scope, honouring the
+stop is the only reading that cannot reproduce this ADR's Context.
+
+Two things the paragraph implies and does not say, both settled here. A bead
+with two parents, one carrying a frozen label and one the read did not hold,
+is FROZEN under that label and not held as unknown: the answer is already
+settled and the unresolved parent could only have settled it the same way. And
+a bead carrying two frozen labels is named by the first in `ReadFreezes`'
+order, so two renderings of one shop cannot disagree about which freeze is
+holding it.
+
 **D4 — verify-after carries the label, because it is the one filer posse
 owns.** When verify-after batches closes, a close that carries a frozen label
 is grouped only with closes that carry the same set of frozen labels. The
@@ -127,6 +155,58 @@ question-age and parked-age rows (G3) skip a frozen bead. The hand sweep's
 questions start nagging would be a regression. The edge read costs one
 `bd list --all --json` per pass, made only while a freeze is in force
 (0.32s). With no freeze in force it costs nothing.
+
+*Realized 2026-12-26 (ranger-base-6moz5), the GATE half only — the governance
+row and the G3 skip are ranger-base-u7cmj's.* Three readings of "per pass"
+were settled by where the gate went, and all three say the same thing: the
+reading lives in `fireLoop`, which is the one choke point both the fire pass
+and every refill run (ADR 0011 §5's launch share is realized there for the
+same reason). So a freeze set while a rolling `--watch` Run is gathering holds
+the NEXT refill rather than waiting for the next pass, which is what every
+other brake in that path does; the lineage read is once per store per fire
+pass, not once per bead; and inside a refill the per-label lines go into that
+refill's tally instead of onto the log, because a settle-triggered refill
+would otherwise repeat them at every settle for the whole life of a watch
+(ADR 0028 §1, refillreport.go).
+
+The gate sits ABOVE §5's class deferral and not merely beside the question
+skip, which the bead names and this paragraph did not: a bead the shop is not
+allowed to hire for must charge no budget class, or a frozen bead defers
+against the allotment of the class it would have been hired under and the
+pass reports a share it never spent.
+
+The summary prints for a freeze that held NOTHING too, count and all —
+`frozen: 0 bead(s) under X`. A freeze in force is a standing stop an operator
+may well have forgotten, and a pass that said nothing about it reads as "the
+freeze is off", which is this ADR's Context one more time. And D1's deferred
+clause lands here with the predicate it needed: bare `posse freeze` prints the
+count of open beads each freeze holds (`FreezeOpenCounts`), asked of the gate's
+own predicate rather than derived a second time, and printed as "unreadable"
+rather than short when any configured store did not answer.
+
+Two numbers in this ADR moved between the design and the gate, both
+re-MEASURED 2026-12-26 on this box over the live store (4,658 beads, 17 MB of
+`bd list --all --json`). The edge-type row is short: there are FIVE types, not
+three — discovered-from 5,289, blocks 676, related 3, blocked-by 1, caused-by
+1, parent-child still 0 — so the filter is realized as a whitelist of the one
+edge D3 asks about rather than an exclusion of `blocks`, which would have
+followed three types nobody had decided about. And the read's price is about a
+second rather than 0.32s: 1.02s, 1.10s then 1.46s at a one-minute load average
+of 26-27 with two sibling suites running, 0.86s at a lower load. Still one fork
+per fire pass while a freeze is in force and nothing when none is.
+
+The gate's own effect on today's store is in
+docs/notes.d/ranger-base-6moz5.md: 120 open beads, 41 held by the one-hop rule,
+40 of them already labelled by the hand sweep and ONE inherited — the mechanism
+paying for itself with no seat copying anything — against the 3 further beads a
+transitive walk would have taken, which reproduces this ADR's own rejection
+figure three weeks later. The hand sweep's two labels are routed by no PID, so
+`posse freeze <label> "<why>"` takes either as typed: the hand-built freeze can
+be replaced in one command per label, which is the Consequences section's
+"one-time job". This paragraph does not name them, for the reason the design
+bead named neither sibling repository — a freeze label spells the scope it was
+armed for, and the scope here is a repository whose name this public tree does
+not carry (AGENTS.md, "a finding in ANOTHER repository").
 
 ## Consequences
 
@@ -191,3 +271,4 @@ gate. The labels it leaves are ordinary labels. It holds no state hostage.
 |---|---|---|
 | 2026-12-26 | ranger-base-3ye0z | written; implementation beads cut as listed in that bead's closing comment |
 | 2026-12-26 | ranger-base-miei8 | D1-D2 implemented (`internal/posse/freeze.go`, `posse freeze` / `posse thaw`, `stopClause` factored out of `PauseClause`), with D1's open-bead count deferred to ranger-base-6moz5 and D2's "any agent" read to include the coordinator — see both Realized notes; docs/notes.d/ranger-base-miei8.md has the mutation check |
+| 2026-12-26 | ranger-base-6moz5 | D3 and D5's GATE implemented (`internal/posse/freezegate.go`, `Bd.Lineage`, the fire loop above §5's class deferral, `LaunchBead`'s refusal), D1's deferred count landed with it, and D3's "a parent cannot be read" realized as the three unresolved readings — see both Realized notes; docs/notes.d/ranger-base-6moz5.md has the mutation check |

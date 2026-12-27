@@ -4,11 +4,20 @@ package main
 // meets them: `posse freeze <label> "<why>"`, bare `posse freeze`, and
 // `posse thaw <label>`.
 //
-// The store's own claims are internal/posse/freeze_test.go's (arm 2). What
-// this file is for is the half that only exists in main's switch: the arity
-// — a verb whose NO-ARGUMENT form is a listing cannot have its no-argument
-// form die with a usage line — the exit codes, and that each refusal reaches
-// the operator's terminal rather than being swallowed into a zero exit.
+// The store's own claims are internal/posse/freeze_test.go's (arm 2) and the
+// gate's are internal/posse/freezegate_test.go's (arm 2, ADR 0102 D3/D5,
+// bead ranger-base-6moz5). What this file is for is the half that only
+// exists in main's switch: the arity — a verb whose NO-ARGUMENT form is a
+// listing cannot have its no-argument form die with a usage line — the exit
+// codes, and that each refusal reaches the operator's terminal rather than
+// being swallowed into a zero exit.
+//
+// Two of its arms were WRITTEN TO BE REPLACED and were, under
+// ranger-base-6moz5: the verb's "dispatch does not read a freeze yet"
+// sentence, and the bare listing's claim to print no bead count. Both are now
+// the positive, and each says at its site what it used to say — the deferral
+// ending is the observable, and an assertion deleted instead of moved would
+// have hidden it.
 
 import (
 	"os"
@@ -21,6 +30,18 @@ import (
 // freezeHome is an instance with one routing PID and a coordinator, which is
 // the fixture both of D2's sides need: a label `developer` routes on, and a
 // label nobody does.
+//
+// It also configures ONE beads store, with a lineage in it, because bare
+// `posse freeze` prints the count of open beads each freeze holds (D1, landed
+// with the gate under ranger-base-6moz5) and that count is a store read. Two
+// of the four rows are held under `frozen-upstream` — the labelled one, and
+// the one filed `discovered-from` it — so the number the listing prints is
+// the one-hop predicate's answer and not an arity.
+//
+// A `beads:` key rather than none, deliberately: with the key absent
+// BeadsDirs falls back to the process's cwd (beads.go), which for a test
+// binary is whatever directory the suite ran in — a store nothing here
+// declared, answering who knows what.
 func freezeHome(t *testing.T) string {
 	t.Helper()
 	home := t.TempDir()
@@ -31,9 +52,20 @@ func freezeHome(t *testing.T) string {
 		[]byte("---\nname: developer\ndescription: dev\nlabels: [code, bug]\n---\nbody\n"), 0o644); err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(filepath.Join(home, "config.yaml"), []byte("coordinator: coordinator\n"), 0o644); err != nil {
+	repo := t.TempDir()
+	if err := os.WriteFile(filepath.Join(repo, "fake-list-all.json"), []byte(`[
+	  {"id":"f-label","status":"open","labels":["frozen-upstream"],"dependencies":[]},
+	  {"id":"f-child","status":"open","labels":[],"dependencies":[{"depends_on_id":"f-label","type":"discovered-from"}]},
+	  {"id":"f-grand","status":"open","labels":[],"dependencies":[{"depends_on_id":"f-child","type":"discovered-from"}]},
+	  {"id":"f-block","status":"open","labels":[],"dependencies":[{"depends_on_id":"f-label","type":"blocks"}]}
+	]`), 0o644); err != nil {
 		t.Fatal(err)
 	}
+	if err := os.WriteFile(filepath.Join(home, "config.yaml"),
+		[]byte("coordinator: coordinator\nbeads:\n  - "+repo+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writeExec(t, home, "bd", fakeBdScript)
 	return home
 }
 
@@ -46,7 +78,7 @@ func freezeHome(t *testing.T) string {
 func runFreeze(t *testing.T, bin, home, persona string, args ...string) (int, string) {
 	t.Helper()
 	cmd := exec.Command(bin, args...)
-	cmd.Env = readyEnv(t, home, "RHQ_PERSONA="+persona)
+	cmd.Env = readyEnv(t, home, "RHQ_PERSONA="+persona, "RHQ_BD_BIN="+filepath.Join(home, "bd"))
 	out, err := cmd.CombinedOutput()
 	code := 0
 	if ee, ok := err.(*exec.ExitError); ok {
@@ -79,29 +111,44 @@ func TestFreezeAndThawRoundTripThroughTheVerbs(t *testing.T) {
 			t.Errorf("the freeze must name %q:\n%s", want, out)
 		}
 	}
-	// AND that it holds nothing yet. This slice is the store and the verbs;
-	// the gate that reads them is D3/D5 (ranger-base-6moz5). A freeze that
-	// looks set and is not is the incident ADR 0102 was written for, so the
-	// verb says so until the gate lands — and this assertion is what makes
-	// deleting that sentence a red rather than a silent regression. Whoever
-	// lands the gate replaces both.
-	if !strings.Contains(out, "dispatch does not read a freeze yet") {
-		t.Errorf("the freeze must say it holds nothing until D3/D5 lands:\n%s", out)
+	// AND WHAT IT NOW HOLDS. Until ranger-base-6moz5 this arm asserted the
+	// opposite sentence — "dispatch does not read a freeze yet" — because
+	// the store slice shipped ahead of its gate and said so, a freeze that
+	// looks set and is not being the incident ADR 0102 was written for. D3
+	// and D5's gate landed, so the verb says what dispatch actually does,
+	// and the assertion moved with it rather than being deleted.
+	//
+	// The ONE HOP is in the sentence on purpose: it is the bound the ADR's
+	// whole measurement rests on, and an operator who reads "inherited" as
+	// "transitive" arms the freeze on the wrong bead.
+	for _, want := range []string{"the next dispatch pass holds", "discovered-from one", "one hop, never transitive"} {
+		if !strings.Contains(out, want) {
+			t.Errorf("the freeze must say what dispatch now holds (%q):\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, "does not read a freeze yet") {
+		t.Errorf("the gate is landed and the verb must stop saying it is not:\n%s", out)
 	}
 	// D1's store of record, named by the one thing `posse thaw` can address.
 	if _, err := os.Stat(filepath.Join(home, "state", "freeze", "frozen-upstream.yaml")); err != nil {
 		t.Errorf("state/freeze/<label>.yaml: %v", err)
 	}
 
+	// D1's count, landed with the gate (ranger-base-6moz5) — and this arm
+	// moved rather than being deleted: it used to assert the listing claimed
+	// NO count, because the store slice had no store read to back one. It
+	// has the predicate now, so the number is printed, and the listing's
+	// whole shape changed with it (`frozen: 2 bead(s) under X` where it read
+	// `frozen: X`).
+	//
+	// TWO is the one-hop predicate's own answer over freezeHome's store, not
+	// an arity: four open beads, one carrying the label, one filed
+	// discovered-from it, one two hops out and one `blocks` away. A listing
+	// that counted every bead would say 4 and one that counted only the
+	// labelled would say 1.
 	code, out = runFreeze(t, bin, home, "", "freeze")
-	if code != 0 || !strings.Contains(out, "frozen: frozen-upstream") {
-		t.Fatalf("bare `posse freeze` must list what is in force: code=%d\n%s", code, out)
-	}
-	// This slice has no store read, so the listing must not claim a count it
-	// cannot have — the open-bead count D1 asks for is the D3 one-hop
-	// predicate (ranger-base-6moz5).
-	if strings.Contains(out, "bead(s) under") {
-		t.Errorf("the listing claimed a bead count no store read backs:\n%s", out)
+	if code != 0 || !strings.Contains(out, "frozen: 2 bead(s) under frozen-upstream") {
+		t.Fatalf("bare `posse freeze` must list what is in force, with D1's count: code=%d\n%s", code, out)
 	}
 
 	// A second freeze keeps the first, for `posse pause`'s reason:

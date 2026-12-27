@@ -3438,6 +3438,20 @@ func (d *Dispatcher) fireLoop(beads []RepoIssue, personaFilter string, max int, 
 	var deferred []RepoIssue
 	var held, lentOut shareSpend // deferred by class, and launched while lending
 	lending := false
+
+	// A FREEZE (ADR 0102 D3, and the dispatch half of D5), read here rather
+	// than in Run because THIS is the choke point both the fire pass and
+	// every refill run — the same reason ADR 0011 §5's launch share is
+	// realized here. A freeze set while a rolling Run is gathering holds the
+	// next refill rather than waiting for the next pass, which is what every
+	// other brake in that path does ("re-reads rather than remembers",
+	// refire).
+	//
+	// It costs nothing on an ordinary pass: the reading is one ReadDir of
+	// state/freeze (freezegate.go) and forks nothing, and the lineage read
+	// D5 prices at 0.32s is taken lazily, only once a freeze is actually in
+	// force and only for a store this pass has a bead from.
+	frozen := d.freezeView()
 fire:
 	for round := 0; round < len(rounds); round++ {
 		lending = round > 0
@@ -3470,6 +3484,22 @@ fire:
 				if (personaFilter == "" || is.Assignee == personaFilter) && !deferredNow(is.BdIssue, d.now()) {
 					d.skipf(skipQuestion, "– %-14s for the operator (question) — not dispatched\n", is.ID)
 				}
+				continue
+			}
+			// A FREEZE (ADR 0102 D3/D5): this bead carries a frozen label, or
+			// its direct `discovered-from` parent does. Here, beside the
+			// question skip, and ABOVE the class deferral below so a frozen
+			// bead charges no budget class — a bead the shop is not allowed
+			// to hire for must not spend the §5 allotment of the class it
+			// would have been hired under.
+			//
+			// It prints nothing per bead: D5's report is one summary line per
+			// frozen label per pass, written at the end of this loop
+			// (freezeView.report). The one exception is a lineage this pass
+			// could not resolve, which is a fault rather than a decision and
+			// names the bead it held (freezeView.hold).
+			if label, via, held := frozen.FrozenBy(is.Dir, is.ID, is.Labels); held {
+				frozen.hold(is, label, via)
 				continue
 			}
 			// ADR 0011 §5, the one decision this loop makes that is about a
@@ -4024,6 +4054,12 @@ fire:
 	if personaFilter != "" && outside > 0 {
 		d.skipNf(outsideLaneSkip(personaFilter), outside, "– %d ready bead(s) outside %s's lane — skipped by --persona\n", outside, personaFilter)
 	}
+	// ADR 0102 D5's report, here beside that one and for the same reason: it
+	// speaks for N beads at once, so it belongs at the end of the walk rather
+	// than inside it. Unconditional on whether anything was held — a freeze in
+	// force is a standing stop, and a pass that said nothing about it is a
+	// pass an operator reads as "the freeze is off" (freezeView.report).
+	frozen.report()
 	return dispatched, pending, spend, nil
 }
 
@@ -6093,6 +6129,26 @@ func (d *Dispatcher) LaunchBead(is RepoIssue) (session string, err error) {
 	}
 	if hasLabel(is.Labels, "question") {
 		return "", Die("%s is a question for the operator — not dispatched", is.ID)
+	}
+	// A FREEZE (ADR 0102 D3, and the other call site of D5's gate), beside
+	// the question refusal exactly as it sits beside the question skip in
+	// the fire loop. This is the cockpit's `d`, the one launch path that does
+	// not go through Run, and PAUSE's own reason applies unchanged: a stop
+	// the operator can walk around by pressing a key is not a stop.
+	//
+	// Under the launcher lock rather than above it, where the pause read
+	// sits, because this one forks — the lineage read D5 prices at 0.32s —
+	// and it does so only while a freeze is in force. Holding the flock for
+	// that is the cheaper of the two mistakes: above the lock it would read
+	// a graph before beadIDRe has said the id is a plain token.
+	//
+	// It REFUSES rather than skipping, and names the freeze, because `d` is
+	// a key somebody pressed on purpose and an operator who gets silence
+	// from it goes looking for a broken cockpit.
+	if frozen := NewFreezeScope(d.App, d.Bd); frozen.InForce() {
+		if label, via, held := frozen.FrozenBy(is.Dir, is.ID, is.Labels); held {
+			return "", Die("refused: %s", frozen.FreezeHoldClause(is.Dir, is.ID, label, via))
+		}
 	}
 	// ADR 0020 §2 (amended): the cockpit's `d` answers the same two
 	// questions the pass does, WHICH LANE then WHICH SEAT, instead of
