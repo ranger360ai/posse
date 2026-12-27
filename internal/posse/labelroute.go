@@ -262,13 +262,28 @@ func staticRoute(label, why string) Route {
 // toolchain, and a reader can predict it from this file.
 func sortedStaticRoutes() []Route {
 	out := append([]Route(nil), staticRoutes...)
-	sort.Slice(out, func(i, j int) bool {
-		if out[i].label != out[j].label {
-			return out[i].label < out[j].label
-		}
-		return out[i].why < out[j].why
-	})
+	sortRoutes(out)
 	return out
+}
+
+// sortRoutes is that order, in place, and it is a FUNCTION rather than a
+// closure inside sortedStaticRoutes for one measured reason
+// (ranger-base-1epnh): the tie-break's only live case is the two `code`
+// statics, and they are REGISTERED in the order the tie-break would put them
+// in, so deleting the tie-break outright leaves the real registry looking
+// exactly as it looks now and no reading of sortedStaticRoutes() can tell.
+// MEASURED 2026-12-27, linux 7.2.15-1-omarchy: with the comparison inside the
+// closure, `return out[i].why < out[j].why` → `return false` survived a
+// grading of all five freeze tests, where flipping it to `>` reds. Taking a
+// slice the caller owns is the whole of what the pin needed — it plants a
+// shared-label pair the WRONG way round, which registration order cannot do.
+func sortRoutes(rs []Route) {
+	sort.Slice(rs, func(i, j int) bool {
+		if rs[i].label != rs[j].label {
+			return rs[i].label < rs[j].label
+		}
+		return rs[i].why < rs[j].why
+	})
 }
 
 // configArm is the second arm: a config key some part of whose value names a

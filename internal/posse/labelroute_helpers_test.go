@@ -20,3 +20,10 @@ package posse
 // REGISTERED route uses the real one (VerifyLabel, CIRedLabel, …), which is
 // what every test about routing does.
 func testRoute(label string) Route { return Route{label: label, why: "a test's label"} }
+
+// testRouteWhy is testRoute with the WHY given too, for a test whose subject
+// is the ORDER two Routes sharing a label come out in (ranger-base-1epnh —
+// sortRoutes, over a pair planted the wrong way round, which is the one thing
+// the real registry cannot be made to hold). Every other test wants the
+// one-arg form: a why that is not read is a why nobody should have to pick.
+func testRouteWhy(label, why string) Route { return Route{label: label, why: why} }

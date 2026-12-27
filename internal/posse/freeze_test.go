@@ -419,6 +419,139 @@ func TestWriteFreezeRefusesALabelPosseItselfRoutesOrClassifiesOn(t *testing.T) {
 	}
 }
 
+// WHICH of two statics sharing a label answers the refusal, which is the one
+// claim sortedStaticRoutes exists to make and the one nothing held
+// (ranger-base-1epnh, from the verify round ranger-base-uixhf).
+//
+// Two statics carry `code` — MergeBlockedLabel (dispatch.go) and
+// landedFileLabel (landedfile.go) — each with its own true reason, and
+// labelroute.go's comment argues the sort is load-bearing for exactly that:
+// "a registry orders them by whatever order gc happens to initialize two
+// files' package-level vars in, which is a compiler detail and not a decision
+// anyone made. Sorting by (label, why) makes the refusal's wording a function
+// of the data alone."
+//
+// MEASURED 2026-12-27 on linux 7.2.15-1-omarchy at ef76fbfc: flipping
+// sortedStaticRoutes' why tie-break from `<` to `>` left this file's four
+// freeze tests green, rc 0, zero failing subtests — against five other
+// mutants of labelroute.go in the same run that each RED. The mutant is not
+// inert: built and run against a scratch RHQ_HOME whose one PID carries
+// `[bug]`, so the roster arm cannot answer for `code`, `posse freeze code`
+// answered with MergeBlockedLabel's reason unmutated and landedFileLabel's
+// mutated. BOTH sentences are true — the refusal still refuses and still
+// names a real site — so what was unheld is the determinism and nothing else.
+//
+// THE ROSTER IS EMPTY, and that is the venue and not a convenience: on this
+// instance a PID carries `code`, so freezeRoutes' roster arm answers first
+// and the static arm is unreachable for that label. An instance with no
+// `code` PID is the shape ADR 0103's Context uses to argue for the registry.
+//
+// Three readings, because each alone is vacuous:
+//
+//   - the ORDER OVER A PLANTED PAIR, which is the only row that can see the
+//     tie-break DELETED rather than reversed. The two `code` statics are
+//     registered in the order the tie-break puts them in, so `return
+//     out[i].why < out[j].why` → `return false` leaves the real registry
+//     reading exactly as it reads now — MEASURED 2026-12-27, that mutant
+//     survived every row below. sortRoutes takes a slice the caller owns for
+//     this, and its comment is where that is argued.
+//   - the ORDER OVER THE REAL REGISTRY, as a pairwise invariant. The planted
+//     pair says the comparator is right; this says the live data goes through
+//     it. The premise checks are what keep the why half from passing over a
+//     registry where no label is shared.
+//   - the WORDING, which is the operator-visible thing the order buys. It
+//     reads the reasons off the Routes rather than copying their text, so
+//     rewording either one is not a red here — it is the ORDER that is
+//     pinned.
+func TestFreezeRefusalWordingForASharedStaticLabelIsAFunctionOfTheDataAlone(t *testing.T) {
+	t.Parallel()
+
+	// The comparator, over a pair no registration order could produce: two
+	// Routes sharing a label with the HIGHER why first, and a third label
+	// that must sort ahead of both. The labels route NOTHING, for
+	// labelroute_helpers_test.go's reason — a reader must not take this
+	// slice for the registry, which the rows after it read instead.
+	planted := []Route{
+		testRouteWhy("planted-b", "zzz — the second of two reasons by (label, why)"),
+		testRouteWhy("planted-b", "aaa — the first of two reasons by (label, why)"),
+		testRouteWhy("planted-a", "a label that sorts ahead of both"),
+	}
+	sortRoutes(planted)
+	for i, want := range []struct{ label, whyPrefix string }{
+		{"planted-a", "a label"},
+		{"planted-b", "aaa"},
+		{"planted-b", "zzz"},
+	} {
+		if planted[i].label != want.label || !strings.HasPrefix(planted[i].why, want.whyPrefix) {
+			t.Errorf("sortRoutes put %q/%q at %d, want %s/%s… — the (label, why) order is not what labelroute.go says it is",
+				planted[i].label, planted[i].why, i, want.label, want.whyPrefix)
+		}
+	}
+
+	// The premise: `code` really is carried by two statics with distinct
+	// reasons. Without this the assertions below are green over a registry
+	// in which nothing shares a label and the tie-break decides nothing.
+	if MergeBlockedLabel.label != landedFileLabel.label {
+		t.Fatalf("the two statics this test is about no longer share a label (%q, %q) — the tie-break decides nothing and this pin is vacuous",
+			MergeBlockedLabel.label, landedFileLabel.label)
+	}
+	if MergeBlockedLabel.why == landedFileLabel.why {
+		t.Fatalf("the two `%s` statics now carry one reason, so which answers cannot be read: %q", MergeBlockedLabel.label, MergeBlockedLabel.why)
+	}
+
+	// The order, pairwise, over the real registry — and a count of the
+	// adjacent pairs that share a label, which is how many times the why
+	// comparison is reached at all.
+	rs, shared := sortedStaticRoutes(), 0
+	for i := 1; i < len(rs); i++ {
+		switch {
+		case rs[i-1].label > rs[i].label:
+			t.Errorf("the static arm is not sorted by label: %q before %q", rs[i-1].label, rs[i].label)
+		case rs[i-1].label == rs[i].label:
+			shared++
+			if rs[i-1].why > rs[i].why {
+				t.Errorf("two `%s` statics are not sorted by why, so which one the refusal names is whatever order gc initialized them in:\n  %q\n  %q",
+					rs[i].label, rs[i-1].why, rs[i].why)
+			}
+		}
+	}
+	if shared == 0 {
+		t.Fatalf("no label is carried by two statics, so the why tie-break was not reached: %d route(s)", len(rs))
+	}
+
+	// And the wording an operator reads. `code` is refused by the static arm
+	// here because no PID carries it, and the refusal names ONE of the two
+	// reasons: the LOWER of them, which is the whole point — a reader can
+	// predict it from labelroute.go rather than from a build.
+	//
+	// The expected one is picked by comparing the two reasons here rather
+	// than by naming MergeBlockedLabel: that is one comparison standing in
+	// for the sort, the same discipline as the pairwise loop above, and it
+	// is what makes this row survive a REWORDING of either reason while it
+	// still reds on a flip of the comparison it stands for. (Today it is
+	// MergeBlockedLabel's, and the t.Logf says so on every run.)
+	want, dont := MergeBlockedLabel.why, landedFileLabel.why
+	if want > dont {
+		want, dont = dont, want
+	}
+	if strings.Contains(want, dont) || strings.Contains(dont, want) {
+		t.Fatalf("one `%s` reason now contains the other, so a refusal naming one reads as naming both:\n  %q\n  %q", MergeBlockedLabel.label, want, dont)
+	}
+	t.Logf("the sort puts %q first, so that is the reason `%s` answers with", want, MergeBlockedLabel.label)
+
+	a := NewAppAt(t.TempDir())
+	_, err := WriteFreeze(a, PauseOperator, MergeBlockedLabel.String(), "a real reason", freezeAt, os.Stderr)
+	if err == nil {
+		t.Fatalf("WriteFreeze(%q) must refuse: two statics route on it (D2)", MergeBlockedLabel)
+	}
+	if !strings.Contains(err.Error(), want) {
+		t.Errorf("the refusal for %q does not name the reason the sort puts first (%q): %v", MergeBlockedLabel, want, err)
+	}
+	if strings.Contains(err.Error(), dont) {
+		t.Errorf("the refusal for %q names the OTHER static's reason (%q), so the wording turns on initialization order: %v", MergeBlockedLabel, dont, err)
+	}
+}
+
 // Two of the three CONFIG arms — `launch_share_label:` and
 // `verify_labels:`; the third has its own test below — are read LIVE, which
 // is the property that keeps them from needing a code change per instance,
