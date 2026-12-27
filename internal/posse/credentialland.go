@@ -226,7 +226,8 @@ func credentialHitsInCommits(repo string, max int, revs ...string) ([]credHit, e
 		return nil, err
 	}
 	defer os.RemoveAll(iso)
-	out, err := gitRaw(iso, append([]string{"--git-dir", iso, "-c", "merge.default=text"},
+	out, err := gitRawAs(iso, credentialReadEnv(iso), append([]string{"--git-dir", iso,
+		"-c", "merge.default=text", "-c", "core.attributesFile=" + os.DevNull},
 		credentialLog(append([]string{"--unified=0"}, ids...)...)...)...)
 	if err != nil {
 		return nil, err
@@ -289,9 +290,10 @@ func credentialHitsInCommits(repo string, max int, revs ...string) ([]credHit, e
 // GIT_ATTR_SOURCE with GIT_ATTR_NOSYSTEM, the same — neither reaches
 // info/attributes, and neither touches `merge.default`, so the fix shape the
 // bead first proposed closes nothing. In this dir: 1 added line, driver not
-// run. `-c merge.default=text` at the call site covers the one source left,
-// a `merge.default` in the launcher user's global or system config (same
-// probe, repo config: command line wins, 1 line, driver not run).
+// run. The dir alone does NOT cover the sources outside the repo — the
+// launcher user's global and system config, the attributes files those name
+// or default to, and the ambient GIT_* environment — and the call site shuts
+// those out separately (credentialReadEnv, ranger-base-kwzh4).
 //
 // It reads as if no driver were configured, which is what this gate read on
 // this box anyway (no `merge.*` config, MEASURED 2026-12-26): a driver that
@@ -353,6 +355,52 @@ func credentialReadDir(repo string, revs []string) (string, []string, error) {
 	}
 	return iso, ids, nil
 }
+
+// credentialReadEnv is the environment the isolated read runs under: every
+// config and attribute source outside credentialReadDir's own dir is shut out,
+// so the remerge runs no driver and no attribute turns a text file binary.
+// With the call site's `-c core.attributesFile=/dev/null` — the global
+// attributes file git reads by DEFAULT ($XDG_CONFIG_HOME/git/attributes, else
+// ~/.config/git/attributes) even with global config gone — and `-c
+// merge.default=text`, which now only restates git's default.
+//
+// WHY (ranger-base-kwzh4). credentialReadDir drops repo config and
+// attributes, but git still read the launcher user's global and system
+// config and attributes, and whatever GIT_* the launcher or, on the push arm,
+// the pre-push hook inherited. A driver named from any of them re-ran in the
+// launcher and re-merged its own line away; a `-diff` from any of the
+// attribute ones turned the added line into `Binary files … differ`. MEASURED
+// 2026-12-27, git 2.56.0, this box, each source alone in a scrubbed env, the
+// gate's log as it shipped in afeae305 against this shape: GIT_CONFIG_GLOBAL,
+// GIT_CONFIG_SYSTEM, GIT_CONFIG_PARAMETERS and GIT_CONFIG_COUNT each naming a
+// driver plus its attributes file — 0 added lines and the driver ran, against
+// 1 line and not run; a `-diff` from a global core.attributesFile, from
+// $XDG_CONFIG_HOME/git/attributes and from GIT_ATTR_SOURCE's tree — binary,
+// against 1 line. A GIT_WORK_TREE holding a `-diff` .gitattributes read 1
+// line under both (the log does not consult it), and is pinned here anyway
+// so the dir's own empty work tree is the only one git can name.
+//
+// Each variable is SET, never removed, because a supply list can only put a
+// value over the ambient one (gitSuppliedEnv). That is why GIT_ATTR_SOURCE is
+// the empty tree rather than unset: an empty value is fatal to git, and the
+// empty tree holds no .gitattributes. A git too old to know the variable
+// ignores it; a repo whose object format is not the default dies on it, which
+// credentialReadDir already says fails closed. Dropping global config costs
+// the read nothing: memoryDiff's flags pin every diff-shape setting it has.
+func credentialReadEnv(iso string) []EnvVar {
+	return []EnvVar{
+		{"GIT_CONFIG_NOSYSTEM", "1"},
+		{"GIT_CONFIG_GLOBAL", os.DevNull},
+		{"GIT_CONFIG_COUNT", "0"},
+		{"GIT_CONFIG_PARAMETERS", ""},
+		{"GIT_ATTR_NOSYSTEM", "1"},
+		{"GIT_ATTR_SOURCE", credEmptyTree},
+		{"GIT_WORK_TREE", iso},
+	}
+}
+
+// credEmptyTree is git's empty tree in the default (SHA-1) object format.
+const credEmptyTree = "4b825dc642cb6eb9a060e54bf8d69288fbee4904"
 
 // credObjectID is one line of `rev-parse` over a revision set: an object id,
 // excluded or not.

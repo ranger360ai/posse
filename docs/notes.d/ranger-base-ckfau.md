@@ -40,9 +40,10 @@ measurement.
 then runs the same log in a fresh temp git dir that holds `HEAD`, an empty
 `refs/` and an `objects/info/alternates` naming the repo's object store —
 every object of history reads, and nothing else of the repo's does: no
-config, no attributes, no replace refs. `-c merge.default=text` covers the
-one source left, a `merge.default` in the launcher user's global or system
-config. It reads as if no driver were configured, which is what this box
+config, no attributes, no replace refs. `-c merge.default=text` was meant to
+cover the one source left, a `merge.default` in the launcher user's global or
+system config; it was not the only one left, and ranger-base-kwzh4 shuts the
+rest. It reads as if no driver were configured, which is what this box
 read anyway (no `merge.*` config, MEASURED 2026-12-26).
 
 Not the fail-closed shape hoover recommended (refuse any merge when a

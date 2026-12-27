@@ -1465,7 +1465,14 @@ func gitCatBlobs(repo string, oids []string) (map[string][]byte, error) {
 // clock would have left that lock exactly as unbounded as the first one did
 // (ranger-base-zfza8).
 func gitRaw(dir string, args ...string) ([]byte, error) {
-	out, errb, err := gitCapture(gitDeadline(args), dir, args)
+	return gitRawAs(dir, nil, args...)
+}
+
+// gitRawAs is gitRaw with variables posse supplies put over the child's
+// environment (gitCaptureAs) — the credential gate's isolated read, which
+// must not take the launcher's ambient git config (ranger-base-kwzh4).
+func gitRawAs(dir string, supply []EnvVar, args ...string) ([]byte, error) {
+	out, errb, err := gitCaptureAs(gitDeadline(args), dir, args, supply)
 	if err != nil {
 		if IsGitHang(err) {
 			return nil, err

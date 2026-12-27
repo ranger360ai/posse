@@ -16,6 +16,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-stxck](ranger-base-stxck.md) — ranger-base-stxck — the replay rebases the tip the gates read — 2026-12-27
 - [ranger-base-pnclw](ranger-base-pnclw.md) — G20 — the pulse carries a row while the constitution is unratified (ranger-base-pnclw) — 2026-12-27
 - [ranger-base-nmcu9](ranger-base-nmcu9.md) — ranger-base-nmcu9 — the seat records which posse rendered it — 2026-12-27
+- [ranger-base-kwzh4](ranger-base-kwzh4.md) — The credential gate's isolated read still took the launcher's own git config — 2026-12-27
 - [ranger-base-i9fwr](ranger-base-i9fwr.md) — The cage image's bd was the fleet pin's fifth spelling, and the bump missed it — 2026-12-27
 - [ranger-base-grqp5](ranger-base-grqp5.md) — Dispatch's label reads go through the type too (ranger-base-grqp5) — 2026-12-27
 - [ranger-base-fejz6](ranger-base-fejz6.md) — ranger-base-fejz6 — the push scan excludes what the destination advertises, and the regen operand is pinned — 2026-12-27
