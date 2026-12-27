@@ -319,7 +319,7 @@ func (a *App) PlanUsagePaths() (string, string) {
 	home := os.Getenv("HOME")
 	dir := a.PlanUsageDir
 	if dir == "" {
-		dir = PlanUsageCacheDirIn(home, os.Getenv("XDG_CACHE_HOME"))
+		dir = PlanUsageCacheDirIn(home, os.Getenv(CacheHomeVar))
 	}
 	return PlanUsageStoreIn(dir, planUsageConfigDir(home))
 }

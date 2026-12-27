@@ -33,6 +33,16 @@ package posse
 // It rides along here, rather than in a fence of its own, for reason 1's
 // reason — three binaries, one call each, and a second call is a call one of
 // them will not make. prephostfence.go says what it fences and why.
+//
+// THE CACHE ROOT IS NOT IN THIS FENCE AND IS NOT MEANT TO BE
+// (ranger-base-h3n11). $XDG_CACHE_HOME moves five stores that are nobody's
+// CONFIG home — the suite slots, the upgrade lock, the bd-write locks, the
+// hook-sightings records, the plan-usage snapshot — and the three binaries do
+// not agree about it the way they agree about the homes: one replaces $HOME
+// and so only has to UNSET, two keep the operator's and so have to NAME a
+// directory. FenceCacheHome (cachefence.go) is that fence, these two halves
+// exactly, called beside this one; its header has the measurement and says
+// why it is a second call rather than a fourth half of this one.
 
 import (
 	"fmt"

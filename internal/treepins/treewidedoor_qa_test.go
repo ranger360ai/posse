@@ -1545,6 +1545,28 @@ package treepins
 // over planted source and enumerates nothing, so it is not in this class and
 // needs no door — like every control arm above.
 //
+// and ONE more into pkgcensus-check's door, for the sentence every other
+// pkgcensus row gives — an AST census over internal/posse's own non-test
+// sources, read as source, over a file set it ReadDirs from qibRepoRoot
+// rather than spells (ranger-base-h3n11):
+//
+//	TestNoUndeclaredReadOfACacheRootVariable      make pkgcensus-check
+//	                                              (ranger-base-h3n11)
+//
+// NO NEW DOOR. It is the second end of the cache fence (cachefence.go), the
+// CLI-home fence's sibling one variable over: that fence can only fence the
+// stores it ASKS about, the ask is a LIST, and a list is the shape
+// ranger-base-vxir7 already retired once here. So this holds the list total
+// from the other side — every read of $XDG_CACHE_HOME or
+// $POSSE_SUITE_LOCK_DIR in that package sits in a function the ask names, or
+// in a priced exclusion. The class it was written for is one store deep:
+// ranger-base-5ed71 was a sweep pin reading the box-wide hook-sightings
+// records past a temp HOME, on any seat whose launcher exports the cache
+// root. Its control arm, TestTheCacheRootReadCensusMatchesTheReadAndNotThe-
+// Name, drives the matcher over planted source and enumerates nothing, so it
+// is not in this class and needs no door — like every control arm above.
+// 0.16s over 238 files on one warm run (MEASURED 2026-12-27).
+//
 // and one door that stands in front of no pin at all (ranger-base-ujyjd,
 // finding 4 of the ranger-base-hbjma verify):
 //
@@ -1615,7 +1637,7 @@ package treepins
 // eleven rows are NOT counted as pins, because the pin count is the union of
 // the door variables and an exclusion is not a membership.
 //
-// and `make tree-check` is all of them — one hundred and sixty-eight pins
+// and `make tree-check` is all of them — one hundred and sixty-nine pins
 // and fourteen doors,
 // 49-52s over three warm runs since this package went parallel (MEASURED
 // 2026-12-26, ranger-base-a3ntx: 52s, 52s then 49s in that order, at a

@@ -382,26 +382,44 @@ func TestMain(m *testing.M) {
 		}
 		os.Exit(1)
 	}
-	// WHAT THE HOME PIN ABOVE DOES NOT FENCE: `XDG_CACHE_HOME`
-	// (ranger-base-5ed71, and see ranger-base-h3n11 for the fix). posseCacheDir
-	// (suitelock.go) reads that variable AHEAD of $HOME, so on a seat or a CI
-	// leg whose environment exports it, every cache the resolver serves is the
-	// real box-wide one and not this temp HOME's: the hook-sightings store G12's
-	// third source reads, bdWriteLockDir, SuiteLockDir. It is NOT in
-	// FenceCLIHomes, which fences the CLI config homes only, and it is left set
-	// on purpose two blocks up — MISE_CACHE_DIR is DERIVED from it so mise finds
-	// the operator's real installs.
+	// AND THE CACHE ROOT, which the home pin above does NOT fence and which
+	// FenceCLIHomes is not about (ranger-base-5ed71 found it, ranger-base-h3n11
+	// fenced it). posseCacheDir (suitelock.go) reads $XDG_CACHE_HOME AHEAD of
+	// $HOME, so on a seat or a CI leg whose environment exports it, every store
+	// that resolver serves was the real box-wide one and not this temp HOME's:
+	// the suite slots, the upgrade lock, bdWriteLockDir, the hook-sightings
+	// records G12's third source reads, the plan-usage snapshot. Unset on THIS
+	// box today, which is the only reason the shipped resolution landed under
+	// the temp HOME at all — the ranger-base-m33n5 tmpdir class in a different
+	// variable, green where it is written and red where nobody is watching.
 	//
-	// Unset on this box today, which is the only reason the shipped resolution
-	// lands under the temp HOME at all. MEASURED 2026-12-27, linux, pre-built
-	// arm-1 binary: with XDG_CACHE_HOME pointed at a store holding one
-	// hook-sighting record, a sweep pin whose App carried no HookSightingsDir
-	// seam read that record and reddened; with it unset, green 5 for 5. That is
-	// a latent venue dependency of the ranger-base-m33n5 tmpdir class — the
-	// verdict turns on the environment the box hands the binary — so until it is
-	// fenced, an App that reads a cache-resolved store takes the per-test seam:
-	// `hermetic()` for HookSightingsDir, t.Setenv for the rest
-	// (hooksighting_qa_test.go, bdgatesfreepath_test.go).
+	// MEASURED 2026-12-27, linux, pre-built arm-1 binary: with XDG_CACHE_HOME
+	// pointed at a store holding one hook-sighting record, a sweep pin whose App
+	// carried no HookSightingsDir seam read that record and reddened; with it
+	// unset, green 5 for 5.
+	//
+	// NO ROWS: this binary has already replaced $HOME with the temp home, so
+	// unsetting the overrides is the whole of the fence and every store falls
+	// to `<home>/.cache/posse`. Then FenceCacheHome ASKS the resolvers and
+	// stops the binary on an answer outside the home, FenceCLIHomes' second
+	// half and for its reason — a sixth store, or a new input to one of the
+	// five, is caught by the code and not by this comment. The per-test seams
+	// stay what they were and are still the right thing for a test that means
+	// its OWN store (`hermetic()` for HookSightingsDir, t.Setenv for the rest:
+	// hooksighting_qa_test.go, bdgatesfreepath_test.go).
+	//
+	// AFTER THE MISE BLOCK, and that order is load-bearing: MISE_CACHE_DIR is
+	// DERIVED from $XDG_CACHE_HOME up there so mise finds the operator's real
+	// installs, and a fence that ran first would hand it a temp home to
+	// re-download a toolchain into (ranger-base-32bdv).
+	if err := FenceCacheHome(home, nil); err != nil {
+		fmt.Fprintf(os.Stderr, "posse test: %v\n", err)
+		if ownHome {
+			removeTestHome(home)
+		}
+		os.Exit(1)
+	}
+	// AND A CODEX CREDENTIAL, which is a fixture and not a fence.
 	//
 	// codexSigninProbe (interstitial.go, ranger-base-d1r4x) reads whether
 	// THIS box can authenticate codex, and the temp HOME above has no

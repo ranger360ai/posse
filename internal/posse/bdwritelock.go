@@ -57,7 +57,7 @@ const bdWriteLockPoll = 100 * time.Millisecond
 // directory nobody asked for, and a scrubbed environment is better served by
 // the fail-open "lock dir unopenable" arm than by a path it never meant.
 func bdWriteLockDir() string {
-	if c := os.Getenv("XDG_CACHE_HOME"); c != "" {
+	if c := os.Getenv(CacheHomeVar); c != "" {
 		return filepath.Join(c, "posse", "bd-write")
 	}
 	home := os.Getenv("HOME")

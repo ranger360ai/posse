@@ -101,12 +101,22 @@ func TestMain(m *testing.M) {
 	// tenants. XDG_CACHE_HOME is the resolution's own first branch
 	// (planUsageCacheDirIn, bdWriteLockDir, SuiteLockDir), so one row moves
 	// all three for every child and for this process alike.
+	//
+	// It is a ROW of posse.FenceCacheHome rather than a bare os.Setenv
+	// (ranger-base-h3n11), for the reason the CLI-home fence above is: the
+	// row is the half a list can get wrong, and the ASK afterwards is the
+	// half that holds. This binary keeps the operator's HOME on purpose, so
+	// unsetting alone would leave every store on its $HOME fallback — the
+	// operator's own ~/.cache/posse — which is why the row names a directory
+	// here and internal/posse's TestMain passes none.
 	cache, err := os.MkdirTemp("", "posse-cache-fence-")
 	if err != nil {
 		panic("cache fence: " + err.Error())
 	}
-	if err := os.Setenv("XDG_CACHE_HOME", cache); err != nil {
-		panic("cache fence: " + err.Error())
+	if err := posse.FenceCacheHome(cache, map[string]string{posse.CacheHomeVar: cache}); err != nil {
+		os.RemoveAll(dir) // a panic skips the RemoveAll at the foot
+		os.RemoveAll(cache)
+		panic(err.Error())
 	}
 	code := m.Run()
 	os.RemoveAll(dir)

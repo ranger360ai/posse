@@ -51,6 +51,22 @@ import (
 // specific script carrying one specific measurement.
 const suiteLockScriptRel = "scripts/suite-lock.sh"
 
+// SuiteLockDirVar and CacheHomeVar are the two environment variables the
+// cache-rooted resolvers in this package honour ahead of $HOME, named here
+// rather than spelled at each read so that CacheOverrideVars (cachefence.go)
+// is the resolvers' own enumeration and not a third copy of it — which is
+// the bargain CLIHomeOverrideVars struck for the CLI homes after a
+// hand-written list went one name short twice (ranger-base-vxir7).
+//
+// SuiteLockDirVar moves the suite slots alone. CacheHomeVar moves the cache
+// ROOT, so it moves every store under it at once: the slots, the upgrade
+// lock, the bd-write locks, the hook-sightings records and the plan-usage
+// snapshot.
+const (
+	SuiteLockDirVar = "POSSE_SUITE_LOCK_DIR"
+	CacheHomeVar    = "XDG_CACHE_HOME"
+)
+
 // SuiteLockDir resolves the slot directory EXACTLY as suite_lock_dir() in
 // scripts/suite-lock.sh does, including the two environment overrides. Two
 // spellings of "where the slots live" is a grant that names a directory the
@@ -64,7 +80,7 @@ const suiteLockScriptRel = "scripts/suite-lock.sh"
 // absolute path a child of it, and a writable root derived from one would
 // be a grant nobody asked for.
 func SuiteLockDir() string {
-	if d := os.Getenv("POSSE_SUITE_LOCK_DIR"); d != "" {
+	if d := os.Getenv(SuiteLockDirVar); d != "" {
 		return d
 	}
 	return posseCacheDir()
@@ -85,7 +101,7 @@ func SuiteLockDir() string {
 // for ExpandTilde's reason (ranger-base-a3t1): an invented home makes every
 // absolute path a child of it.
 func posseCacheDir() string {
-	if c := os.Getenv("XDG_CACHE_HOME"); c != "" {
+	if c := os.Getenv(CacheHomeVar); c != "" {
 		return filepath.Join(c, "posse")
 	}
 	home := os.Getenv("HOME")
