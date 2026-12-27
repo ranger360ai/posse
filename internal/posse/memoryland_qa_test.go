@@ -105,6 +105,31 @@ func TestKillCommitsThePersonaMemoryNothingElseWould(t *testing.T) {
 	if msg := mustGit(t, repo, "log", "-1", "--format=%B"); !strings.Contains(msg, "posse kill s1") || !strings.Contains(msg, "dev") {
 		t.Errorf("the commit message does not say who or why:\n%s", msg)
 	}
+	// WHOSE COMMIT IT IS (ranger-base-am87g). The message above says it in
+	// words — "Committed by posse on the persona's behalf" — and the two
+	// identity fields are where a reader of `git log` finds the same thing:
+	// the PERSONA authored these lines (ADR 0015 §5 leaves the write to the
+	// persona) and POSSE made the commit object, because a persona in its own
+	// worktree cannot. Both fields were the operator's until this render, on
+	// prose the operator never wrote.
+	ident := strings.Split(mustGit(t, repo, "log", "-1", "--format=%an%x1f%ae%x1f%cn%x1f%ce"), "\x1f")
+	if len(ident) != 4 {
+		t.Fatalf("unreadable identity on the memory commit: %q", ident)
+	}
+	fields := []string{"author name", "author email", "committer name", "committer email"}
+	for i, want := range []string{"dev (posse)", "dev@posse.invalid", "posse (launcher)", "posse+launcher@posse.invalid"} {
+		if ident[i] != want {
+			t.Errorf("the memory commit's %s is %q, want %q — the persona wrote these lines and posse committed them (ranger-base-am87g)", fields[i], ident[i], want)
+		}
+	}
+	// The control: the checkout's configured identity, which is the
+	// operator's on the real box, is on neither field.
+	cfgName, cfgEmail := mustGit(t, repo, "config", "user.name"), mustGit(t, repo, "config", "user.email")
+	for i, field := range fields {
+		if ident[i] == cfgName || ident[i] == cfgEmail {
+			t.Errorf("the memory commit's %s is the checkout's configured identity (%q) — that is the operator's on the real box, on a persona's own prose", field, ident[i])
+		}
+	}
 	if line := landing.Memory.Line(); !strings.Contains(line, "dev memory committed") {
 		t.Errorf("the kill said nothing about it: %q", line)
 	}

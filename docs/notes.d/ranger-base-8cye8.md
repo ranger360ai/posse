@@ -101,6 +101,14 @@ indexed case and nothing else.
 
 ## Residuals, stated
 
+Residuals 1 and 2 are CLOSED by ranger-base-am87g (2026-12-27): posse's own
+three commits moved to two new doors, and the census that reds a fourth
+committing site added through plain `git` is
+`internal/treepins/commitidentity_qa_test.go`. Its first run red 8cye8's own
+`rebase --continue` when that door was reverted — the site this page said a
+reader could see from the helper. docs/notes.d/ranger-base-am87g.md has the
+ruling on the AUTHOR half, which this bead was not asked.
+
 1. **A third call site added through plain `git` is not caught.** The two that
    exist are named in `gitAsLauncher`'s own comment, and a census that read
    this package's sources for a committing replay verb would be a member of

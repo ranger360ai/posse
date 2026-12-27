@@ -230,12 +230,20 @@ func (a *App) LandPersonaMemory(persona, why, bead string) *MemoryLanding {
 	if bead != "" {
 		body += "\nBead: " + bead + "\n"
 	}
+	// THE PERSONA AUTHORS IT AND POSSE COMMITS IT (ranger-base-am87g,
+	// gitPersonaAuthored). The body above is the whole argument for the
+	// split: ADR 0015 §5 leaves the WRITE to the persona and the commit to
+	// the launcher, so the author is the persona whose prose this is and the
+	// committer is posse. Both fields used to be the operator's, which made
+	// the first sentence of that body the one thing the commit's own
+	// identity denied.
+	//
 	// Path-limited, and in a checkout that may be shared with every other
 	// persona: this form takes the WORKING TREE version of the paths it
 	// names and ignores whatever anyone else has staged (ADR 0022, measured
 	// on git 2.39.3 in ranger-base-nor). The bare form would take their
 	// work under this message.
-	if _, err := git(dir, "commit", "-m", subject, "-m", body, "--", "."); err != nil {
+	if _, err := gitPersonaAuthored(persona, dir, "commit", "-m", subject, "-m", body, "--", "."); err != nil {
 		l.Failed = err.Error()
 		return l
 	}

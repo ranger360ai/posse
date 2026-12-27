@@ -204,6 +204,12 @@ func differsFromHEAD(tree, path string) bool {
 // LandPersonaMemory does it at a kill — and the message says what occasioned
 // it for the same reason.
 //
+// POSSE AUTHORS IT AND POSSE COMMITS IT (ranger-base-am87g, gitPosseAuthored).
+// The bytes are the generator's output, reproduced by posse at a moment no
+// persona chose, so both fields are posse's — and before that render they were
+// the operator's, on a file the operator never saw, which is the one thing the
+// body below already said was not so.
+//
 // Path-limited, with the `add` in front of it that a path git has never seen
 // needs (rangerhq-4pbt). EVERY HOOK RUNS (ranger-base-7yvo4). This commit
 // used to pass `--no-verify` to dodge bd's flush, and on an ADR 0052 managed
@@ -251,7 +257,7 @@ func commitGeneratedIndex(t *SessionTree, path string) (string, error) {
 		body += "\nBead: " + t.Bead + "\n"
 	}
 	before := stagedPaths(t.Path)
-	if _, err := git(t.Path, "commit", "-m", subject, "-m", body, "--", path); err != nil {
+	if _, err := gitPosseAuthored(t.Path, "commit", "-m", subject, "-m", body, "--", path); err != nil {
 		return "", err
 	}
 	sha, err := git(t.Path, "rev-parse", "HEAD")

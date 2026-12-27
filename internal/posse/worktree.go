@@ -289,6 +289,31 @@ func git(dir string, args ...string) (string, error) {
 	return gitAs(nil, dir, args...)
 }
 
+// THE THREE DOORS A COMMIT-WRITING GIT CHILD GOES THROUGH, and the question
+// each answers is WHOSE COMMIT THIS IS (ranger-base-8cye8, ranger-base-am87g).
+// Every one of them supplies the launcher's committer pair, because posse's
+// process wrote the commit object in all three cases; they differ in the
+// AUTHOR, which is whoever wrote the content:
+//
+//	gitAsLauncher        the committer alone — the content is a commit posse is
+//	                     REPLAYING, and git re-supplies its author per commit.
+//	gitPosseAuthored     posse wrote the content too: a generated file it
+//	                     reproduced, a projection it exported.
+//	gitPersonaAuthored   a persona wrote the content and posse only committed
+//	                     it: standing orders landed at a kill.
+//
+// seatidentity.go holds the ruling behind the split and the renders. A fourth
+// commit-writing call made through plain `git` — or through a direct
+// `exec.Command("git", …)`, which is the other shape that reaches it — is
+// caught by a census over the shipped tree's sources
+// (internal/treepins/commitidentity_qa_test.go), which is what replaced the
+// list of call sites that used to sit in this comment.
+//
+// Spelled at the call site and not folded into `git` because the question is
+// about ONE child and not about the helper: posse runs hundreds of read-only
+// git commands per pass, and an identity variable on all of them would be a
+// claim about every one of them.
+
 // gitAsLauncher is `git` for a child that WRITES A COMMIT ON POSSE'S OWN
 // BEHALF (ranger-base-8cye8): the committer is posse's launcher identity and
 // not whoever's git config the launching process happens to run under, which
@@ -296,22 +321,32 @@ func git(dir string, args ...string) (string, error) {
 // that field. The author is untouched: on the replay arm git re-supplies it
 // per commit from the original, MEASURED in seatidentity.go's block.
 //
-// Spelled at the call site and not folded into `git` because the question it
-// answers is about ONE child and not about the helper: posse runs hundreds of
-// read-only git commands per pass, and a committer variable on all of them
-// would be a claim about every one of them.
-//
 // TWO CALL SITES, both on the landing's replay arm and both pinned by
 // BEHAVIOUR rather than by a census: the rebase itself
 // (TestQATheLandingReplayCommitsAsTheLauncher) and the `--continue` that
 // writes a replayed commit whose conflict the landing resolved
-// (TestTwoFragmentBranchesLandBackToBack's indexed arm). A third site added
-// through plain `git` is a STATED residual (docs/notes.d/ranger-base-8cye8.md)
-// — the census that would red it reads this package's sources, which is the
-// doored tree-wide class, and it is worth writing when the launcher's OTHER
-// commits move too, not for two call sites a reader can see from here.
+// (TestTwoFragmentBranchesLandBackToBack's indexed arm).
 func gitAsLauncher(dir string, args ...string) (string, error) {
 	return gitAs(launcherCommitterVars(), dir, args...)
+}
+
+// gitPosseAuthored is `git` for a child that writes a commit posse wrote
+// ENTIRELY on its own behalf (ranger-base-am87g): posse is the author and
+// posse is the committer, because posse composed the bytes as well as the
+// commit object. Two call sites, both pinned by behaviour:
+// commitGeneratedIndex (TestLandingRegeneratesAnUnindexedFragmentsIndex) and
+// the queue projection (TestQueueCommitLandsTheProjectionThroughARedirect).
+func gitPosseAuthored(dir string, args ...string) (string, error) {
+	return gitAs(launcherIdentityVars(), dir, args...)
+}
+
+// gitPersonaAuthored is `git` for a child that commits a PERSONA's own
+// writing (ranger-base-am87g): the persona authors it, posse commits it. One
+// call site — LandPersonaMemory, pinned by
+// TestKillCommitsThePersonaMemoryNothingElseWould — and the persona is the
+// name posse has in hand there, not a guess from the directory.
+func gitPersonaAuthored(persona, dir string, args ...string) (string, error) {
+	return gitAs(personaAuthoredVars(persona), dir, args...)
 }
 
 // gitAs is `git` with variables posse supplies to the child. One error

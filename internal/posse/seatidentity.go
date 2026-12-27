@@ -1,6 +1,9 @@
 package posse
 
-import "regexp"
+import (
+	"regexp"
+	"strings"
+)
 
 // A SEAT COMMIT CARRIES THE PERSONA'S OWN GIT IDENTITY (ranger-base-n4wt8,
 // the operator's 2026-12-16 ruling on option (a) of that bead, from the
@@ -309,4 +312,102 @@ func launcherCommitterVars() []EnvVar {
 		{"GIT_COMMITTER_NAME", launcherIdentityName},
 		{"GIT_COMMITTER_EMAIL", launcherIdentityLocal + seatIdentityDomain},
 	}
+}
+
+// ─── and the AUTHOR of a commit posse writes on its own behalf (ranger-base-am87g)
+//
+// ranger-base-8cye8's residual 2. The replay above is a commit posse writes
+// over work SOMEBODY ELSE wrote, so only the committer was ever in question
+// there. posse also writes three commits of its own — the landing commit that
+// reproduces a generated index (commitGeneratedIndex), a persona's standing
+// orders at a kill (LandPersonaMemory), and the queue projection at a close
+// (CommitQueueJSONL) — and those carried the operator for BOTH fields, because
+// they are children of the launcher's process and the box's global config is
+// the operator's. Each already says "Committed by posse …" in its own body, so
+// the identity was the one thing about them that contradicted the message.
+//
+// THE RULE, and it is the one the ruling of 2026-12-16 is written in: the
+// AUTHOR is whoever wrote the CONTENT, the committer is whoever wrote the
+// commit object. The three sites split on that question, so there are two
+// renders and not one:
+//
+//   - the generated index and the queue projection are posse's own bytes —
+//     the notes generator's output, and bd's export, both run by posse at a
+//     moment no persona chose. launcherIdentityVars: posse authors and posse
+//     commits.
+//   - a memory landing's bytes are the PERSONA's prose. ADR 0015 §5 leaves
+//     that write to the persona and the commit to the launcher, because a
+//     persona in its own worktree cannot make it (ranger-base-qxvh), and
+//     posse has the persona's name in hand at that site.
+//     personaAuthoredVars: the persona authors, posse commits — which is the
+//     same pair a replayed seat commit carries, so `git log`'s default
+//     one-liner names the persona for the lines the persona wrote, and
+//     `git log --author` over a persona finds its own standing orders.
+//
+// WHY NOT POSSE FOR ALL THREE, which is the simpler render and was offered:
+// it would put posse's name on prose posse did not write — 6,107 lines of
+// standing orders across fifteen personas when memoryland.go last counted
+// them (2026-09-02) — and make the memory commit's own first sentence
+// ("Committed by posse ON THE PERSONA'S BEHALF") the thing its author field
+// denies. WHY NOT THE PERSONA FOR ALL THREE: no persona wrote the index or
+// the projection — a persona named there is the misattribution n4wt8 ends,
+// one name over.
+//
+// THE DECLINE ARM IS THE LAUNCHER AND NEVER THE LAUNCHING PROCESS. A persona
+// name SeatIdentityVars cannot render (seatIdentityPersona) leaves
+// personaAuthoredVars with posse as author as well as committer: posse then
+// claims only what it knows — that it made this commit — rather than letting
+// the field fall through to whoever ran the kill, which on this box is the
+// operator and is the whole defect. The crew all render today (the shipped-PID
+// pin), so this arm is the unreachable-by-construction one, and it is still
+// the arm that must not be the operator's.
+//
+// DERIVED FROM THE TWO RENDERS ABOVE and not a third literal, the way
+// SeatIdentityNames is: the launcher's author pair is its committer pair with
+// the keys rewritten, and the persona's author pair is SeatIdentityVars'
+// author half. A fifth variable or a respelled address moves all of them
+// together.
+
+// The two prefixes git spells its identity variables with. Its author and
+// committer names are identical but for these, which is what makes the
+// rewrite below a derivation rather than a second list, and what lets an
+// author pair be picked out of a four-variable render.
+const (
+	gitAuthorPrefix    = "GIT_AUTHOR_"
+	gitCommitterPrefix = "GIT_COMMITTER_"
+)
+
+// launcherAuthorVars is launcherCommitterVars with the keys rewritten: posse
+// wrote the content as well as the commit object.
+func launcherAuthorVars() []EnvVar {
+	vars := launcherCommitterVars()
+	out := make([]EnvVar, 0, len(vars))
+	for _, v := range vars {
+		out = append(out, EnvVar{gitAuthorPrefix + strings.TrimPrefix(v.Key, gitCommitterPrefix), v.Value})
+	}
+	return out
+}
+
+// launcherIdentityVars is the four variables a commit posse wrote ENTIRELY on
+// its own behalf is made under: posse authors it and posse commits it.
+func launcherIdentityVars() []EnvVar {
+	return append(launcherAuthorVars(), launcherCommitterVars()...)
+}
+
+// personaAuthoredVars is the four variables a commit posse writes over a
+// PERSONA's own writing is made under: the persona authors it, posse commits
+// it. The decline arm — a name the seat render refuses — is posse for both,
+// never the launching process (the block above).
+func personaAuthoredVars(persona string) []EnvVar {
+	seat, _ := SeatIdentityVars(persona)
+	author := make([]EnvVar, 0, 2)
+	for _, v := range seat {
+		if strings.HasPrefix(v.Key, gitAuthorPrefix) {
+			author = append(author, v)
+		}
+	}
+	if len(author) == 0 {
+		return launcherIdentityVars()
+	}
+	return append(author, launcherCommitterVars()...)
 }

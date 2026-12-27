@@ -164,6 +164,31 @@ func TestLandingRegeneratesAnUnindexedFragmentsIndex(t *testing.T) {
 	if only := mustGit(t, repo, "show", "--name-only", "--pretty=format:", "HEAD"); strings.TrimSpace(only) != notesIndexPath {
 		t.Errorf("the landing commit touches %q, want %s alone", strings.TrimSpace(only), notesIndexPath)
 	}
+	// WHOSE COMMIT IT IS (ranger-base-am87g). posse reproduced this file and
+	// posse committed it, so both fields are posse's — the message above
+	// says "Committed by posse", and until this render the identity was the
+	// one thing about the commit that contradicted it. The control is the
+	// fixture repo's CONFIGURED identity, which is the operator's on the real
+	// box and is what both fields carried before.
+	ident := strings.Split(mustGit(t, repo, "log", "-1", "--format=%an%x1f%ae%x1f%cn%x1f%ce"), "\x1f")
+	if len(ident) != 4 {
+		t.Fatalf("unreadable identity on the landing commit: %q", ident)
+	}
+	for i, want := range []string{"posse (launcher)", "posse+launcher@posse.invalid", "posse (launcher)", "posse+launcher@posse.invalid"} {
+		if ident[i] != want {
+			t.Errorf("the landing commit's %s is %q, want %q — posse reproduced this file and posse committed it, and whoever ran the landing did neither (ranger-base-am87g)",
+				[]string{"author name", "author email", "committer name", "committer email"}[i], ident[i], want)
+		}
+	}
+	// The control, and the sentence the ruling is written in: the fixture
+	// repo's CONFIGURED identity is the operator's on the real box, and it is
+	// what both fields carried before this render.
+	cfgName, cfgEmail := mustGit(t, repo, "config", "user.name"), mustGit(t, repo, "config", "user.email")
+	for i, field := range []string{"author name", "author email", "committer name", "committer email"} {
+		if ident[i] == cfgName || ident[i] == cfgEmail {
+			t.Errorf("the landing commit's %s is the repository's configured identity (%q) — that is the operator's on the real box, on a file they never saw", field, ident[i])
+		}
+	}
 	// And it is on the BRANCH, not a commit the launcher put straight on the
 	// operator's checkout: what main took is the branch's tip.
 	if mustGit(t, repo, "rev-parse", tr.Branch) != mustGit(t, repo, "rev-parse", "main") {

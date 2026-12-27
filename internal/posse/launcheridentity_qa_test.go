@@ -34,6 +34,10 @@ import (
 //     landing from its own seat, which carries the render of (1)'s subject
 //     (TestQATheLauncherIdentityReplacesTheLaunchingProcesssOwn, added by the
 //     verify ranger-base-v01dn, which measured the arm unwitnessed).
+//  4. and ranger-base-am87g's half, the commits posse writes on its OWN
+//     behalf: the renders behind them read against each other and against the
+//     seat's, including the decline arm no call site shows
+//     (TestQATheCommitsPosseWritesOnItsOwnBehalfRenderPosseAsAuthor).
 //
 // The second committing site on this arm — `rebase --continue`, which writes
 // a replayed commit whose conflict the landing resolved — is pinned where the
@@ -130,6 +134,97 @@ func TestQATheLandingReplayCommitsAsTheLauncher(t *testing.T) {
 	// that lost the commit would be worse than no pin.
 	if subject := mustGit(t, repo, "log", "-1", "--format=%s", "main"); !strings.Contains(subject, "s-1: the fix") {
 		t.Errorf("main's tip is not the replayed seat commit: %q", subject)
+	}
+}
+
+// Arm 3 (ranger-base-am87g). The RENDERS for the commits posse writes on its
+// own behalf, read against each other — the three behavioural pins live where
+// the fixtures that reach each site already are
+// (TestLandingRegeneratesAnUnindexedFragmentsIndex and
+// TestKillCommitsThePersonaMemoryNothingElseWould in arm 2,
+// TestQueueCommitLandsTheProjectionThroughARedirect in this one), and what
+// none of them can see is the shape of the renders themselves: that the author
+// pair really is the committer pair's own value with the keys rewritten, and
+// that a persona name the seat render refuses falls back to POSSE and never to
+// the launching process, which on this box is the operator.
+func TestQATheCommitsPosseWritesOnItsOwnBehalfRenderPosseAsAuthor(t *testing.T) {
+	t.Parallel()
+
+	byKey := func(vars []EnvVar) map[string]string {
+		m := map[string]string{}
+		for _, v := range vars {
+			if _, dup := m[v.Key]; dup {
+				t.Errorf("%s is rendered twice — git takes the last, so a duplicate is a render nobody can read off the call site", v.Key)
+			}
+			m[v.Key] = v.Value
+		}
+		return m
+	}
+
+	// posse's own: four variables, one identity, and the author half derived
+	// from the committer half rather than typed beside it.
+	own := byKey(launcherIdentityVars())
+	if len(own) != 4 {
+		t.Fatalf("launcherIdentityVars renders %d variable(s), want the four git takes: %+v", len(own), own)
+	}
+	for _, pair := range [][2]string{{"GIT_AUTHOR_NAME", "GIT_COMMITTER_NAME"}, {"GIT_AUTHOR_EMAIL", "GIT_COMMITTER_EMAIL"}} {
+		if own[pair[0]] == "" {
+			t.Errorf("launcherIdentityVars renders no %s — a commit posse wrote the CONTENT of must say so in the field `git log` prints", pair[0])
+		}
+		if own[pair[0]] != own[pair[1]] {
+			t.Errorf("%s is %q and %s is %q — posse's own commit is authored and committed by one identity", pair[0], own[pair[0]], pair[1], own[pair[1]])
+		}
+	}
+	for _, v := range launcherCommitterVars() {
+		if own[v.Key] != v.Value {
+			t.Errorf("launcherIdentityVars renders %s as %q and launcherCommitterVars as %q — the two must be one identity, which is what deriving the author pair from the committer pair is for", v.Key, own[v.Key], v.Value)
+		}
+	}
+
+	// A persona's own writing: the persona authors, posse commits. The same
+	// pair a replayed seat commit carries, which is the point — one scheme,
+	// read the same way whoever wrote the lines.
+	seat, why := SeatIdentityVars("dev")
+	if why != "" || len(seat) != SeatIdentityVarCount {
+		t.Fatalf("fixture: the seat render declined a name it accepts (%q): %+v", why, seat)
+	}
+	wrote := byKey(personaAuthoredVars("dev"))
+	if len(wrote) != 4 {
+		t.Fatalf("personaAuthoredVars renders %d variable(s), want four: %+v", len(wrote), wrote)
+	}
+	for _, v := range seat {
+		if !strings.HasPrefix(v.Key, "GIT_AUTHOR_") {
+			continue
+		}
+		if wrote[v.Key] != v.Value {
+			t.Errorf("personaAuthoredVars renders %s as %q and the seat render as %q — a persona's standing orders are authored by the persona, in the spelling every other commit of theirs carries", v.Key, wrote[v.Key], v.Value)
+		}
+	}
+	for _, v := range launcherCommitterVars() {
+		if wrote[v.Key] != v.Value {
+			t.Errorf("personaAuthoredVars renders %s as %q, want posse's %q — the persona cannot make this commit (ranger-base-qxvh), so posse is the committer", v.Key, wrote[v.Key], v.Value)
+		}
+	}
+
+	// THE DECLINE ARM, which is the one a reader cannot see from the call
+	// site: a name the seat render refuses must still render POSSE for both
+	// fields. An empty render leaves the author to whoever ran the kill — the
+	// operator, on this box, on a persona's prose — which is the whole defect
+	// and not a smaller version of it. Unreachable today (the whole crew
+	// renders, which the shipped-PID pin holds) and that is exactly why it is
+	// measured rather than reasoned about.
+	const refused = "not an e-mail local part"
+	if vars, why := SeatIdentityVars(refused); why == "" || len(vars) != 0 {
+		t.Fatalf("fixture: the seat render accepted %q, so this arm is not the decline arm", refused)
+	}
+	declined := byKey(personaAuthoredVars(refused))
+	if len(declined) != 4 {
+		t.Fatalf("personaAuthoredVars declines to %d variable(s) for a name the seat render refuses — git then takes the launching process's identity for the missing half: %+v", len(declined), declined)
+	}
+	for k, v := range own {
+		if declined[k] != v {
+			t.Errorf("for a persona it cannot name, personaAuthoredVars renders %s as %q, want posse's own %q — posse claims what it knows (it made this commit) and never lets the field fall through", k, declined[k], v)
+		}
 	}
 }
 

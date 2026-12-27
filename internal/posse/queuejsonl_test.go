@@ -110,6 +110,29 @@ func TestQueueCommitLandsTheProjectionThroughARedirect(t *testing.T) {
 	if msg := mustGit(t, repo, "log", "-1", "--format=%s"); !strings.Contains(msg, "q-1") {
 		t.Errorf("the commit message must name the bead: %q", msg)
 	}
+	// WHOSE COMMIT IT IS (ranger-base-am87g). The projection is bd's export,
+	// run by posse at a close, over a database every persona writes to and
+	// none of them owns — so posse is the author as well as the committer,
+	// and there is no persona to name. Both fields were the operator's until
+	// this render, at every close on the box.
+	ident := strings.Split(mustGit(t, repo, "log", "-1", "--format=%an%x1f%ae%x1f%cn%x1f%ce"), "\x1f")
+	if len(ident) != 4 {
+		t.Fatalf("unreadable identity on the projection commit: %q", ident)
+	}
+	fields := []string{"author name", "author email", "committer name", "committer email"}
+	for i, want := range []string{"posse (launcher)", "posse+launcher@posse.invalid", "posse (launcher)", "posse+launcher@posse.invalid"} {
+		if ident[i] != want {
+			t.Errorf("the projection commit's %s is %q, want %q — posse exported it and posse committed it (ranger-base-am87g)", fields[i], ident[i], want)
+		}
+	}
+	// The control: the queue repo's configured identity, which is the
+	// operator's on the real box, is on neither field.
+	cfgName, cfgEmail := mustGit(t, repo, "config", "user.name"), mustGit(t, repo, "config", "user.email")
+	for i, field := range fields {
+		if ident[i] == cfgName || ident[i] == cfgEmail {
+			t.Errorf("the projection commit's %s is the repo's configured identity (%q) — that is the operator's on the real box, at a close they did not make", field, ident[i])
+		}
+	}
 	files := mustGit(t, repo, "show", "--name-only", "--format=", "HEAD")
 	if strings.TrimSpace(files) != ".beads/"+beadsJSONL {
 		t.Errorf("the commit must hold the projection and nothing else:\n%s", files)

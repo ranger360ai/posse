@@ -379,7 +379,12 @@ func (a *App) CommitQueueJSONL(bd Bd, dir, msg string) (QueueCommit, error) {
 		c.Skipped = "the projection already matches its last commit"
 		return c, nil
 	}
-	if _, err := git(store, append([]string{"commit", "-m", msg, "--"}, c.Paths...)...); err != nil {
+	// POSSE AUTHORS IT AND POSSE COMMITS IT (ranger-base-am87g,
+	// gitPosseAuthored). The projection is bd's export, run by posse at a
+	// close, over a database every persona writes to and none of them owns —
+	// so there is no persona to name here, and the operator, whose identity
+	// both fields carried before that render, did not close the bead.
+	if _, err := gitPosseAuthored(store, append([]string{"commit", "-m", msg, "--"}, c.Paths...)...); err != nil {
 		return c, err
 	}
 	sha, err := git(store, "rev-parse", "--short", "HEAD")
