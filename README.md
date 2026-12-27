@@ -1,4 +1,4 @@
-# posse — the Ranger work-system harness (herdr-native)
+# posse — the Ranger work-system harness
 
 **posse** is the business harness of the Ranger work system: it
 knows who your agents are (personas), what environment they run in (env sets),
@@ -33,7 +33,7 @@ Persona design credits the [DISCOVER framework](https://discover-framework.ai/):
 
 ## Status
 
-- **Released:** v0.5.1 (2026-10-04); **main** is the product and the tag
+- **Released:** `v0.5.3` (2026-10-22); **main** is the product and the tag
   is cut from it. [CHANGELOG.md](CHANGELOG.md) is written for someone
   deciding whether to upgrade.
 - **Outside-in reviews:** [ranger-base-b0fsz](docs/notes.d/ranger-base-b0fsz.md)
@@ -55,13 +55,27 @@ Persona design credits the [DISCOVER framework](https://discover-framework.ai/):
   does not read `.beads/beads.db` at all
 - Go ≥ 1.26 to build (`make build`); two Go dependencies
   (`golang.org/x/sys`, `golang.org/x/term`)
+- **on Linux, [bubblewrap](https://github.com/containers/bubblewrap)
+  (`bwrap`) for the `seatbelt` cage tier** — that tier is the OS-enforced
+  file wall, and it is realized by `bwrap` on Linux and by `sandbox-exec`
+  (built in) on macOS, so on Linux it is the one requirement that is a
+  *package* (ADR 0080 D14/D18). posse resolves `bwrap` on PATH and then asks
+  the kernel for a mount namespace; where either answer is no, a persona
+  declaring `cage: seatbelt` is reported `cage seatbelt is not available on
+  this host/build` and dispatch refuses the launch rather than running it
+  unwalled. **No version is enforced** — the probe is what decides, so a
+  build too old for the flags posse types is refused by it rather than by a
+  number. The measurements in this tree were taken against **0.13.1**;
+  that is the version it has been tested at, not a floor.
+  `posse gates <persona>` prints the tier as `seatbelt (bwrap)` here.
 
-Neither substrate ships with posse and neither is optional — `posse new` dies
-on its first call if the multiplexer this instance names is not installed.
-[INSTALL.md §1](INSTALL.md) is where to get both, pins and reasons included.
+Neither substrate — the multiplexer or bd — ships with posse and neither is
+optional: `posse new` dies on its first call if the multiplexer this instance
+names is not installed. [INSTALL.md §1](INSTALL.md) is where to get both,
+pins and reasons included, and where `bwrap` is typed too.
 
-`(herdr-native)` in the title and in `posse version` is the implementation
-lineage — the herdr-native rewrite that replaced the tmux-era one, see
+`(herdr-native)` in `posse version` is the implementation lineage — the
+herdr-native rewrite that replaced the tmux-era one, see
 [DIRECTION.md](DIRECTION.md) — and not a statement about which multiplexer
 you have to run.
 

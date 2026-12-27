@@ -39,7 +39,26 @@ Install these first. Versions matter; two of them are pinned on purpose.
 | **a multiplexer** | **herdr** ≥ 0.8, or **Rex** (beta) | where the seats live; posse talks to its CLI/socket. One per instance, your choice (ADR 0076) — this runbook types herdr, the default, and *If this instance's multiplexer is Rex* below types the other | typed below |
 | **bd** (beads) | **0.50.3 exactly** | v0.51.0 replaced the SQLite backend with embedded Dolt and does not read `.beads/beads.db` at all — anything ≥ 0.51 silently forks your queue. See NOTES.md, *beads (bd) substrate*. | typed below |
 | **git** | any current | bd stores the queue in a git repo | — |
+| **bubblewrap** (`bwrap`) — **Linux only** | not pinned; **0.13.1** is what this tree's measurements were taken against | it realizes the `seatbelt` cage tier here, the way the built-in `sandbox-exec` does on macOS (ADR 0080 D14/D18). Without it a persona declaring `cage: seatbelt` is `DEGRADED` and dispatch refuses the launch — see *Path-scoped writes* in §7. | your distro (`pacman -S bubblewrap`, `apt install bubblewrap`, `dnf install bubblewrap`) |
 | an **agent CLI** | at least one | the labor. `claude`, `codex`, `grok`, or `bob` — bob launches by hand today and dispatches only once step 8's detection authority is installed. | vendor |
+
+**On `bwrap` there is no version to pin and that is deliberate.** posse
+resolves the binary on `PATH` and then asks this kernel for a mount namespace
+— `bwrap --ro-bind / / /bin/true`, the first mount every rendered wall begins
+with — and it offers the tier only if both answered. So a build too old for
+the flags posse types, and a kernel or LSM that refuses unprivileged user
+namespaces (linux-hardened, Ubuntu's AppArmor sysctl) while leaving the binary
+exactly where it was, are both refused by the probe rather than by a number.
+`bwrap --version` ≥ 0.13.1 is what the in-tree measurements were taken at, not
+a floor. Check yours with:
+
+```sh
+$ bwrap --ro-bind / / /bin/true && echo "the kernel allows the namespace"
+```
+**Verify (Linux):** `the kernel allows the namespace`. If it prints a refusal
+instead, `cage: seatbelt` is unavailable on this host — personas that declare
+it will not dispatch, and §7's `posse gates <persona>` is where posse says so.
+A macOS host needs nothing installed for this tier.
 
 Sign in to each agent CLI **as the account the fleet will run as** — on an
 always-on host that is the service user, not your laptop login — and then run
@@ -1018,6 +1037,17 @@ QA takes the developer's shape rather than the reviewer's on purpose:
 `harden-suite` commits tests, so a bare `Edit`/`Write` wall would be the
 wrong shape. `reviewer` and `security` keep that bare wall and get nothing
 path-scoped — they are already stricter.
+
+**And on Linux that tier is a package you have to have.** `cage: seatbelt` is
+realized by `bwrap` here and by the built-in `sandbox-exec` on macOS, so a
+Linux host without bubblewrap — or one whose kernel refuses the mount
+namespace — has the tier unavailable rather than lowered: `posse gates
+<persona>` prints `cage seatbelt is not available on this host/build` among
+its `DEGRADED` rows and dispatch refuses the launch. §1 is where to install it
+and how to ask the kernel. Where the wall IS up, the rows read
+`seatbelt (bwrap)`, which is the mechanism and not a second tier (ADR 0080
+D18); the SBPL spellings quoted above are macOS's own, and the Linux render is
+a mount set that reaches the same verdict (ADR 0095-0100).
 
 **And to start one of them, name the persona.** The launch form is the one
 §10 runs with its Verify, and `--agent` is the load-bearing part of it:

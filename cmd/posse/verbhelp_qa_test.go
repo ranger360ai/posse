@@ -324,10 +324,18 @@ func TestCatalogAliasNamesLiveVerbsAndLiveEntries(t *testing.T) {
 // need() was the only realization and a false one afterwards.
 func TestPreambleStatesTheRuleForEverySubcommand(t *testing.T) {
 	catalog := usageCatalog()
-	head := catalog
-	if i := strings.Index(catalog, "sessions (herdr workspaces):"); i > 0 {
-		head = catalog[:i]
+	// The preamble is everything above the first catalog ENTRY, found by the
+	// same rule catalogBlock slices on rather than by a section heading typed
+	// in here. It used to look for `sessions (herdr workspaces):`, and when
+	// ranger-base-rd9hd took the herdr claim out of that heading the lookup
+	// would have missed, left `head` as the WHOLE catalog, and stayed green
+	// over a preamble that no longer said any of this — the absence-assertion
+	// below reads as satisfied once the haystack is everything.
+	i := strings.Index(catalog, "\n"+catalogEntryIndent+"posse ")
+	if i < 0 {
+		t.Fatal("the catalog names no entry at all — this test is reading the wrong thing")
 	}
+	head := catalog[:i]
 	if strings.Contains(head, "A subcommand that takes a <name>") {
 		t.Error("the preamble still scopes the -h/--help rule to the verbs that take a <name> — every verb keeps it now")
 	}

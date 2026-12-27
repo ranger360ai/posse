@@ -1,7 +1,9 @@
-// posse — the Ranger work-system harness, herdr-native.
-// Sessions are herdr workspaces; work comes from beads (bd); personas, env
-// sets, and recipes are posse's own. The tmux-era implementation lives on
-// the tmux-reference branch.
+// posse — the Ranger work-system harness.
+// Sessions are seats in whichever multiplexer the instance runs — herdr
+// workspaces, or Rex sessions on a `multiplexer: rex` home (ADR 0076); work
+// comes from beads (bd); personas, env sets, and recipes are posse's own.
+// The implementation lineage is the herdr-native rewrite — the tmux-era one
+// lives on the tmux-reference branch — and `posse version` still names it.
 package main
 
 import (
@@ -3356,14 +3358,14 @@ func versionOrUnknown(v string) string {
 // (ranger-base-rjfec). One copy: the catalog an operator reads whole is the
 // catalog they read one verb at a time.
 func usageCatalog() string {
-	return `posse — the Ranger work-system harness (herdr-native)
+	return `posse — the Ranger work-system harness
 
 Every subcommand prints its own entry from this catalog for -h/--help, and so
 does every sub-verb this catalog names (posse backup status --help). A literal
 -- ends that reading, so a dashed name is still reachable (posse kill --
 -oddly-named).
 
-sessions (herdr workspaces):
+sessions (seats in this instance's multiplexer — herdr or Rex, ADR 0076):
   posse list                     sessions with live agent state (working/blocked/idle)
   posse new <name> [opts]        create a background session
       --dir <path>  --env-file <name> (repeatable)  --emoji <e>
@@ -3383,8 +3385,10 @@ sessions (herdr workspaces):
                                               clean, and the line says so (posse runtime check <runtime>, the
                                               unknown model row)
       --allow-degraded                        launch even if the wall cannot realize every PID gate here (marked)
-      --cage <shims|seatbelt|container>       wall tier (over the PID cage:); seatbelt = sandbox-exec file gate
-  posse attach <name>            focus its workspace in herdr (alias: focus)
+      --cage <shims|seatbelt|container>       wall tier (over the PID cage:); seatbelt = the OS-enforced file wall,
+                                              realized by bwrap on Linux and sandbox-exec on macOS (posse gates
+                                              <persona> names the one this host uses, and whether it is available)
+  posse attach <name>            focus its seat in the multiplexer (alias: focus)
   posse up <name>                create-or-focus (alias: local)
   posse recipe <name>            launch a saved recipe (<config home>/recipes). A recipe naming
                                  agent: must leave command: null — the persona's line is rendered

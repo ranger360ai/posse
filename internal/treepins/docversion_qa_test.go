@@ -37,7 +37,16 @@ func TestReaderDocsPromiseThisSourcesVersion(t *testing.T) {
 	// Nine at v0.3.0, plus INSTALL.md §2's `brew info` expectation
 	// (ranger-base-63q3): the version brew RESOLVES is a promise of exactly
 	// this kind, and on a brew older than 6.0.14 it is the one that 404s.
-	const wantSites = 10
+	//
+	// Eleven since ranger-base-rd9hd: README's `## Status` *Released:* line,
+	// which is the claim this pin exists for and the one it could not see.
+	// It was written unbackticked — "Released: v0.5.1" — so the token above
+	// never matched it, and it sat two releases stale through v0.5.2 and
+	// v0.5.3 with the suite green. Backticking it is what arms this pin over
+	// it, and the Released line IS a promise of this source's version: main
+	// carries the released number and the cut bumps the const and this line
+	// together (docs/runbooks/release.md).
+	const wantSites = 11
 
 	sites := 0
 	for _, f := range []string{"INSTALL.md", "README.md"} {
