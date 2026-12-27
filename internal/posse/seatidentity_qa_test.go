@@ -7,6 +7,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"slices"
 	"strings"
 	"testing"
 )
@@ -38,6 +39,9 @@ import (
 //     (TestQASeatIdentityIsInvisibleToTheIdentityWall).
 //  5. the decline can say no, and does not fire on anything the crew
 //     actually ships (TestQASeatIdentityDeclinesANameItCannotRender).
+//  6. SeatIdentityNames() really is the render's own keys, which is what
+//     every reader that sheds or forwards "the identity" by name rests on
+//     (TestQASeatIdentityNamesAreTheRendersOwnKeys, ranger-base-4ihqn).
 
 // sidEnv indexes an assembled launch env by name.
 func sidEnv(vars []EnvVar) map[string]string {
@@ -293,7 +297,7 @@ func TestQASeatIdentityDeclinesANameItCannotRender(t *testing.T) {
 	// every PID this repo SHIPS is a tree read, so it lives in
 	// internal/treepins, where ADR 0098's complement doors it the moment it
 	// is written (TestQAEveryShippedPIDRendersASeatGitIdentity).
-	if vars, why := SeatIdentityVars("ranger"); why != "" || len(vars) != 4 {
+	if vars, why := SeatIdentityVars("ranger"); why != "" || len(vars) != SeatIdentityVarCount {
 		t.Fatalf("CONTROL: a plain persona name renders nothing (%s) — the refusals above prove nothing", why)
 	}
 
@@ -312,5 +316,59 @@ func TestQASeatIdentityDeclinesANameItCannotRender(t *testing.T) {
 	}
 	if !strings.Contains(warn.String(), "DEGRADED") || !strings.Contains(warn.String(), "ranger-base-n4wt8") {
 		t.Errorf("the launch said nothing about the identity it could not render:\n%s", warn.String())
+	}
+}
+
+// Arm 6. SeatIdentityNames() is the render's own keys (ranger-base-4ihqn,
+// from ranger-base-1na7y).
+//
+// Three readers shed or forward "the seat's identity" BY NAME with no
+// persona in hand — globalScopeFixture (inletpingitglobal_qa_test.go) sheds
+// them so a fixture's own user.email is reachable, CageEnvNames forwards
+// them across the container boundary, and arms 1 and 5 above check an
+// absence with them — and all three are only as complete as that list. It
+// was a hand-written copy of the render until this arm landed, nothing
+// compared the two, and the fixture's comment claimed the opposite in so
+// many words: MEASURED 2026-12-26, a fifth variable added to the render with
+// SeatIdentityVarCount and arm 5's own literal both updated as a real change
+// would left the list at four and the whole filter green, so the fixture
+// stopped shedding the fifth variable silently — ranger-base-1na7y's own
+// failure, one variable along.
+//
+// What this holds now that Names() is derived: that the probe inside it
+// still RENDERS (a probe that declined would return an empty list, shed
+// nothing, forward nothing and report nothing), and that the list is the
+// render's keys in the render's order rather than a copy that has fallen
+// behind it again. SeatIdentityVarCount stays a literal so that half is a
+// real comparison and not len() against itself.
+func TestQASeatIdentityNamesAreTheRendersOwnKeys(t *testing.T) {
+	t.Parallel()
+	names := SeatIdentityNames()
+	if len(names) != SeatIdentityVarCount {
+		t.Fatalf("SeatIdentityNames() is %d names and a rendered identity is %d variables (%v) — every reader that sheds or forwards the identity by name is working from a list that is not the render",
+			len(names), SeatIdentityVarCount, names)
+	}
+
+	// The render for a real persona, which is what those readers are about.
+	// Equal as SEQUENCES: a set comparison would pass a list that had drifted
+	// into some other order's names, and the order is the render's to choose.
+	vars, why := SeatIdentityVars("ranger")
+	if why != "" {
+		t.Fatalf("the render declined a plain persona name (%s), so this arm compares nothing", why)
+	}
+	keys := make([]string, 0, len(vars))
+	for _, v := range vars {
+		keys = append(keys, v.Key)
+	}
+	if !slices.Equal(names, keys) {
+		t.Errorf("SeatIdentityNames() = %v but the render's keys are %v — the list has fallen behind the render it claims to be (the hand-written copy ranger-base-4ihqn replaced)", names, keys)
+	}
+
+	// CONTROL. The comparison is over the render's keys and not over "every
+	// name that touches a git identity": EMAIL is git's own backstop and
+	// globalScopeFixture sheds it by APPENDING it to this list, which is only
+	// correct while this list does not already carry it.
+	if containsString(names, "EMAIL") {
+		t.Errorf("SeatIdentityNames() carries EMAIL, which posse does not render: %v — globalScopeFixture appends that one itself", names)
 	}
 }

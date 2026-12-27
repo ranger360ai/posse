@@ -42,8 +42,11 @@ import (
 // the venue-not-tree shape AGENTS.md's TMPDIR class describes
 // (ranger-base-1na7y).
 //
-// SeatIdentityNames() and not four literals: it is the render's own list, so a
-// fifth variable added there is shed here without anyone noticing it must be.
+// SeatIdentityNames() and not four literals: it is the render's own list —
+// literally, since ranger-base-4ihqn derived it from SeatIdentityVars' keys —
+// so a fifth variable added there is shed here without anyone noticing it must
+// be. It was a hand-written copy of that list when this sentence was first
+// written, and nothing compared the two, so the assurance was held by nobody.
 // REMOVED and not emptied, which is what unsetenvForTest does — git reads an
 // empty GIT_AUTHOR_NAME as `fatal: empty ident name (for <>) not allowed`
 // rather than as absent.

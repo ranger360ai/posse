@@ -183,11 +183,44 @@ func SeatIdentityVars(persona string) (vars []EnvVar, why string) {
 // SeatIdentityVarCount is how many variables a rendered identity is, so a
 // reader outside this package can hold the render to its whole shape rather
 // than to "non-empty" (internal/treepins' shipped-PID control).
+//
+// A LITERAL on purpose, and the only one left: it is the tripwire. Every
+// other count and list in this file is derived from the render above, so a
+// fifth variable added there changes them all silently — this constant is
+// what makes such a change red until a human updates it, in the one pin that
+// reads every shipped PID. Derive it and the tripwire is gone.
 const SeatIdentityVarCount = 4
 
-// SeatIdentityNames is the same four names with no persona in hand: what
+// SeatIdentityNames is the render's keys with no persona in hand: what
 // CageEnvNames must forward by name on a relaunch, where the launch's `vars`
 // is the env SETS and carries none of planLaunch's own render.
+//
+// DERIVED from SeatIdentityVars and not a second literal list
+// (ranger-base-4ihqn, from ranger-base-1na7y). globalScopeFixture
+// (inletpingitglobal_qa_test.go) sheds exactly these names and says it does
+// so "because it is the render's own list, so a fifth variable added there is
+// shed here without anyone having to notice it must be" — which was not true
+// of a hand-written copy, and nothing compared the two. MEASURED 2026-12-26:
+// a fifth variable added to the render, with SeatIdentityVarCount and the
+// arm-5 control's own literal both updated as a real change would, left this
+// list at four, the fixture shedding four of five, and every filter green.
+// Now there is one list and the copy cannot fall behind it.
+//
+// The persona here is a probe and reaches no seat: every name the pattern
+// above accepts renders the same keys, so only the keys are read. That the
+// probe renders at all is held by
+// TestQASeatIdentityNamesAreTheRendersOwnKeys, because a probe that stopped
+// rendering would shed nothing and say nothing.
 func SeatIdentityNames() []string {
-	return []string{"GIT_AUTHOR_NAME", "GIT_AUTHOR_EMAIL", "GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL"}
+	vars, _ := SeatIdentityVars(seatIdentityNamesProbe)
+	names := make([]string, 0, len(vars))
+	for _, v := range vars {
+		names = append(names, v.Key)
+	}
+	return names
 }
+
+// seatIdentityNamesProbe is a persona name used only to ask SeatIdentityVars
+// for its keys. It is never launched, never written and never compared to a
+// real persona; it only has to satisfy seatIdentityPersona.
+const seatIdentityNamesProbe = "probe"
