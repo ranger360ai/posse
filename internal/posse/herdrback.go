@@ -422,6 +422,35 @@ type HerdrMeta struct {
 	Socket      string    // the Mux server this session was created against (MuxServer.Addr; herdr's is SocketID)
 	Gen         string    // the Mux server *generation* that issued Workspace (MuxServer.Gen); "" = unknown, and empty on an occupant whose ids are never reused
 	Launched    time.Time // when the persona/recipe command was last typed into Pane
+	// EnvAt is when this session's ENVIRONMENT was rendered and handed to
+	// the multiplexer — the instant planLaunch's `vars` reached Mux.Create,
+	// which is the only instant a session's env is ever set
+	// (ranger-base-7l0td).
+	//
+	// WHY IT IS NOT Launched. Launched is when a command was last TYPED into
+	// the pane, and both of the other things that type one leave the env
+	// alone: RelaunchAgent re-types the persona's line into the surviving
+	// workspace and bumps Launched, and a session created with no command at
+	// all gets no Launched stamp while its env is already set. So Launched
+	// answers "how old is the agent in there" and this answers "how old is
+	// the environment it is running in", and the two are different questions
+	// that a resumed session makes come apart.
+	//
+	// WRITTEN ONCE, at the create, and bumped by nothing. A write that moved
+	// it would be a record claiming a session got an env it never got, which
+	// is the whole defect this field exists to make visible: a dispatch pass
+	// that resumes into a live session delivers a PROMPT and no env, so a
+	// seat keeps the render of whatever posse created it — and on
+	// 2026-12-26 that let a seat created at 16:02:01Z commit, at 22:05:08Z,
+	// under the git identity its create predated by two hours. Blanked where
+	// the workspace itself is blanked (keepRecipe, relaunch.go): a recipe
+	// has no session and therefore no env.
+	//
+	// ZERO is "not recorded", not "epoch": every session already up when
+	// this landed has no `env_at` line, and a reader that rendered a zero
+	// time as a date would be the lie again. parseLaunched returns the zero
+	// time for a missing key and every reader says "unrecorded" for it.
+	EnvAt time.Time
 	// Prompted is when a work prompt was last SENT to this session — the run
 	// record's half of PromptGrace (ADR 0011 §3). It was per-process memory
 	// (`Dispatcher.lastPrompt`) until this landed, so the cockpit's `d` and a
@@ -772,6 +801,7 @@ func (b *HerdrBackend) readMeta(name string) (*HerdrMeta, bool) {
 		Socket:       yamlGetLines(lines, "socket"),
 		Gen:          yamlGetLines(lines, "gen"),
 		Launched:     parseLaunched(yamlGetLines(lines, "launched")),
+		EnvAt:        parseLaunched(yamlGetLines(lines, "env_at")),
 		Prompted:     parseLaunched(yamlGetLines(lines, "prompted")),
 	}, true
 }
@@ -907,6 +937,15 @@ func (b *HerdrBackend) writeMeta(m *HerdrMeta) error {
 	}
 	if !m.Launched.IsZero() {
 		fmt.Fprintf(&s, "launched: %s\n", m.Launched.UTC().Format(time.RFC3339Nano))
+	}
+	// When this session's environment was rendered (ranger-base-7l0td). Its
+	// one reader is the dispatch pass that resumes into a live session and
+	// has to say which launch's env that session is carrying, because the
+	// pass itself delivers none. Absent on every record written before the
+	// field existed, which the reader reports as unrecorded rather than as a
+	// date.
+	if !m.EnvAt.IsZero() {
+		fmt.Fprintf(&s, "env_at: %s\n", m.EnvAt.UTC().Format(time.RFC3339Nano))
 	}
 	// When a work prompt was last sent (ADR 0011 §3). PromptGrace reads this
 	// rather than a per-process map, so a pass and the cockpit refuse each
@@ -3572,6 +3611,11 @@ func (b *HerdrBackend) startPlanned(o NewSessionOpts, p *launchPlan) (string, er
 	// planLaunch has already refused a malformed tag, so nothing here can
 	// create a workspace under a label this home would not recognise.
 	mux := b.Mux()
+	// The instant the env is handed over, taken BEFORE the handover and not
+	// after it (ranger-base-7l0td): this stamps when the variables below
+	// were rendered, and a Create that blocks would otherwise stamp a
+	// session's env later than the posse that made it.
+	envAt := time.Now()
 	seat, err := mux.Create(b.App.WorkspaceLabel(o.Name), p.Dir, p.Vars)
 	if err != nil {
 		return "", err
@@ -3593,6 +3637,12 @@ func (b *HerdrBackend) startPlanned(o NewSessionOpts, p *launchPlan) (string, er
 		// about who holds it; `mux: herdr` writes no line, which is what
 		// keeps a herdr record byte-identical to the ones already on disk.
 		Mux: srv.Name, Socket: srv.Addr, Gen: srv.Gen,
+		// WHEN THE ENV WAS RENDERED (ranger-base-7l0td). Unconditional,
+		// unlike Launched below, which is stamped only when a command is
+		// typed: a session with no command still has the env this Create
+		// just gave it, and the question this answers is asked of every
+		// session a later pass resumes into.
+		EnvAt: envAt,
 	}
 	if o.Agent == "" {
 		// A persona's line is re-rendered from the PID at every launch; a

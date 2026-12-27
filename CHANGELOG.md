@@ -11,6 +11,37 @@ being cut is a precondition of the tag; see `docs/runbooks/release.md`.
 
 ## Unreleased
 
+**A dispatch pass that resumes into a session already up now says it is
+delivering a prompt and no launch environment.**
+
+*One new line per resume in the dispatch output, and one new key — `env_at:`
+— in the session record. Nothing to set, and no change to what any launch
+does.*
+
+A session's environment is handed over once, when the session is created, and
+no later pass re-renders it. So a bead dispatched into a session that is still
+up from an earlier pass runs under every launch-time decision of whatever
+posse created that session — the seat's git identity, `BEADS_DIR`, the tool
+lists, all of it — however long ago that was and whatever has been installed
+since.
+
+That was already true and nothing said so. The only thing distinguishing a
+resume from a create in a pass's output was the *absence* of the `creating
+session` line, and the seat ledger's own word for a prompt is `launch`, so the
+output read `<bead> launched 17:02:07` for a session created six hours
+earlier. On this shop that cost two wrong diagnoses of a seat that committed
+under the wrong git identity: both went looking at the 17:02 launch, and the
+launch was not the one that set the environment.
+
+The resume line names the instant the environment it *is* carrying was
+rendered, read from the new `env_at:` key. Sessions already up when you
+upgrade carry no such key, and the line says the instant is unrecorded rather
+than inventing one.
+
+**What this does not do.** posse cannot read a live session's environment
+back, so the line never claims that environment is out of date — it says which
+launch it is, and leaves the comparison to you.
+
 **A home that does not match its promoted manifest is a governance condition
 now, not just a line in the dispatch log.**
 

@@ -513,7 +513,10 @@ func (b *HerdrBackend) keepRecipe(m *HerdrMeta, held *LaunchLock) (kept string) 
 			return nil
 		}
 		r := *m
-		r.Workspace, r.Pane, r.Launched = "", "", time.Time{}
+		// EnvAt goes with the workspace (ranger-base-7l0td): a recipe names
+		// no session, so there is no environment for it to be the age of,
+		// and a stamp left behind would outlive the only env it described.
+		r.Workspace, r.Pane, r.Launched, r.EnvAt = "", "", time.Time{}, time.Time{}
 		_ = b.writeMeta(&r)
 		return nil
 	})

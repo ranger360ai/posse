@@ -5265,6 +5265,32 @@ func (d *Dispatcher) effectiveTier(session, runtime, tier string) (string, strin
 	return m.Runtime, m.Tier, true
 }
 
+// envAtPhrase names WHEN the environment a resumed session is running in was
+// rendered, for the resume line in launchSession (ranger-base-7l0td).
+//
+// It is the record's `env_at` and never `launched`: Launched is bumped by a
+// RelaunchAgent that re-types the persona's line into the surviving
+// workspace, which leaves the env exactly as it was, so a line built on it
+// would say a session's env is younger than it is — the same class of wrong
+// number this line exists to retire.
+//
+// TWO DECLINES, both of which say what is not known rather than a time that
+// is not true. A session created before the field landed carries no `env_at`
+// line, and a record this pass cannot read carries nothing at all. The
+// sentence still has to be sayable in both, because the half that matters —
+// that this pass delivered no environment — is true whether or not the
+// create's instant was recorded.
+func (d *Dispatcher) envAtPhrase(session string) string {
+	m, ok := d.HB.readMeta(session)
+	if !ok || m.Unreadable {
+		return "whose instant this pass could not read off the record"
+	}
+	if m.EnvAt.IsZero() {
+		return "rendered at an instant the record does not carry (no env_at: — a session created before posse recorded it)"
+	}
+	return fmt.Sprintf("rendered %s", m.EnvAt.Local().Format(time.RFC3339))
+}
+
 func hasLabel(labels []string, want string) bool {
 	for _, l := range labels {
 		if l == want {
@@ -5872,6 +5898,33 @@ func (d *Dispatcher) launchSession(is RepoIssue, persona, session, runtime, tier
 		// meta (ADR 0013 §4). Sessions from before the pointer existed, and
 		// the pre-Dial-F slot a second bead resumes into, get it here.
 		d.HB.NoteBead(session, is.ID)
+		// AND IT SAYS SO (ranger-base-7l0td). This pass delivers a prompt
+		// and nothing else: the session's environment was rendered once, by
+		// the posse that created it, and no later pass re-renders it — so
+		// every launch-time decision the seat is living under is that
+		// create's, however long ago it was and whatever has been installed
+		// since. Nothing on this path can deliver one, which is why the line
+		// is unconditional on the arm rather than a predicate over what
+		// changed: posse cannot read a live pane's environment back, so
+		// "the env is stale" is not a fact available here and would be a
+		// guess. What IS available is which launch the env is, and that is
+		// what the line names.
+		//
+		// WHY THE LINE AT ALL. Until it existed, the only thing that
+		// distinguished a resume from a create in a pass's output was the
+		// ABSENCE of the "creating session" line above — and the seat
+		// ledger's own vocabulary calls a prompt a `launch` (seatidle.go),
+		// so the pass then printed "<bead> launched 17:02:07" for a session
+		// created at 11:02:01. MEASURED 2026-12-26 on this instance: a seat
+		// created at 16:02:01Z was re-prompted at 22:02:07Z and committed at
+		// 22:05:08Z under the git identity of a posse that predated
+		// ranger-base-n4wt8's render by two hours, and the first two
+		// readings of why both went to the launch — a stale long-running
+		// watcher, and the degraded/shims arm — because the create was six
+		// hours and two thousand log lines above the line that said
+		// "launched".
+		d.printf("· %-14s %s is already up — this pass delivers a PROMPT and no launch env; it carries the environment of its own create, %s\n",
+			is.ID, session, d.envAtPhrase(session))
 	}
 	if resolveErr != nil {
 		d.printf("· %-14s creating session %s (persona %s, %s, %s)\n", is.ID, session, persona, AbbrevHome(is.Dir), d.launchTag(runtime, tier))
