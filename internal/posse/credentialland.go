@@ -396,6 +396,15 @@ func credentialReadDir(repo string, revs []string) (string, []string, error) {
 // no green for a test to catch, and GIT_WORK_TREE asserts nothing because the
 // log never consults it.
 //
+// THIS LIST IS HELD TO THE FUNCTION (ranger-base-eomk4). It was a second copy
+// kept by hand beside arm 20's five names, and the next variable to land would
+// have gone unnamed in both: arm 21
+// (TestQACredentialLandSupplyIsTotallyAccountedFor) calls credentialReadEnv and
+// reds unless every variable it returns is either a subtest of arm 20 or a
+// priced row of credLandUnpinnedSupply, and unless this comment names it. A row
+// whose variable has gone reds too. So a tenth line added below needs a word
+// here and an account there, and a line taken out cannot leave either behind.
+//
 // Each variable is SET, never removed, because a supply list can only put a
 // value over the ambient one (gitSuppliedEnv). That is why GIT_ATTR_SOURCE is
 // the empty tree rather than unset: an empty value is fatal to git, and the

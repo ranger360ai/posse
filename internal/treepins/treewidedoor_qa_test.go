@@ -1516,6 +1516,25 @@ package treepins
 //	                                              literals its text opens)
 //	                                              (ranger-base-0b6zo)
 //
+// And the third in that file, which is the first two's own door read one
+// frame in: the routing census grades whether a member REACHES the router and
+// the criterion's pins grade the DECISION, and between them sat three lines
+// nothing read. ranger-base-7kpjp took the silence conjunct off that guard
+// because a seat the box ends partway through a loop that echoes as it goes
+// has said something; putting it back at the one caller that routes narrows
+// the abstention for all 55 members at once, and MEASURED 2026-12-27 it left
+// 63 live wall tests PASS with 0 FAIL — every pin of the criterion included.
+// It enumerates `.` to find the declaration rather than naming its file, so a
+// move between the member files brings it along:
+//
+//	TestQAWallMemberAbstentionRouterAsksTheCriterionAndNothingElse
+//	                                              make pkgcensus-check
+//	                                              (ReadDir's `.`, finds the
+//	                                              one declaration of the
+//	                                              routing door and reads the
+//	                                              condition it routes on)
+//	                                              (ranger-base-eomk4)
+//
 // NO NEW DOOR, by the sentence the g31e0, pruuq and rviq5 rows are all in
 // on, and it is rviq5's half of that variable specifically: a census over
 // this package's own TEST files, read as source, so no build tag can hide a
@@ -1596,7 +1615,7 @@ package treepins
 // eleven rows are NOT counted as pins, because the pin count is the union of
 // the door variables and an exclusion is not a membership.
 //
-// and `make tree-check` is all of them — one hundred and sixty-seven pins
+// and `make tree-check` is all of them — one hundred and sixty-eight pins
 // and fourteen doors,
 // 49-52s over three warm runs since this package went parallel (MEASURED
 // 2026-12-26, ranger-base-a3ntx: 52s, 52s then 49s in that order, at a

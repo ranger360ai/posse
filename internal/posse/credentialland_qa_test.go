@@ -79,6 +79,9 @@ package posse
 //     the gate's environment with t.Setenv.
 
 import (
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"path/filepath"
 	"strings"
@@ -1036,6 +1039,11 @@ func credLandCommonDir(t *testing.T, repo string) string {
 //
 // NOT PARALLEL, for arm 18's reason: t.Setenv panics under t.Parallel and an
 // environment variable is process-wide, so this runs in the sequential phase.
+// Its table is credLandSupplyGuards, at package level since ranger-base-eomk4
+// so that arm 21 can census it against the supply — and that move took the
+// t.Setenv calls out of this function's own body, where cmd/testparallel's
+// call graph could see them, so the tool is told by hand in its serial map
+// (a func value out of a var is a taint nothing static can follow).
 //
 // MEASURED 2026-12-27, this box (Linux 7.2.15-1-omarchy, git 2.56.0), each
 // guard deleted from credentialReadEnv alone with the rest of the supply and
@@ -1043,28 +1051,7 @@ func credLandCommonDir(t *testing.T, repo string) string {
 // refusal named nothing — and the other four stay green. So a red here names
 // the line that went missing.
 func TestQACredentialLandShutsOutEveryAmbientSourceItsSupplyNames(t *testing.T) {
-	for _, g := range []struct {
-		guard string
-		plant func(t *testing.T, tr *SessionTree)
-	}{
-		{"GIT_CONFIG_NOSYSTEM", func(t *testing.T, _ *SessionTree) {
-			t.Setenv("GIT_CONFIG_SYSTEM", credLandBinaryConfig(t))
-		}},
-		{"GIT_CONFIG_GLOBAL", func(t *testing.T, _ *SessionTree) {
-			t.Setenv("GIT_CONFIG_GLOBAL", credLandBinaryConfig(t))
-		}},
-		{"GIT_CONFIG_COUNT", func(t *testing.T, _ *SessionTree) {
-			t.Setenv("GIT_CONFIG_COUNT", "1")
-			t.Setenv("GIT_CONFIG_KEY_0", credLandBinaryKey)
-			t.Setenv("GIT_CONFIG_VALUE_0", "1")
-		}},
-		{"GIT_CONFIG_PARAMETERS", func(t *testing.T, _ *SessionTree) {
-			t.Setenv("GIT_CONFIG_PARAMETERS", "'"+credLandBinaryKey+"'='1'")
-		}},
-		{"GIT_ATTR_SOURCE", func(t *testing.T, tr *SessionTree) {
-			t.Setenv("GIT_ATTR_SOURCE", credLandAttrTree(t, tr.Path, "note.md -diff\n"))
-		}},
-	} {
+	for _, g := range credLandSupplyGuards {
 		t.Run(g.guard, func(t *testing.T) {
 			a, _, tr := credLandTree(t)
 			g.plant(t, tr)
@@ -1088,6 +1075,33 @@ func TestQACredentialLandShutsOutEveryAmbientSourceItsSupplyNames(t *testing.T) 
 			}
 		})
 	}
+}
+
+// credLandSupplyGuards is arm 20's table, hoisted out of the test so that arm
+// 21 one function down can census it against the supply itself
+// (ranger-base-eomk4). Each row is one variable of credentialReadEnv and the
+// ambient source it shuts, planted alone.
+var credLandSupplyGuards = []struct {
+	guard string
+	plant func(t *testing.T, tr *SessionTree)
+}{
+	{"GIT_CONFIG_NOSYSTEM", func(t *testing.T, _ *SessionTree) {
+		t.Setenv("GIT_CONFIG_SYSTEM", credLandBinaryConfig(t))
+	}},
+	{"GIT_CONFIG_GLOBAL", func(t *testing.T, _ *SessionTree) {
+		t.Setenv("GIT_CONFIG_GLOBAL", credLandBinaryConfig(t))
+	}},
+	{"GIT_CONFIG_COUNT", func(t *testing.T, _ *SessionTree) {
+		t.Setenv("GIT_CONFIG_COUNT", "1")
+		t.Setenv("GIT_CONFIG_KEY_0", credLandBinaryKey)
+		t.Setenv("GIT_CONFIG_VALUE_0", "1")
+	}},
+	{"GIT_CONFIG_PARAMETERS", func(t *testing.T, _ *SessionTree) {
+		t.Setenv("GIT_CONFIG_PARAMETERS", "'"+credLandBinaryKey+"'='1'")
+	}},
+	{"GIT_ATTR_SOURCE", func(t *testing.T, tr *SessionTree) {
+		t.Setenv("GIT_ATTR_SOURCE", credLandAttrTree(t, tr.Path, "note.md -diff\n"))
+	}},
 }
 
 // Arm 20's payload as a config key, in the two halves a config FILE needs
@@ -1132,4 +1146,149 @@ func credLandAttrTree(t *testing.T, dir, body string) string {
 		t.Fatal(err)
 	}
 	return tree
+}
+
+// 21. AND THE TABLE IS TOTAL (ranger-base-eomk4, from the verify of
+// ranger-base-jgu5r). Arm 20 delivered what its finding asked for and every
+// behavioural half of it re-measured: each of the five drivable guards deleted
+// alone reds its OWN subtest and only its own, GIT_COMMON_DIR reds arm 19's
+// two, and the three that survive are the probe-only and not-load-bearing
+// claims measured rather than asserted. What is unheld is the TOTALITY. Arm 20
+// is a hand-written list of five guard names and credentialReadEnv's comment a
+// hand-written list of nine variables with their coverage status; nothing
+// compared either to the function.
+//
+// MEASURED 2026-12-27 (linux 7.2.15-1-omarchy, git 2.56.0), a tenth variable
+// inserted into the supply — `{"GIT_CEILING_DIRECTORIES", "/"}` at
+// credentialland.go:431 and nothing else — `go test -tags posse_arm2
+// ./internal/posse -run '^TestQACredentialLand'` read ok, 1.3s, and no pin in
+// internal/treepins reads credentialReadEnv at all.
+//
+// WHY IT IS THE RECURRENCE AND NOT A WISH: this family has had a guard arrive
+// unpinned three times. ranger-base-kwzh4 landed five of them in a batch with
+// none of them its subject; ranger-base-stb4m's GIT_COMMON_DIR got arm 19
+// BECAUSE it was the subject; ranger-base-jgu5r pinned the five. The next
+// variable lands in exactly the condition the first five landed in.
+//
+// WHAT IT READS, and the supply is read by CALLING the function so that the
+// subject is what ships and not a reading of its source:
+//
+//   - every variable credentialReadEnv returns is named by exactly one of the
+//     two tables — a subtest of arm 20, or a priced row below saying why
+//     nothing can red when that line goes;
+//   - every row of either table is named by the supply, so a row whose
+//     variable has gone reds too. A stale row is a hole nobody is reading any
+//     more, which is wsaVariableCommandRegister's and twdTreepinsExcluded's
+//     own shape;
+//   - and every variable is named in credentialReadEnv's own doc comment,
+//     which is the second copy this arm exists to keep honest: the comment is
+//     where a reader goes to learn which lines are load-bearing, and a tenth
+//     variable with nothing said about it is that list gone stale.
+func TestQACredentialLandSupplyIsTotallyAccountedFor(t *testing.T) {
+	t.Parallel()
+	supply := credentialReadEnv(filepath.Join(t.TempDir(), "iso"))
+	// THE CONTROL IS A FLOOR WELL UNDER TODAY'S READING, by the house rule
+	// every derived census here follows: it is there to catch a reading that
+	// stopped matching, not a bead that takes a variable out. A removal is the
+	// stale-row arm's to name, and it names which one.
+	if len(supply) < 6 {
+		t.Fatalf("credentialReadEnv supplies %d variable(s), want at least 6 (9 on 2026-12-27) — this arm reads the tree through that list, and a supply it finds all but empty accounts for nothing", len(supply))
+	}
+
+	driven := map[string]bool{}
+	for _, g := range credLandSupplyGuards {
+		if driven[g.guard] {
+			t.Errorf("credLandSupplyGuards names %s twice — arm 20's subtests are keyed by the guard, so the second row's plant is the only one that runs", g.guard)
+		}
+		driven[g.guard] = true
+	}
+	unpinned := map[string]string{}
+	for _, r := range credLandUnpinnedSupply {
+		if _, dup := unpinned[r.guard]; dup {
+			t.Errorf("credLandUnpinnedSupply names %s twice", r.guard)
+		}
+		unpinned[r.guard] = r.why
+	}
+
+	// The doc comment, read from the source the supply is declared in.
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, "credentialland.go", nil, parser.ParseComments)
+	if err != nil {
+		t.Fatalf("parse credentialland.go: %v", err)
+	}
+	doc := ""
+	for _, d := range f.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Name.Name == "credentialReadEnv" && fd.Doc != nil {
+			doc = fd.Doc.Text()
+		}
+	}
+	if doc == "" {
+		t.Fatal("credentialReadEnv carries no doc comment in credentialland.go — the per-variable account of what is pinned is what this arm holds to the function")
+	}
+
+	named := map[string]bool{}
+	for _, v := range supply {
+		named[v.Key] = true
+		_, exempt := unpinned[v.Key]
+		switch {
+		case driven[v.Key] && exempt:
+			t.Errorf("%s is both a subtest of arm 20 and a row of credLandUnpinnedSupply. One or the other: the register is for a line nothing can red when it goes, and a guard with a subtest reds its own", v.Key)
+		case driven[v.Key] || exempt:
+		default:
+			t.Errorf("credentialReadEnv supplies %s and nothing accounts for it. Every variable in that list is either a subtest of arm 20 — one ambient source planted alone, which lands a credential-shaped line unread when the guard is deleted — or a row of credLandUnpinnedSupply saying why no test can red when it goes (probe-only, not load-bearing, fails closed, or another arm's). This family has had a guard arrive unpinned three times (ranger-base-kwzh4's batch of five, ranger-base-stb4m's GIT_COMMON_DIR, ranger-base-jgu5r's five), and a tenth line added to the supply is the fourth unless one of the two tables names it.", v.Key)
+		}
+		if !strings.Contains(doc, v.Key) {
+			t.Errorf("credentialReadEnv supplies %s and its own doc comment does not name it. That comment is where a reader learns which lines of the supply are load-bearing and which are probe-only — a second copy of this arm's two tables, kept by hand — and a variable missing from it is that list gone stale with nothing to say so (ranger-base-eomk4).", v.Key)
+		}
+	}
+
+	for _, g := range credLandSupplyGuards {
+		if !named[g.guard] {
+			t.Errorf("arm 20 drives a subtest for %s and credentialReadEnv no longer supplies it. A subtest whose guard has gone plants an ambient source nothing is shutting: delete the row, or follow the variable to wherever the supply spells it now", g.guard)
+		}
+	}
+	for _, r := range credLandUnpinnedSupply {
+		if !named[r.guard] {
+			t.Errorf("credLandUnpinnedSupply row %s names a variable the supply no longer carries. A stale row is a hole nobody is reading any more: delete it, or follow the variable. Its reason was: %s", r.guard, r.why)
+		}
+	}
+	t.Logf("%d variable(s) supplied, %d driven by arm 20, %d priced as unpinnable", len(supply), len(driven), len(unpinned))
+}
+
+// credLandUnpinnedSupply is the priced half of arm 21's account: the variables
+// in credentialReadEnv that arm 20 does NOT drive, each with what was measured
+// and why nothing can red when the line goes. It exists so the hole is named
+// rather than silently covered — a variable in neither table reds arm 21, and a
+// row naming nothing reds it too.
+//
+// Every reason here is credentialReadEnv's own, re-measured while grading arm
+// 20 (ranger-base-eomk4): each of the three unpinnable lines deleted alone left
+// the whole credential family green, which is the claim and not an oversight.
+var credLandUnpinnedSupply = []struct{ guard, why string }{
+	{
+		guard: "GIT_ATTR_NOSYSTEM",
+		why: "PROBE-ONLY. It shuts /etc/gitattributes, which a test cannot write, and git offers no " +
+			"environment override naming that file the way GIT_CONFIG_SYSTEM names the system config. " +
+			"Nothing can red when it is dropped, here or anywhere, and a reader should not take its " +
+			"presence in a green suite as coverage.",
+	},
+	{
+		guard: "GIT_WORK_TREE",
+		why: "NOT LOAD-BEARING: the log does not consult the work tree's .gitattributes (MEASURED under " +
+			"ranger-base-kwzh4, 1 added line read with and without it). It is in the supply so the dir's " +
+			"own empty work tree is the only one git can name, and a pin would assert nothing.",
+	},
+	{
+		guard: "GIT_OBJECT_DIRECTORY",
+		why: "FAILS CLOSED. An ambient one replaces iso/objects, so credentialReadDir's alternates file is " +
+			"never read and the ids resolve to nothing: `fatal: bad object`, an error the gate returns and " +
+			"never a green. There is no green for a subtest to catch.",
+	},
+	{
+		guard: "GIT_COMMON_DIR",
+		why: "ARM 19's, with two subtests of its own (ranger-base-stb4m): `--git-dir <iso>` overrides an " +
+			"ambient GIT_DIR and nothing overrides an ambient GIT_COMMON_DIR, so one pointing at the repo " +
+			"hands the read back the two sources credentialReadDir built the dir to drop. Deleting the line " +
+			"reds those two subtests, which is why it is not arm 20's.",
+	},
 }

@@ -1205,3 +1205,151 @@ func TestQATheLandingReplayIsHandedTheCommitItReplays(t *testing.T) {
 			assigned, host.Name.Name, len(held))
 	}
 }
+
+// 18. AND THE SWAP ANSWERS THE SHA IT WROTE (ranger-base-eomk4, from the
+// verify of ranger-base-ty6di). Arm 12 requires that `rebased` is assigned
+// from replaySwap() and not from refSHA(), and its own failure message says
+// why: "this operand is the sha the swap put on the branch, and a re-read of
+// the ref in its place is ranger-base-fejz6's defect rebuilt here". It reads
+// the ASSIGNMENT, so the re-read can simply move one frame IN — a replaySwap
+// whose success return is `refSHA(t.Repo, t.Branch)` satisfies arm 12's
+// spelling and makes its claim false.
+//
+// MEASURED 2026-12-27 (linux 7.2.15-1-omarchy, go1.27.3), `return left, ""`
+// replaced by `return refSHA(t.Repo, t.Branch), ""` at worktree.go:4290 and
+// nothing else: `go test -tags posse_arm2 ./internal/posse -count=1 -run
+// 'TestQALandingTip|TestQATheLandingReplay|TestQATheReplayTip|TestQAEveryLandingFastForward|TestQAEveryMergeRefusalSentenceHasACase|TestQAEveryMergeBlockedCase'`
+// read ok with all 14 arms green. Arm 15 cannot reach it either: after a
+// successful update-ref the ref holds the value the swap just wrote, so in
+// every fixture the re-read answers the same sha. The population it opens for
+// is this family's own — a seat looping `update-ref refs/heads/<branch> <its
+// commit>` moves the ref again between the swap and the re-read, `rebased`
+// then names the seat's commit, and the fast-forward takes it as a sha (arm 5).
+//
+// WHAT IT READS, and every name is derived so a rename brings it along:
+//
+//   - replaySwap makes one `update-ref` call, `git(<dir>, "update-ref", <ref>,
+//     <new>, <old>)` — git's own compare-and-swap, five arguments;
+//   - <new> is an identifier, and the swap's SUCCESS return (the one whose
+//     second result is the empty refusal) returns that same identifier — the
+//     value handed back is the value written, not a question asked again;
+//   - that identifier is assigned exactly once, from refSHA, and the
+//     assignment is ABOVE the swap. One read, before the write: a second one
+//     anywhere is arm 12's own argument one frame in.
+func TestQATheReplaySwapAnswersTheShaItWroteAndNotAReReadOfTheRef(t *testing.T) {
+	t.Parallel()
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "worktree.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse worktree.go: %v", err)
+	}
+	calleeName := func(e ast.Expr) string {
+		if c, ok := e.(*ast.CallExpr); ok {
+			if id, ok := c.Fun.(*ast.Ident); ok {
+				return id.Name
+			}
+		}
+		return ""
+	}
+	literal := func(e ast.Expr) string {
+		if b, ok := e.(*ast.BasicLit); ok && b.Kind == token.STRING {
+			if s, uerr := strconv.Unquote(b.Value); uerr == nil {
+				return s
+			}
+		}
+		return ""
+	}
+
+	var swap *ast.FuncDecl
+	for _, d := range file.Decls {
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil && fd.Recv == nil && fd.Name.Name == "replaySwap" {
+			swap = fd
+		}
+	}
+	if swap == nil {
+		t.Fatal("no replaySwap in worktree.go — this pin is reading nothing")
+	}
+
+	// The compare-and-swap, and the two shas it names to git.
+	var write *ast.CallExpr
+	n := 0
+	ast.Inspect(swap.Body, func(node ast.Node) bool {
+		c, ok := node.(*ast.CallExpr)
+		if !ok || calleeName(c) != "git" || len(c.Args) < 2 || literal(c.Args[1]) != "update-ref" {
+			return true
+		}
+		write, n = c, n+1
+		return true
+	})
+	if write == nil {
+		t.Fatal("no `git(..., \"update-ref\", ...)` in replaySwap — the ref move is what this pin reads the return against")
+	}
+	if n != 1 {
+		t.Fatalf("%d update-ref calls in replaySwap, want 1 — a second one makes \"the sha the swap wrote\" ambiguous rather than wrong", n)
+	}
+	if len(write.Args) != 5 {
+		t.Fatalf("worktree.go:%d moves the ref with %d argument(s), want 5 — `update-ref <ref> <new> <old>` is git's own compare-and-swap, and without the <old> this pass does not name what it expected the branch to be (ranger-base-ty6di)",
+			fset.Position(write.Pos()).Line, len(write.Args))
+	}
+	wrote, ok := write.Args[3].(*ast.Ident)
+	if !ok {
+		t.Fatalf("worktree.go:%d names the sha it writes with an expression this pin cannot follow to the return — it reads the identifier the swap puts on the branch and hands back", fset.Position(write.Pos()).Line)
+	}
+
+	// The success return: two results, the second of them the empty refusal.
+	var answers []*ast.ReturnStmt
+	ast.Inspect(swap.Body, func(node ast.Node) bool {
+		r, ok := node.(*ast.ReturnStmt)
+		if !ok || len(r.Results) != 2 {
+			return true
+		}
+		if b, isLit := r.Results[1].(*ast.BasicLit); isLit && b.Kind == token.STRING && literal(b) == "" {
+			answers = append(answers, r)
+		}
+		return true
+	})
+	if len(answers) != 1 {
+		t.Fatalf("%d return(s) in replaySwap carry the empty refusal, want 1 — this pin reads the one answer that says the branch was moved", len(answers))
+	}
+	got, ok := answers[0].Results[0].(*ast.Ident)
+	if !ok {
+		t.Fatalf("worktree.go:%d answers the landing with an expression and not with the sha it wrote. A re-read of the ref here is ranger-base-fejz6's defect rebuilt one frame in from where arm 12 refuses it: arm 12 reads the ASSIGNMENT at the call site, so a swap that re-reads its own ref satisfies that arm and makes its claim false. A seat looping `update-ref refs/heads/<branch> <its commit>` moves the ref between the write and the read, and the fast-forward then takes the seat's commit as a sha (ranger-base-ty6di, ranger-base-eomk4).",
+			fset.Position(answers[0].Pos()).Line)
+	}
+	if got.Name != wrote.Name {
+		t.Errorf("worktree.go:%d answers with %s and worktree.go:%d wrote %s — the tip this pass hands the fast-forward has to be the one it put on the branch, and any other value is a second question about a ref a seat can write (ranger-base-eomk4)",
+			fset.Position(answers[0].Pos()).Line, got.Name, fset.Position(write.Pos()).Line, wrote.Name)
+	}
+
+	// And it is read ONCE, before the write.
+	reads := 0
+	ast.Inspect(swap.Body, func(node ast.Node) bool {
+		as, ok := node.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		for i, l := range as.Lhs {
+			id, isID := l.(*ast.Ident)
+			if !isID || id.Name != wrote.Name {
+				continue
+			}
+			reads++
+			rhs := as.Rhs[0]
+			if len(as.Rhs) == len(as.Lhs) {
+				rhs = as.Rhs[i]
+			}
+			if calleeName(rhs) != "refSHA" {
+				t.Errorf("worktree.go:%d assigns %s from %s(), want refSHA() — the sha the swap writes is the tip the replay left on the tree's detached HEAD, read there and nowhere else",
+					fset.Position(as.Pos()).Line, wrote.Name, calleeName(rhs))
+			}
+			if as.Pos() > write.Pos() {
+				t.Errorf("worktree.go:%d assigns %s at or after the swap (worktree.go:%d) — the value handed back would then be a reading of the ref taken after the write, which is a compare between two reads of the same ref and checks nothing",
+					fset.Position(as.Pos()).Line, wrote.Name, fset.Position(write.Pos()).Line)
+			}
+		}
+		return true
+	})
+	if reads != 1 {
+		t.Errorf("%s is assigned %d time(s) in replaySwap, want 1 — a second assignment is a second reading of a ref a seat can write between them, and the later one is what the landing would take (ranger-base-fejz6)", wrote.Name, reads)
+	}
+}

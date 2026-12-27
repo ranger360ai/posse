@@ -26,7 +26,19 @@ package treepins
 //
 // WHY THE RULE IS NARROW, AND WHAT IT IS NOT (the decision ranger-base-s9h52
 // was filed to make: a priced exemption table, or a narrower rule). It is a
-// NARROWER RULE, and there is no exemption table anywhere in this file.
+// NARROWER RULE, and no row of any table in this file excuses a member's prose
+// from it.
+//
+// ARM 10'S REGISTER IS NOT THAT TABLE (ranger-base-eomk4), and the difference
+// is which question the row answers. An exemption table says "this message is
+// allowed to spend its line on nothing, because"; wmaUnreadLaunchRegister says
+// "this census cannot SEE this seat run, and here is what was read by hand
+// instead". The first is a judgement about somebody's writing and drifts with
+// it; the second is a property of the key, it reds when the site moves or goes,
+// and it is what keeps a blind spot named rather than silently covered.
+// internal/posse's wsaVariableCommandRegister is the same table over the same
+// member set, and arm 10 exists because this census had no equivalent while the
+// routing one did.
 //
 // The wide rule — ranger-base-axt1f's own, which that bead applied to its one
 // file — is "no format string in a member file carries a newline". MEASURED
@@ -3518,4 +3530,285 @@ func wmaBodyCalls(fn *ast.FuncDecl, name string) bool {
 		return true
 	})
 	return found
+}
+
+// ─── arm 10: the launches this census cannot read (ranger-base-eomk4) ────────
+
+// wmaFrameCalls reports whether a frame calls the named function, without
+// descending into a nested closure — the same scope every other reading of a
+// frame uses here.
+func wmaFrameCalls(body *ast.BlockStmt, name string) bool {
+	found := false
+	wmaInspectFrame(body, func(n ast.Node) bool {
+		if c, ok := n.(*ast.CallExpr); ok && wmaCallee(c) == name {
+			found = true
+		}
+		return true
+	})
+	return found
+}
+
+// wmaProgramArg is the index of an exec.Command/CommandContext call's program
+// argument, and -1 when the call is neither. internal/posse's wsaProgramArg,
+// character for character and deliberately so: the two censuses read ONE
+// spelling of "a command is started here".
+func wmaProgramArg(c *ast.CallExpr) int {
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok {
+		return -1
+	}
+	pkg, ok := sel.X.(*ast.Ident)
+	if !ok || pkg.Name != "exec" {
+		return -1
+	}
+	switch sel.Sel.Name {
+	case "Command":
+		return 0
+	case "CommandContext":
+		return 1
+	}
+	return -1
+}
+
+// wmaUnreadLaunch is one frame arm 8 would grade if it could see the launch:
+// it binds a child's words AND its status, and it starts that child with a
+// program this census cannot read — an exec.Command whose program argument is
+// not a string literal at all.
+//
+// It carries its own BODY. A frame's name is its enclosing test's plus "'s
+// func literal", which several closures of one test share, so a reading that
+// went back to the file for "the frame called that" would grade whichever
+// closure came first — `t.Cleanup`'s, in the one member this arm finds today.
+type wmaUnreadLaunch struct {
+	file, test, frame string
+	line              int
+	body              *ast.BlockStmt
+}
+
+// wmaUnreadLaunches is arm 10's key over one member file, as a function so the
+// controls can drive it over planted source.
+func wmaUnreadLaunches(f wmaFile) []wmaUnreadLaunch {
+	var out []wmaUnreadLaunch
+	for _, fr := range wmaFrameBodies(f) {
+		if wmaLaunchesSeat(fr.fn) {
+			continue // arm 8 reads this one
+		}
+		words, status := wmaFrameChild(fr.body)
+		if len(words) == 0 || len(status) == 0 {
+			continue
+		}
+		wmaInspectFrame(fr.body, func(n ast.Node) bool {
+			c, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			at := wmaProgramArg(c)
+			if at < 0 || len(c.Args) <= at {
+				return true
+			}
+			if _, literal := wmaStringLit(c.Args[at]); literal {
+				return true
+			}
+			out = append(out, wmaUnreadLaunch{
+				file: f.path, test: fr.fn.Name.Name, frame: fr.frame, body: fr.body,
+				line: f.fset.Position(c.Pos()).Line,
+			})
+			return true
+		})
+	}
+	return out
+}
+
+// wmaUnreadLaunchRegister is the priced table of those frames: file · the
+// top-level test it is in · whether its account is folded · what was decided
+// and why. It is arm 10's whole subject, and it is NOT the exemption table
+// this file's head comment refuses — that one would be a judgement about
+// whose PROSE is excused from the line rule, row by row. This one prices what
+// the launch key cannot READ, which is the honest shape for a blind spot:
+// internal/posse's wsaVariableCommandRegister is the same table over the same
+// member set for the routing census, and arm 10 is the parity this census had
+// not got (ranger-base-eomk4).
+//
+// A `folded` row still folds its account through bgSeatAccount and arm 10 says
+// so by reading the frame, exactly as arm 8 reads the message. An EXEMPT row is
+// a frame where there is no seat account to fold at all.
+var wmaUnreadLaunchRegister = []struct {
+	file, test, frame, why string
+	folded                 bool
+}{
+	{
+		file:   "internal/posse/bwraphide_qa_test.go",
+		test:   "TestLiveBwrapHideIsNotWalkedAroundThroughProcRoot",
+		frame:  "TestLiveBwrapHideIsNotWalkedAroundThroughProcRoot's func literal",
+		folded: true,
+		why: "the /proc road probe. Its run closure takes a PREFIX and builds `args` from it, so argv[0] " +
+			"is the rendered bwrap argv for the walled arm and `sh` for the control — a variable, which " +
+			"neither wmaSeatLaunches' literal nor its one-hop name reading can follow, because the word " +
+			"reaches this frame through a PARAMETER and not through anything the enclosing test assigns. " +
+			"The fold is ranger-base-7kpjp's own, at the sibling of the site that bead was filed about " +
+			"(bwraphide_qa_test.go:305, which arm 8 does read): the fatal reports the probe's failure as " +
+			"the prefix and the seat's folded account, on the one line a bead gets.",
+	},
+}
+
+// ARM 10 — EVERY SEAT RUN THIS CENSUS CANNOT READ IS NAMED, AND STILL FOLDS.
+//
+// WHAT ESCAPED (ranger-base-eomk4, from the verify of ranger-base-7kpjp). That
+// close folded five raw pairs onto their first line, and arm 8 grades four of
+// them: the same mutant at bwraphide:305, mcpstrict_live:141,
+// wallruntimeconfig:322 and sshidentity:417 — the fold reverted to
+// `t.Fatalf("%v: %v\n%s", prefix, err, out)` — reds arm 8 every time and names
+// its own site. MEASURED 2026-12-27 (linux 7.2.15-1-omarchy, go1.27.3) at the
+// FIFTH, bwraphide_qa_test.go:415: both `go test ./internal/treepins -run
+// 'TestQA.*WallMember'` and internal/posse's own wall-member census read ok.
+// The closer disclosed the reason — the run closure hands exec.Command a
+// variable program, which is arm 8's blind spot — and the finding is not that
+// it was hidden. It is that the ROUTING census prices the identical blind spot
+// in a two-way register (wsaVariableCommandRegister) and this one had nothing
+// of the kind, so that one fold of the five was the one a later edit could
+// undo in silence. Arm 8's frames floor (16, 24 today) cannot see a single
+// unreadable frame: an invisible launcher does not lower the count of the
+// visible ones, which is this file's own lesson from ranger-base-hhps5.
+//
+// WHAT THIS ARM DOES NOT GRADE, said here rather than left for the next
+// reader to find: the register has one row and it is `folded`, so the EXEMPT
+// polarity — a frame registered as having no account to fold, which then
+// folds one — is reached by nothing. wsaVariableCommandRegister has both
+// polarities live because the member set gave it a genuine exemption (a seat
+// THIS PROCESS kills); this one has no such frame today, and a planted row
+// would be a fixture asserting that the arm's second `if` compiles. Arm 11
+// grades the KEY, which is the half that decides what reaches either
+// polarity. If an EXEMPT row ever lands, it is its bead's job to red it once.
+func TestQAEveryWallMemberSeatRunThisCensusCannotReadIsPriced(t *testing.T) {
+	t.Parallel()
+	files := wmaMemberFiles(t)
+	matched := map[int]bool{}
+	// Keyed on the frame's own body and not on its name, for the reason
+	// wmaUnreadLaunch carries one: several closures of one test share a name.
+	seen := map[*ast.BlockStmt]bool{}
+	var read []string
+	for _, f := range files {
+		for _, u := range wmaUnreadLaunches(f) {
+			if seen[u.body] {
+				continue // one reading per frame, however many runs it holds
+			}
+			seen[u.body] = true
+			read = append(read, fmt.Sprintf("%s:%d (%s)", u.file, u.line, u.frame))
+			row := -1
+			for i, r := range wmaUnreadLaunchRegister {
+				if r.file == u.file && r.test == u.test && r.frame == u.frame {
+					row = i
+					break
+				}
+			}
+			if row < 0 {
+				t.Errorf("%s:%d: %s binds a child's words and its status and starts it with a program this census cannot read, and no row of wmaUnreadLaunchRegister names it. Arm 8 reads the launch over the enclosing FuncDecl (wmaLaunchesSeat), which follows the bwrap command WORD into an exec.Command's arguments and one hop into a name the function built the line in — a program that arrives in a PARAMETER is past both, so a seat run spelled this way is invisible to it and a fold reverted here reds nothing (ranger-base-eomk4). Add a row saying whether this frame folds its seat's account (%s) or why there is no account here to fold.",
+					u.file, u.line, u.frame, wmaAccountFunc)
+				continue
+			}
+			matched[row] = true
+			r := wmaUnreadLaunchRegister[row]
+			folds := wmaFrameCalls(u.body, wmaAccountFunc)
+			if r.folded && !folds {
+				t.Errorf("%s:%d: %s is registered as folding its seat's account and it no longer calls %s. %s", u.file, u.line, u.frame, wmaAccountFunc, r.why)
+			}
+			if !r.folded && folds {
+				t.Errorf("%s:%d: %s is registered EXEMPT and now folds an account. Read the row before you keep it: %s", u.file, u.line, u.frame, r.why)
+			}
+		}
+	}
+	for i, r := range wmaUnreadLaunchRegister {
+		if !matched[i] {
+			t.Errorf("wmaUnreadLaunchRegister row %d names %s in %s, and this walk found no unreadable seat run in that frame. A stale row is a hole nobody is reading any more: delete it, or follow the site to its new home.", i, r.frame, r.file)
+		}
+	}
+	// THE CONTROL IS ON WHAT THE KEY FINDS, not on the findings: the findings
+	// are register rows and go to zero only when the tree stops spelling a run
+	// this way, which is the one thing this arm is here to notice.
+	if len(seen) < 1 {
+		t.Errorf("this arm found %d frame(s) running a child it cannot read (1 on 2026-12-27: bwraphide_qa_test.go's /proc road probe closure) — with none in the tree the register holds nothing, and arm 8's blind spot is unnamed again. If the spelling really has gone, say so and take this floor out; do not lower it.", len(seen))
+	}
+	t.Logf("%d member file(s), %d frame(s) this census cannot read: %v", len(files), len(seen), read)
+}
+
+// ARM 11 — ARM 10'S KEY SAYS WHAT THIS FILE SAYS IT SAYS, hermetically,
+// through the same reader. Arm 3's reason once more, with one of its own: arm
+// 10's live reading never goes to zero — the register row is the finding — so
+// what is unexercised there is every way a frame can fail to be this arm's.
+// Each negative below is one of those ways, and each is a way the key could be
+// widened by accident into grading frames that run no seat at all.
+func TestQATheWallMemberUnreadLaunchKeyMatchesWhatItClaims(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		src  string
+		want []string // one entry per unreadable frame, "test·frame"
+	}{
+		{"the member set's own shape: a probe closure handed its argv prefix", `func TestLiveWallX(t *testing.T) {
+	run := func(prefix []string) {
+		args := append(append([]string{}, prefix...), "sh", "-c", "x")
+		out, err := exec.Command(args[0], args[1:]...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", prefix, bgSeatAccount(err, string(out)))
+		}
+	}
+	run(append([]string{"bwrap"}, argv...))
+}`, []string{"TestLiveWallX·TestLiveWallX's func literal"}},
+
+		{"a literal program is readable, so it is arm 8's and not this arm's", `func TestLiveWallX(t *testing.T) {
+	run := func(prefix string) {
+		out, err := exec.Command("sh", "-c", prefix).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", prefix, bgSeatAccount(err, string(out)))
+		}
+	}
+	run("x")
+}`, nil},
+
+		{"an enclosing test arm 8 CAN read takes the frame with it", `func TestLiveWallX(t *testing.T) {
+	cmd := exec.Command("bwrap", "--version")
+	_ = cmd
+	run := func(prefix []string) {
+		out, err := exec.Command(prefix[0], prefix[1:]...).CombinedOutput()
+		if err != nil {
+			t.Fatalf("%v: %s", prefix, bgSeatAccount(err, string(out)))
+		}
+	}
+	run(nil)
+}`, nil},
+
+		{"a frame that binds no status is nothing this census grades", `func TestLiveWallX(t *testing.T) {
+	run := func(prefix []string) {
+		out, _ := exec.Command(prefix[0], prefix[1:]...).CombinedOutput()
+		t.Logf("%s", out)
+	}
+	run(nil)
+}`, nil},
+
+		{"a frame that binds no words either", `func TestLiveWallX(t *testing.T) {
+	run := func(prefix []string) {
+		err := exec.Command(prefix[0], prefix[1:]...).Run()
+		if err != nil {
+			t.Fatalf("%v: %v", prefix, err)
+		}
+	}
+	run(nil)
+}`, nil},
+
+		{"the enclosing test body itself, when the program is a variable", `func TestLiveWallX(t *testing.T) {
+	out, err := exec.Command(prog, "-c", "x").CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s: %s", prog, bgSeatAccount(err, string(out)))
+	}
+}`, []string{"TestLiveWallX·TestLiveWallX"}},
+	} {
+		_, f := wmaFixture(t, c.src, "")
+		var got []string
+		for _, u := range wmaUnreadLaunches(f) {
+			got = append(got, u.test+"·"+u.frame)
+		}
+		if strings.Join(got, "|") != strings.Join(c.want, "|") {
+			t.Errorf("%s: wmaUnreadLaunches read %v, want %v — arm 10's key no longer selects what this file says it selects:\n%s", c.name, got, c.want, c.src)
+		}
+	}
 }

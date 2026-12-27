@@ -417,6 +417,19 @@ func main() {
 		// t.Parallel here panics; this map is where the tool is told.
 		"TestPlanReadHasFourCredentialFailureClasses": "env-tainted through a table's func value (unreadableKeychain)",
 		"TestTheFourCredentialClassesAreDistinct":     "env-tainted through a table's func value (unreadableKeychain)",
+		// The same shape one table over, and it arrived the day that table
+		// left the test body (ranger-base-eomk4). Every row of
+		// credLandSupplyGuards plants ONE ambient git source with t.Setenv,
+		// and the arm calls them as `g.plant(t, tr)` out of a package-level
+		// var — so the closures are no longer inside the test the call graph
+		// reads, and nothing static can see the taint. The table is at
+		// package level because arm 21
+		// (TestQACredentialLandSupplyIsTotallyAccountedFor) censuses it
+		// against credentialReadEnv's own supply: every variable supplied is
+		// either a row here or a priced row saying why nothing can red when
+		// it goes. Adding t.Parallel panics; the arm's own docstring says so
+		// as well.
+		"TestQACredentialLandShutsOutEveryAmbientSourceItsSupplyNames": "env-tainted through a table's func value (credLandSupplyGuards' t.Setenv plants)",
 		// The ForkLock pins (execwrite.go, ranger-base-d26ak). Same shape as
 		// the flock rows above, one level down: they READ whether
 		// syscall.ForkLock is held for writing, and that lock is the one

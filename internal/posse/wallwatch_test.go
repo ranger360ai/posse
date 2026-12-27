@@ -2512,3 +2512,76 @@ func TestWallWatchBackstopSaysWhenASeatWasFoundByAReusableNumber(t *testing.T) {
 		})
 	}
 }
+
+// AND THE RETRY ARM'S SECOND CONJUNCT (ranger-base-eomk4, from the verify of
+// ranger-base-1epnh's own fix). The three rows above grade `c != ""` at each
+// of the three sites: with it replaced by `false` at wallwatch.go:923, :978 or
+// :1114, that arm's caveat-present row reds and the other two stay green. The
+// retry site's condition is a CONJUNCTION — `c != "" && len(pids) > 0` — and
+// only the first half was graded, because every row above drives a tick that
+// KILLS and asserts it did (`killed != 1` is a Fatalf there), which is exactly
+// the case the second half lets through.
+//
+// WHAT THE CONJUNCT IS FOR. The retry arm re-censuses the same record on every
+// tick while KillPending is set, and the arm's own comment says the caveat
+// "says so every time the arm acts, which is the same frequency" — acting is
+// what len(pids) reads. A tick that finds the mount namespace already empty
+// kills nothing and reports the seat over; a caveat on that line says a seat
+// was found by a reusable number on a tick that found nothing at all, which is
+// a second reading of the same namespace nobody asked for and the one shape
+// ranger-base-vd9w9's "once per tick, not once" is about.
+//
+// MEASURED 2026-12-27 (linux 7.2.15-1-omarchy, go1.27.3), `&& len(pids) > 0`
+// deleted from wallwatch.go:1114 alone: `go test ./internal/posse -run
+// '^(TestWallWatch|TestLiveWallWatch|TestDispatchGuardTickRunsTheWallWatchBackstop)'`
+// read ok, 2.2s, the same 70 PASS as the control. With this test in the tree
+// the same mutant reds here and nowhere else.
+func TestWallWatchBackstopSaysNothingAboutTheNamespaceOnARetryTickThatKilledNothing(t *testing.T) {
+	t.Parallel()
+	for _, c := range []struct {
+		name string
+		id   uint64
+	}{
+		// BOTH ids, for the pair's reason one test up: the arm must be
+		// silent here whatever the record carries, so a rule that read the
+		// id and not the kill would have to choose between these two rows.
+		{"the record names its namespace", 8282871},
+		{"no id on the record: the inode number is the whole key", 0},
+	} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			state, path, r := wwBackstopRecord(t)
+			r.MntNSID = c.id
+			// The mark is planted and the namespace is empty: this is the
+			// tick that finds the condemned seat already over. The
+			// condemning tick's bead is left off the record for the reason
+			// the table above gives — the retry then says "no bead holds
+			// the kill", which is a line and not a store call.
+			r.KillPending = wwKzkKillErr
+			if err := writeWallWatchRecord(path, r); err != nil {
+				t.Fatal(err)
+			}
+			p, st := &fakeWallWatchProbe{table: wwIntact()}, &fakeWallWatchStore{}
+			lines := wallWatchBackstop(state, st, "", time.Now, p)
+			said := strings.Join(lines, "\n")
+			// The fixture first: this must be the retry arm finding the seat
+			// over, or a silent caveat says nothing about the conjunct.
+			if p.killed != 0 {
+				t.Fatalf("killed %d time(s), want 0 — this fixture did not reach the retry arm's over branch: %q", p.killed, lines)
+			}
+			if !strings.Contains(said, "is confirmed by its mount namespace being empty") {
+				t.Fatalf("the tick did not report the condemned seat as over: %q", lines)
+			}
+			if strings.Contains(said, wallWatchNSUnnamed) {
+				t.Errorf("the tick says the seat was found by a reusable number on a tick that KILLED NOTHING — the caveat belongs to an arm that acts, and this one found the namespace already empty (ranger-base-kzk3u's retry arm re-censuses the same record every tick, so a caveat here repeats whatever that number names once per tick rather than once, which is ranger-base-vd9w9's own defect):\n%s", said)
+			}
+			vs := readWallWatchVerdicts(state, "developer")
+			if len(vs) != 1 {
+				t.Fatalf("%d verdicts on disk, want 1 (tick said %q)", len(vs), lines)
+			}
+			if strings.Contains(vs[0].Text, wallWatchNSUnnamed) {
+				t.Errorf("the verdict file says it on a tick that killed nothing:\n%s", vs[0].Text)
+			}
+		})
+	}
+}

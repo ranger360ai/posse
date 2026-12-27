@@ -100,6 +100,7 @@ package posse
 import (
 	"go/ast"
 	"go/parser"
+	"go/printer"
 	"go/token"
 	"os"
 	"regexp"
@@ -2762,4 +2763,148 @@ func TestLiveWallX(t *testing.T) {
 			t.Errorf("%s: wsaMembers found %v, want %d", c.name, got, c.want)
 		}
 	}
+}
+
+// ─── arm 6: the router's own condition (ranger-base-eomk4) ───────────────────
+
+// wsaAbstention is the call that spends ADR 0097 D3's exit 3, and the one
+// thing the router's body may do with the criterion's answer.
+const wsaAbstention = "bgSeatAbstain"
+
+// TestQAWallMemberAbstentionRouterAsksTheCriterionAndNothingElse is arm 6,
+// and it is the three lines every member goes THROUGH.
+//
+// WHAT IS ALREADY HELD, and what was not. The criterion is well pinned:
+// TestBgSeatEndedFromOutsideReadsOnlyASupervisorSignalOverSilence drives
+// bgSeatEndedFromOutside over a table — three of whose rows are
+// ranger-base-7kpjp's own, a seat that SAID something and was still ended from
+// outside — and TestLiveBwrapGitRefsReadsAnOutsideKillAsNothingMeasured's
+// second arm runs a real chatty bwrap seat with a positive control. Both call
+// the criterion DIRECTLY, which is the wsaCriterion escape above and is the
+// point: they grade the decision rather than spend it. Arms 1 to 5 read
+// whether a member REACHES the router. Nothing read the router itself, which
+// is where the two meet — and it is the one place where re-adding the silence
+// conjunct brings back the whole of the pre-fix behaviour for every member at
+// once.
+//
+// MEASURED 2026-12-27 (linux 7.2.15-1-omarchy, go1.27.3, bubblewrap 0.13.1),
+// the pre-fix condition reintroduced at the router — `if bgSeatSaidNothing(out)
+// && bgSeatEndedFromOutside(err)` — and nothing else changed: `go test
+// ./internal/posse -count=1 -run
+// '^(TestQAEveryWallMemberSeatRunRoutesTheAbstention|TestQAWallMemberAbstentionRuleMatchesWhatItClaims|TestQABwrapGitRefs|TestBgSeatEndedFromOutside|TestLiveBwrap|TestLiveWall)'`
+// read 63 PASS, 0 FAIL, 0 SKIP in 98.1s — every live wall member included —
+// and internal/treepins' account census was green under it too. A seat the box
+// ends partway through a loop that echoes as it goes then REDS again, which is
+// exactly what that bead closed, and the red is ADR 0097 D3's exit 1: ADR 0088
+// D5's ratchet files it as one P1 `-l code` against whoever landed last.
+//
+// WHY A SOURCE PIN. The branch is reached only by a real supervisor kill, which
+// no fixture manufactures inside a runner (ranger-base-2unmh measured that for
+// the call, and the per-runner census in bwrapgitrefsaccount_qa_test.go says it
+// again for this door). So what is read is the one thing always there: the
+// condition, which is three lines with exactly one of them.
+func TestQAWallMemberAbstentionRouterAsksTheCriterionAndNothingElse(t *testing.T) {
+	t.Parallel()
+	ents, err := os.ReadDir(".")
+	if err != nil {
+		t.Fatal(err)
+	}
+	var names []string
+	for _, e := range ents {
+		if !e.IsDir() && strings.HasSuffix(e.Name(), "_test.go") {
+			names = append(names, e.Name())
+		}
+	}
+	sort.Strings(names)
+
+	// The declaration, found rather than named: the router is spelled once in
+	// this package and a move between files must not need an edit here.
+	var fn *ast.FuncDecl
+	var fset *token.FileSet
+	var where string
+	found := 0
+	for _, name := range names {
+		src, rerr := os.ReadFile(name)
+		if rerr != nil {
+			t.Fatal(rerr)
+		}
+		fs := token.NewFileSet()
+		f, perr := parser.ParseFile(fs, name, src, 0)
+		if perr != nil {
+			t.Fatalf("%s: %v", name, perr)
+		}
+		for _, d := range f.Decls {
+			fd, ok := d.(*ast.FuncDecl)
+			if !ok || fd.Body == nil || fd.Recv != nil || fd.Name.Name != wsaRouter {
+				continue
+			}
+			fn, fset, where = fd, fs, name
+			found++
+		}
+	}
+	if found != 1 {
+		t.Fatalf("%d top-level declaration(s) of %s in this package, want 1 — every seat run in the member set is routed through it, and this pin reads its one condition", found, wsaRouter)
+	}
+
+	// ONE GUARD, AND NOTHING BESIDE IT BUT `t.Helper()`. A second condition
+	// wrapped around the first is the same defect as a second conjunct inside
+	// it, and a guard this pin read only the innermost `if` of would be read
+	// past. The helper mark is the one statement a three-line router is
+	// entitled to: it decides nothing and changes no answer, it only moves the
+	// line number a red carries to the caller, which is the member's own.
+	var ifs *ast.IfStmt
+	guards := 0
+	for _, s := range fn.Body.List {
+		if g, isIf := s.(*ast.IfStmt); isIf {
+			ifs, guards = g, guards+1
+			continue
+		}
+		if es, isExpr := s.(*ast.ExprStmt); isExpr && qcsHas(qcsCalls(es), "Helper") && len(qcsCalls(es)) == 1 {
+			continue
+		}
+		t.Errorf("%s:%d: %s does something besides ask the criterion and mark itself a helper. It is the guard and the abstention and nothing else, so that the criterion it asks is the whole of what decides between ADR 0097 D3's exit 1 and its exit 3",
+			where, fset.Position(s.Pos()).Line, wsaRouter)
+	}
+	if guards != 1 {
+		t.Fatalf("%s:%d: %s has %d guard(s), want 1 — a second `if` around the first narrows the abstention for every member of ADR 0097 D3's set at once, and this pin reads the one condition it routes on",
+			where, fset.Position(fn.Pos()).Line, wsaRouter, guards)
+	}
+	if ifs.Init != nil || ifs.Else != nil {
+		t.Errorf("%s:%d: %s's guard carries an init statement or an else branch. Either is a second thing this router decides, and the member set has one question to ask here: did the box end the seat (%s)?",
+			where, fset.Position(ifs.Pos()).Line, wsaRouter, wsaCriterion)
+	}
+
+	// THE CONDITION IS THE CRITERION AND NOTHING ELSE. A call expression, so a
+	// conjunct, a negation or a comparison beside it is not this condition —
+	// `bgSeatSaidNothing(out) && bgSeatEndedFromOutside(err)` is the pre-fix
+	// behaviour reintroduced one layer out from where ranger-base-7kpjp took
+	// it off, and every pin of the criterion is green under it.
+	call, ok := ifs.Cond.(*ast.CallExpr)
+	if !ok {
+		t.Fatalf("%s:%d: %s routes on `%s`, and the condition must be a call to %s and nothing else. The criterion decides between redding and abstaining for every member of ADR 0097 D3's set, and a second operand here narrows that decision for all of them at once while the criterion's own pins stay green: ranger-base-7kpjp took the SILENCE conjunct off this door because a seat the box ends partway through a loop that echoes as it goes has said something, and a member that reds on one is ADR 0088 D5's P1 against whoever landed last (ranger-base-eomk4).",
+			where, fset.Position(ifs.Cond.Pos()).Line, wsaRouter, wsaExprText(fset, ifs.Cond), wsaCriterion)
+	}
+	id, ok := call.Fun.(*ast.Ident)
+	if !ok || id.Name != wsaCriterion {
+		t.Errorf("%s:%d: %s routes on `%s()`, want %s() — the criterion is spelled once so that what a member abstains on is one decision and not one per caller",
+			where, fset.Position(call.Pos()).Line, wsaRouter, wsaExprText(fset, call.Fun), wsaCriterion)
+	}
+
+	// And the guarded statement spends the abstention: a router that asks the
+	// right question and does nothing with the answer is this arm's own
+	// negative.
+	if !qcsHas(qcsCalls(ifs.Body), wsaAbstention) {
+		t.Errorf("%s:%d: %s's guard does not call %s. The abstention is ADR 0097 D3's exit 3 — never a pass, never a red — and a guard that reaches anything else turns a seat the box ended into an answer about the wall",
+			where, fset.Position(ifs.Body.Pos()).Line, wsaRouter, wsaAbstention)
+	}
+}
+
+// wsaExprText renders an expression for a failure message, so a condition this
+// arm refuses is QUOTED in the red rather than described.
+func wsaExprText(fset *token.FileSet, x ast.Expr) string {
+	var b strings.Builder
+	if err := printer.Fprint(&b, fset, x); err != nil {
+		return "<unprintable>"
+	}
+	return b.String()
 }
