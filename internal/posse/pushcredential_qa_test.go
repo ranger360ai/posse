@@ -498,6 +498,84 @@ func TestQAPushScanReadsEveryRefAndRefusesAnUnreadRangeUnderTheOverride(t *testi
 	}
 }
 
+// 14. ONE LINE IS ONE HIT, however many rows of the table read it
+// (ranger-base-8d3tt, verifying ranger-base-1zvn0). Collecting every hit
+// instead of the first introduced a distinction the returning reader never
+// had to make: credShapesInDiff (memoryland.go) breaks out of the shape loop
+// on the first row that matches a `+` line, so a line several shapes read is
+// one hit and not several. Nothing read that break — MEASURED 2026-12-27:
+// removing it left every arm of this file and of credentialland_qa_test.go
+// green, because every plant in credLandPlants is written to match exactly
+// one row.
+//
+// What the break buys is the count a human is asked to clear and the size of
+// the audit trail: without it, ONE line a reviewer reads once is counted
+// three times in the refusal's lead sentence, listed three times under it
+// with three identical `git show` lines, and logged three times under the
+// override as three separate vouchings. The fixture is a line TWO rows read
+// (an assigned secret and a vendor API key, in that table order), and the
+// arm asserts that it is multi-matching before it asserts anything else: a
+// table edit that made this plant single-match would otherwise leave the pin
+// passing over a fixture that cannot reach the distinction at all.
+func TestQAPushScanCountsALineSeveralShapesReadAsOneHit(t *testing.T) {
+	t.Parallel()
+	repo, _ := pushScanRepo(t)
+	old := pushScanRev(t, repo, "main")
+	// Assembled from pieces, like every plant in credLandPlants and for the
+	// same reason — this file's own source must match no shape.
+	multi := credLandName + "=" + `"` + "sk-" + strings.Repeat("A", 20) + `"`
+	var reads []string
+	for _, s := range memoryCredShapes {
+		if s.Re.MatchString(multi) {
+			reads = append(reads, s.What)
+		}
+	}
+	if len(reads) < 2 {
+		t.Fatalf("the plant is read by %d shape(s) (%v), so this arm cannot reach the one-hit-per-line "+
+			"rule it exists for — a clean result below would be the fixture passing, not the break holding. "+
+			"Compose a plant two rows of memoryCredShapes read", len(reads), reads)
+	}
+	commitIn(t, repo, "conf/app.env", multi+"\n", "one line, two shapes")
+	tip := pushScanRev(t, repo, "main")
+	line := "refs/heads/main " + tip + " refs/heads/main " + old + "\n"
+
+	refused, out, _ := pushScan(t, repo, "origin", "", line)
+	if !refused {
+		t.Fatalf("a push carrying a credential-shaped line passed the judge; out=%q", out)
+	}
+	if !strings.Contains(out, "1 credential-shaped line") {
+		t.Errorf("the refusal does not count the line once — %d shapes read it (%v) and the lead sentence "+
+			"is what tells a human how many lines to go and read:\n%s", len(reads), reads, out)
+	}
+	if n := strings.Count(out, "conf/app.env:1"); n != 1 {
+		t.Errorf("the refusal names conf/app.env:1 %d time(s), want 1 — one line listed twice is two `git show` "+
+			"lines that open the same line:\n%s", n, out)
+	}
+	if !strings.Contains(out, reads[0]) {
+		t.Errorf("the refusal does not name %q, the first row of memoryCredShapes that reads the line:\n%s", reads[0], out)
+	}
+
+	// And the override vouches for it once: the log is what says a human read
+	// a line, so a line logged twice is a reading that did not happen twice.
+	refused, out, errOut := pushScan(t, repo, "origin", "ranger-base-abc12", line)
+	if refused || out != "" {
+		t.Fatalf("a bead-id override did not pass: refused=%v out=%q", refused, out)
+	}
+	if n := strings.Count(errOut, "PASSED under "+PushCredentialOverrideEnv+"=ranger-base-abc12"); n != 1 {
+		t.Errorf("the override said %d passes on stderr for one line, want 1:\n%s", n, errOut)
+	}
+	logged, err := os.ReadFile(filepath.Join(repo, ".git", pushOverrideLog))
+	if err != nil {
+		t.Fatalf("the pass was not logged: %v", err)
+	}
+	if n := strings.Count(string(logged), "ranger-base-abc12"); n != 1 {
+		t.Errorf("%d lines in %s for one line, want 1:\n%s", n, pushOverrideLog, logged)
+	}
+	if strings.Contains(out+errOut+string(logged), credLandValue) || strings.Contains(out+errOut+string(logged), multi) {
+		t.Errorf("the refusal, the notice or the log carries the value it suspects")
+	}
+}
+
 // filterEnv drops every NAME= entry.
 func filterEnv(env []string, name string) []string {
 	out := env[:0:0]
