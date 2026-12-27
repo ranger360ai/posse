@@ -11,6 +11,42 @@ being cut is a precondition of the tag; see `docs/runbooks/release.md`.
 
 ## Unreleased
 
+**At a glance.** This release lets a crew run unattended on an always-on
+Linux host. It also makes a seat's work harder to land broken or leaky. The
+detailed entries below cover the most recent changes; this summary covers the
+release as a whole, and each item names the ADR that holds the detail.
+
+- **Rex is a second multiplexer, in beta** (ADRs 0076, 0080). Set
+  `multiplexer: rex` on a home and its seats run as Rex sessions, with the
+  runtime reporting its own state instead of herdr reading the screen.
+  claude, codex and grok report; bob stays on herdr. herdr remains the
+  default, and the cockpit pane remains herdr's.
+- **Seats on Linux run inside an enforced file wall.** The `seatbelt` cage
+  tier now has a Linux implementation built on bubblewrap (`bwrap`), and
+  `posse gates <persona>` prints it as `seatbelt (bwrap)` (ADRs 0095-0100).
+- **The dispatch loop runs as a service.** `posse systemd` prints the loop as
+  a systemd user unit for a home, and it never runs `systemctl` itself.
+- **Landings are judged.** A replayed landing runs the repo's own check and
+  may not turn a green base red (ADR 0087). After every landing the landed
+  tree is read again, and a red is filed as one bead naming the landings in
+  the window (ADR 0088). A landing that adds a credential-shaped string is
+  refused (ADR 0101).
+- **`posse freeze <label>` and `posse thaw <label>`** pause the beads under
+  one label instead of the whole shop. The freeze is inherited one hop down
+  `discovered-from` (ADR 0102).
+- **`posse upgrade`** installs a pushed commit of posse over the running
+  binary once that commit's tests pass, and prints the rollback before it
+  swaps (ADR 0092).
+- **`posse pulse wait`** gives the coordinator its pulse as a command that
+  exits, so nothing is typed into its pane (ADR 0093).
+
+**Upgrading from v0.5.3, two changes you will see without asking for them.**
+A persona seat's commits are now authored as `<persona> (posse)`, not as you
+(entry below). A seat's environment is typed, not inherited: every variable
+posse reads to decide something about a seat is written onto that seat's
+launch line, set or explicitly unset (ADR 0077). Several new config keys
+appear on the surface; `examples/config.yaml` lists them all.
+
 **A dispatch pass that resumes into a session already up now says it is
 delivering a prompt and no launch environment.**
 
