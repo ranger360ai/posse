@@ -208,6 +208,59 @@ bead named neither sibling repository — a freeze label spells the scope it was
 armed for, and the scope here is a repository whose name this public tree does
 not carry (AGENTS.md, "a finding in ANOTHER repository").
 
+**D6 — Every bead carries one repo label, and posse's own filers carry it
+too (amended 2026-12-26, ranger-base-73hl5, on the operator's ruling that
+beads are grouped by repository with one label each).** The repo label is
+what a freeze is armed on, so D2's refusal decides its spelling: the repo's
+directory name under `~/src`, or `<name>-repo` when `posse freeze` would
+refuse that name. MEASURED 2026-12-26: one of this box's repo directory
+names is already a routing label on five PIDs, so the exception is used and
+is not hypothetical. The rule for seats is in AGENTS.md. It does not reach
+the seats that work in other repositories, so the work prompt carries it as
+well (D6c).
+
+The Consequences below said "arming is a judgment, but only once". With
+repo labels on every bead it should be no judgment at all, and three posse
+writers are what still stand in the way. MEASURED 2026-12-26 over the live
+store, hours after the live beads were labelled: 12 of 30 open beads carried
+no repo label, and 6 of those 12 were verify beads. Every `bd.Create` call in
+internal/posse (eleven, in eight files) stamps only its own class label.
+
+- **D6a — a scope label is a label `posse freeze` would accept**, which
+  means one carried by no PID and read by no posse code (D2 as amended by
+  ranger-base-r2l4r). posse cannot tell a repo label from the few other
+  labels nobody routes on, and it does not need to: copying those other
+  labels is harmless, while copying a routing label would move the bead to
+  another lane. So the predicate a filer copies by is D2's refusal, run
+  the other way round, and there is no second list. Filers that have a
+  source bead copy its scope labels onto the bead they file. These are
+  merge-blocked (closeddirty.go, dispatch.go), the settle escalations
+  (settleopen.go, and verifyafter.go's chain stop) and the verify bead.
+  Filers with no source bead stamp the repo label of the directory whose
+  state they report: ci-watch, landed health, landed file and wall-watch.
+  That label is the directory's base name, with D6's `-repo` rule applied
+  by the same predicate.
+- **D6b — verify-after groups by scope set, not by frozen set.** D4
+  partitions closes by the frozen labels they carry. Here the partition
+  key is the scope labels, and the verify bead carries them whether or not
+  a freeze is in force. The frozen set is a subset of the scope set, so D4
+  is a special case of this. Without D6b, a verify bead filed before a
+  freeze carries no label: D3 freezes it through its parents, but the
+  findings filed from it are two hops from the label, so they leak. That is
+  the incident again, and the arming judgment exists only to cover it.
+- **D6c — the work prompt renders the bead's scope labels into every `bd
+  create` it teaches** (SPIKE, ASK, HANDOFF), as literal `-l` flags. This
+  makes "a finding takes that bead's repo label" something the seat copies
+  rather than something it has to remember. If the bead carries no scope
+  label, the prompt renders nothing extra.
+
+Residual: D6a inherits the gap in ranger-base-u376z. A routing label that
+posse code adds tomorrow, and that nobody puts in D2's table, would pass as
+a scope label, so a filer would copy it and move the copied bead to another
+lane. Today it would only let a freeze be armed on that label. With D6a in
+place the same gap becomes a misroute, which is a reason to close u376z
+before D6a lands, and the reason D6a's bead is blocked on it.
+
 ## Consequences
 
 - **Arming is still partly a judgment, but only once.** Which beads belong to
@@ -272,3 +325,4 @@ gate. The labels it leaves are ordinary labels. It holds no state hostage.
 | 2026-12-26 | ranger-base-3ye0z | written; implementation beads cut as listed in that bead's closing comment |
 | 2026-12-26 | ranger-base-miei8 | D1-D2 implemented (`internal/posse/freeze.go`, `posse freeze` / `posse thaw`, `stopClause` factored out of `PauseClause`), with D1's open-bead count deferred to ranger-base-6moz5 and D2's "any agent" read to include the coordinator — see both Realized notes; docs/notes.d/ranger-base-miei8.md has the mutation check |
 | 2026-12-26 | ranger-base-6moz5 | D3 and D5's GATE implemented (`internal/posse/freezegate.go`, `Bd.Lineage`, the fire loop above §5's class deferral, `LaunchBead`'s refusal), D1's deferred count landed with it, and D3's "a parent cannot be read" realized as the three unresolved readings — see both Realized notes; docs/notes.d/ranger-base-6moz5.md has the mutation check |
+| 2026-12-26 | ranger-base-73hl5 | D6 added on the operator's repo-label ruling: the label's spelling and its `-repo` exception, scope labels as D2's predicate run the other way round (D6a), verify-after grouping by scope set (D6b, which generalises D4), and the work prompt rendering scope labels into each `bd create` it teaches (D6c); the AGENTS.md filing rule landed with it |

@@ -266,6 +266,21 @@ stall that day, and every one of them a typing habit.
   `bd dep list <id>` after an edge. If the read-back is missing the write,
   look for it by title in `bd list` before you file again. Re-file only when
   both reads say it is absent, and never on an exit code alone.
+- **Every bead you file carries one label naming the repo it is about**
+  (operator ruling 2026-12-27, ADR 0102 D6, ranger-base-73hl5), spelled as
+  that repo's directory name under `~/src` — posse's own work: `posse`. A
+  finding about another bead's work takes that bead's repo label. If that
+  name is one `posse freeze` refuses, because an agent or posse's own code
+  already routes on it, spell it `<name>-repo` instead. The repo label is in
+  addition to the routing label (`-l code`, `-l qa`), never instead of it,
+  and it is never a lane. WHY: `posse freeze <label>` holds a bead that
+  carries the label or whose direct `discovered-from` parent does, and
+  nothing else, so a bead filed with no repo label and no frozen parent is
+  the leak. MEASURED 2026-12-26: under the hand freezes, seven or more
+  unlabelled findings reached `bd ready`, and after the live beads were
+  labelled, 12 of 30 open beads still carried no repo label within hours, 6
+  of them verify beads that posse itself files (ADR 0102 D6 says how posse's
+  own filers carry it).
 - **`BEADS_DIR` is set in your session, and it is why the graph does not
   fork** (ADR 0055). Every session posse launches carries
   `BEADS_DIR=<the store of record for the directory you were launched into>`
