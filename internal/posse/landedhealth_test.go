@@ -92,7 +92,7 @@ func lhFiled(t *testing.T, c *landedChecker, repo string) BdIssue {
 // purpose — D5 attributes a red main to the landing whose tree first held
 // both halves, and a judge that will not answer has no such landing.
 func lhCreateFields() string {
-	return fmt.Sprintf(" -l %s -p %d -t %s", landedHealthLabel, landedFilePriority, landedFileType)
+	return fmt.Sprintf(" -l %s -p %d -t %s", landedHealthLabel.String(), landedFilePriority, landedFileType)
 }
 
 // lhQuiet is the counter as the record holds it.
@@ -132,7 +132,7 @@ func TestTwoConsecutiveSilencesFileOneArchitectureBeadCarryingBothSaidLines(t *t
 	if want := "landed check silent at " + AbbrevHome(repo); is.Title != want {
 		t.Errorf("the bead is titled %q, want %q", is.Title, want)
 	}
-	if !hasLabel(is.Labels, landedHealthLabel) {
+	if !is.Labels.Has(landedHealthLabel) {
 		t.Errorf("the bead carries %v, want the %s lane — a judge that will not answer is a finding about the design's own numbers, not about a red tree (ADR 0088 D6.3)", is.Labels, landedHealthLabel)
 	}
 	if want := lhCreateFields(); !strings.Contains(ldfArgv(t), want) {
@@ -522,7 +522,7 @@ func TestASilentJudgeOverAnUnreadableStoreFilesNothingAndTheNextLandingAsksAgain
 	argv := ldfArgv(t)
 	// POSITIVE CONTROL first: the run really did reach the store read, so
 	// the absence asserted next is an absence of filing and not of running.
-	if !strings.Contains(argv, "--label-any "+landedHealthLabel) {
+	if !strings.Contains(argv, "--label-any "+landedHealthLabel.String()) {
 		t.Fatalf("no `bd list` for the %s lane reached the fake bd, so this arm measured nothing — it has to get as far as the store read for a refusal there to mean anything:\n%s", landedHealthLabel, argv)
 	}
 	if strings.Contains(argv, " create ") {

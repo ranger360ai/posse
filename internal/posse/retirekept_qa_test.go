@@ -82,7 +82,7 @@ func qzBlock(t *testing.T, repo string, tr *SessionTree, id string, closed time.
 		"id":     id,
 		"title":  mergeBlockedTitle(tr.Branch, "main"),
 		"status": "open",
-		"labels": []string{MergeBlockedLabel},
+		"labels": labelsOf(MergeBlockedLabel),
 	}
 	if !closed.IsZero() {
 		row["status"] = "closed"

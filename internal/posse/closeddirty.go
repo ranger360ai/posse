@@ -194,7 +194,7 @@ func fileClosedDirty(bd Bd, dir, id, persona string, t *SessionTree, o MergeOutc
 	filed, err := bd.Create(dir, BdNew{
 		Title:    title,
 		Assignee: persona,
-		Labels:   []string{MergeBlockedLabel},
+		Labels:   labelsOf(MergeBlockedLabel),
 		Deps:     []string{"discovered-from:" + id},
 		Priority: "1",
 		Actor:    VerifyActor,
@@ -249,7 +249,7 @@ func fileClosedDirty(bd Bd, dir, id, persona string, t *SessionTree, o MergeOutc
 // seat's open bead swallow every other seat's silently — measured as
 // mutation E6 in mergebackdedupe_qa_test.go. The closed-dirty title is not
 // that shape (closedDirtyTitleKey) and reads through openPrefixedBead.
-func openTitledBead(bd Bd, dir, label, title string) (string, error) {
+func openTitledBead(bd Bd, dir string, label Route, title string) (string, error) {
 	return openMatchedBead(bd, dir, label, func(t string) bool { return t == title })
 }
 
@@ -261,11 +261,11 @@ func openTitledBead(bd Bd, dir, label, title string) (string, error) {
 // openTitledBead's comment refuses. A prefix that stopped short of the
 // separator would let `a-1` answer for `a-10`; a prefix that stopped at the
 // label would let one seat's handoff swallow every other seat's.
-func openPrefixedBead(bd Bd, dir, label, prefix string) (string, error) {
+func openPrefixedBead(bd Bd, dir string, label Route, prefix string) (string, error) {
 	return openMatchedBead(bd, dir, label, func(t string) bool { return strings.HasPrefix(t, prefix) })
 }
 
-func openMatchedBead(bd Bd, dir, label string, match func(string) bool) (string, error) {
+func openMatchedBead(bd Bd, dir string, label Route, match func(string) bool) (string, error) {
 	open, err := bd.OpenLabeledAny(dir, label)
 	if err != nil {
 		return "", err

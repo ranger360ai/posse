@@ -1,0 +1,385 @@
+package posse
+
+// LABELROUTE — a label posse reads back off a bead is a Route, and the arms
+// that construct one are the table of them.
+//
+// Design: ADR 0103 D1-D2
+// (docs/adr/0103-a-label-posse-reads-back-is-a-route-and-the-table-is-the-registry-of-their-constructors.md,
+// bead ranger-base-c9a6b, from ranger-base-u376z). It replaces the hand-kept
+// `freezeRoutedLabels` table that ADR 0102 D2's refusal used to read
+// (ranger-base-r2l4r), and it replaces it by INVERSION rather than by a
+// fourth census: three mechanical denominators for "which string constants
+// are bead labels" were measured and each needed more hand-written
+// exemptions than it caught (the bead has all three), so nothing here tries
+// to derive the membership. Instead a routing site cannot ask a bead about a
+// label without a Route, and a Route cannot be had without registering it.
+// The table is the source.
+//
+// What that buys, concretely: the day `freezeRoutedLabels` landed, one
+// reading of it against the code found a member it had missed
+// (`tier_by_label:`, ranger-base-2vqz7) — one miss per reading is the
+// failure rate of a hand-kept census. A label routed on tomorrow is
+// registered tomorrow, because registering is how the writer gets the thing
+// the read site takes.
+//
+// WHAT IS STILL HAND-WRITTEN, said once (D4): the `why` prose. Nothing can
+// derive it, and it is what the refusal prints — "pick another label" is
+// useless without which site took this one. And every label posse reads AT
+// ALL counts as routing, for both D2's refusal and D6a's copy: telling
+// routing apart from merely reading would be a second judgment, and the safe
+// error is to refuse.
+//
+// What is NOT here, by slice:
+//
+//   - dispatch's own label reads — the roster match, BeadTier, the two
+//     question refusals, LaunchShare.In and the prompt's label line —
+//     ranger-base-grqp5. TierOverride below is declared for that bead and
+//     has no caller yet; the compiler does not force the migration, because
+//     a named slice still ranges.
+//   - D3's pin, which is what makes the type a boundary rather than a
+//     convention — ranger-base-1kklf's dependency. Until it lands, a reader
+//     inside this package can still range a BeadLabels or build a Route
+//     literal; the pin is the thing that says no, and it lands last on
+//     purpose (ADR 0103 Consequences).
+//   - Scope's one consumer, D6a's copy set (ranger-base-1kklf).
+
+import (
+	"sort"
+	"strings"
+)
+
+// ─── D1 · a bead's labels are one named type ─────────────────────────────────
+
+// BeadLabels is the `labels` of one bead, and its methods are the only
+// readers (D1). It is a NAMED SLICE and not an opaque struct for two
+// measured reasons: JSON decoding is unchanged, and the 123 `Labels:
+// []string{...}` literals in this package's tests still compile, because an
+// unnamed slice literal is assignable to a named slice type. An opaque
+// `struct{ s []string }` would break both and buy nothing — posse's readers
+// are INSIDE this package, where the same pin is needed either way.
+//
+// The two fields it types are the two `json:"labels"` ones: BdIssue.Labels
+// (every listing) and BdLineageRow.Labels (the lineage read).
+type BeadLabels []string
+
+// Has is "does this bead carry that route's label".
+//
+// It TRIMS the bead's label, which is the wider of the two readings this
+// package used to carry and is deliberately the one kept: `hasLabel`
+// compared bare, while BeadClass and vulnPrivateAsked both compared
+// `strings.TrimSpace(l)`. A label whose spelling differs from another's by
+// surrounding whitespace is the same label to every reader of it — bd
+// normalizes what it stores, so no live store has ever produced the
+// difference — and one answer to "does this bead carry `debt`" is worth more
+// than two that agree today.
+func (bl BeadLabels) Has(r Route) bool {
+	for _, l := range bl {
+		if strings.TrimSpace(l) == r.label {
+			return true
+		}
+	}
+	return false
+}
+
+// HasAny is Has over a set, and it is the shape every policy read wants: a
+// close carrying one of `verify_labels:`, a bead carrying one of the
+// always-verify labels. False for an empty set, which is the honest answer
+// and is what every caller already relies on (verify-after reads an empty
+// `verify_labels:` as "off" BEFORE it gets here).
+func (bl BeadLabels) HasAny(rs ...Route) bool {
+	for _, r := range rs {
+		if bl.Has(r) {
+			return true
+		}
+	}
+	return false
+}
+
+// TierOverride is the `tier:<x>` prefix rule — ADR 0003 §2's second step,
+// the one a bead's own labels can spell. It answers with the tier and the
+// LABEL it came from, because the label is what the pass prints as the
+// reason, and ("", "") when no label carries a valid tier.
+//
+// ValidTier is applied here rather than by the caller for the reason the
+// rule exists: `tier:nonsense` is a filing typo, and a typo must not change
+// the tier a seat is hired at. A label whose tier is invalid is no override
+// — exactly as it is today — and the freeze refusal still names it, because
+// D4 counts every label posse reads at all.
+//
+// Its one caller is BeadTier, and that migration is ranger-base-grqp5
+// (slice 2). It is declared here because D1 names it as one of this type's
+// methods and the registry's own file is where it belongs; a method with no
+// caller costs a reader one paragraph and costs the compiler nothing.
+func (bl BeadLabels) TierOverride() (tier, label string) {
+	for _, l := range bl {
+		l = strings.TrimSpace(l)
+		if !strings.HasPrefix(l, "tier:") {
+			continue
+		}
+		if t := strings.TrimPrefix(l, "tier:"); ValidTier(t) {
+			return t, l
+		}
+	}
+	return "", ""
+}
+
+// Display is the one rendering of a label set — the prompt head's `labels:`
+// line and verify-after's `- labels:` row. It exists so that a surface that
+// only wants to PRINT the labels does not have to range them, which is what
+// D3's pin refuses everywhere outside this file.
+//
+// ADR 0103 names the residual it leaves, accepted: what Display returns is a
+// string, and a string can be searched. The pin cannot follow output.
+func (bl BeadLabels) Display() string { return strings.Join(bl, ", ") }
+
+// Scope is D6a's copy set: every label on this bead that no registered arm
+// names — the complement of the refusal, which is what makes it a copy set
+// at all. A label D2 would refuse is a label that routes, and copying one
+// onto a filed bead would move that bead to another lane or change its
+// class, which is the misroute ADR 0103's Context is about.
+//
+// IT IS THE COMPLEMENT OF freezeRoutes AND NOT A SECOND READING OF IT. That
+// is the whole of why it takes an *App, where D1 spells it `Scope()`: the
+// roster arm walks the PIDs and the config arms read config.yaml live, so a
+// receiver-only method could answer for the static arm alone and would call
+// `project` copyable on the instance that configures it as the launch
+// share's class. A second derivation is a second answer, and this one would
+// disagree in exactly the cases the inversion was written for.
+//
+// Its consumer is ranger-base-1kklf, which waits on D3's pin.
+func (bl BeadLabels) Scope(a *App) []string {
+	var out []string
+	for _, l := range bl {
+		if l = strings.TrimSpace(l); l == "" {
+			continue
+		}
+		if freezeRoutes(a, l) == "" {
+			out = append(out, l)
+		}
+	}
+	return out
+}
+
+// ─── D2 · a Route, and the four arms that build one ──────────────────────────
+
+// Route is one label this shop routes or classifies on, with the reason a
+// refusal prints. Its fields are UNEXPORTED, which is the point: an untyped
+// string constant cannot become one, so nothing that takes a Route accepts
+// `"question"`. A string read never has to go through a registry — that is
+// why the rejected alternative (a registry with string-typed readers) fails,
+// and wallwatch's bare `"security"` beside the constant meaning the same
+// thing is the measurement that says so (ADR 0103 Context).
+//
+// There are four arms and no other constructor: static, config, roster and
+// the freeze key. The first three are the refusal's union (freezeRoutes);
+// the fourth is the one that is NOT refused, because it is the thing a
+// freeze is armed on.
+type Route struct {
+	label string
+	why   string
+}
+
+// String is the label itself, so a Route renders as the token it is wherever
+// one is printed, and so a filing site can put the label on a bead.
+//
+// FILING IS NOT ROUTING, which is why this exists at all: `-l qa` on a
+// create writes a label, where `--label-any qa` on a listing reads one back,
+// and only the second is a decision posse makes about a bead somebody else
+// filed. D3's pin arm (d) draws that line in the same place — it reds on a
+// bd argv that SELECTS by label, built outside this file, and leaves a
+// create's `-l` alone.
+func (r Route) String() string { return r.label }
+
+// labelsOf is the filing side of String over a set: the labels to put on a
+// bead this harness files. Named rather than open-coded so the filing sites
+// read as filings — `Labels: labelsOf(CIRedLabel, CIRedLane)` — and so the
+// one place that turns Routes back into strings is here.
+func labelsOf(rs ...Route) []string {
+	out := make([]string, 0, len(rs))
+	for _, r := range rs {
+		out = append(out, r.label)
+	}
+	return out
+}
+
+// staticRoutes is the first arm: every label compiled into this shop. A
+// `var X = staticRoute(...)` registers itself at init, so the declaration IS
+// the registration and there is no second place to forget.
+var staticRoutes []Route
+
+// staticRoute declares one. The label is the value the routing site uses and
+// the why is written by hand (D4) — these are the `why` strings that used to
+// sit in freezeRoutedLabels, moved to the declarations they describe, which
+// is what keeps a rename from splitting them.
+func staticRoute(label, why string) Route {
+	r := Route{label: label, why: why}
+	staticRoutes = append(staticRoutes, r)
+	return r
+}
+
+// sortedStaticRoutes is the static arm in an order that does not depend on
+// package initialization order.
+//
+// IT HAS TO BE SORTED BECAUSE TWO STATICS CAN SHARE A LABEL, and two do:
+// MergeBlockedLabel and landedFileLabel are both `code`, each with its own
+// true reason. The hand table ordered them by hand; a registry orders them
+// by whatever order gc happens to initialize two files' package-level vars
+// in, which is a compiler detail and not a decision anyone made. Sorting by
+// (label, why) makes the refusal's wording a function of the data alone — so
+// which of the two reasons `code` answers with is the same on every
+// toolchain, and a reader can predict it from this file.
+func sortedStaticRoutes() []Route {
+	out := append([]Route(nil), staticRoutes...)
+	sort.Slice(out, func(i, j int) bool {
+		if out[i].label != out[j].label {
+			return out[i].label < out[j].label
+		}
+		return out[i].why < out[j].why
+	})
+	return out
+}
+
+// configArm is the second arm: a config key some part of whose value names a
+// label this shop routes on, read LIVE off config.yaml. `read` is what says
+// which part — `launch_share_label:`'s value is one label, `verify_labels:`'s
+// is a list of them, and `tier_by_label:`'s KEYS are the labels and its
+// values are tiers — so the arm asks the function that already knows rather
+// than modelling the three shapes here.
+//
+// Live is the property that keeps these from needing a code change per
+// instance, and it cuts both ways on purpose: an instance that verifies
+// `-l infra` closes has `infra` refused and `code` only because something
+// else registers it, while a shop configuring neither key has neither
+// refused. A compiled-in copy of the default would get the first instance
+// wrong in both directions.
+type configArm struct {
+	key  string
+	read func(*App) []string
+	why  string
+}
+
+// routes is this arm's Routes for one instance — for the refusal's union and
+// for the readers, which is the other half of why the arm exists. A site
+// that wants to ask a bead "do you carry the configured verify label" needs
+// a Route, and the arm is the only thing that can make one.
+//
+// An empty or blank value is no Route: `verify_labels: []` means verify-after
+// is off, not that the empty string routes.
+//
+// The KEY is composed into the why here rather than retyped into it, which
+// is the same rule the static arm follows from the other end (the label is
+// the value the site uses, never a string copied beside it): the arm names
+// its key once, and the refusal an operator reads says which config key took
+// the label without that sentence being able to drift from the key that was
+// actually read.
+func (c configArm) routes(a *App) []Route {
+	var out []Route
+	for _, l := range c.read(a) {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, Route{label: l, why: "it is `" + c.key + ":` in this instance's config, and " + c.why})
+		}
+	}
+	return out
+}
+
+// The three config arms. Each is a separate var so a reader can be had
+// directly (verifyLabelsArm.routes(a)), and the slice is a literal so the
+// ORDER is one declaration in one file rather than a property of gc's
+// initialization order.
+var (
+	// launchShareLabelArm is the one ranger-base-r2l4r measured: a bead
+	// carrying `launch_share_label:` is the launch share's class.
+	launchShareLabelArm = configArm{
+		key:  "launch_share_label",
+		read: func(a *App) []string { return []string{YamlGet(a.ConfigPath, "launch_share_label")} },
+		why:  "a bead carrying it is the launch share's class (launchshare.go)",
+	}
+
+	// verifyLabelsArm is the same shape and was never probed by that bead:
+	// a close carrying one of these is a close verify-after files a verify
+	// bead for, and the label also names that bead's lane (verifyLane).
+	verifyLabelsArm = configArm{
+		key:  "verify_labels",
+		read: (*App).verifyLabels,
+		why:  "a close carrying it is a close verify-after files a verify bead for, and it names that bead's lane (verifyafter.go)",
+	}
+
+	// tierByLabelArm is the member the hand table missed, and the proof the
+	// inversion was needed: found one day after that table landed, by one
+	// reading of it (ADR 0103 Context, ranger-base-2vqz7). BeadTier reads
+	// the key back off a bead's labels to pick the tier the seat is hired
+	// at, which is a routing decision by D2's own reason — and `adr` is on
+	// no shipped PID but the architect's, so on an instance that renames
+	// that PID the roster arm says nothing and `posse freeze adr` was
+	// accepted.
+	//
+	// The membership comes from tierByLabel() itself and not from a reading
+	// of its rule, so the fallback cannot drift: the configured keys when
+	// the key exists (even empty), else DefaultTierByLabel's. Two
+	// consequences a reader will look for —
+	//
+	//   - every KEY is a Route, including one whose value is not a valid
+	//     tier. BeadTier ignores such a value (TierOverride applies
+	//     ValidTier for the same reason), so the label decides nothing
+	//     today; it is still refused, because D4's rule is that every label
+	//     posse reads at all counts and the safe error is to refuse — and
+	//     because a typo'd tier is a thing somebody fixes, which would arm a
+	//     freeze on a label that then started routing.
+	//   - a key that is ALSO a static route keeps the STATIC reason, which
+	//     is the more specific of the two, because freezeRoutes reads the
+	//     static arm first. Two of the eight default keys are:
+	//     `architecture` is landedHealthLabel and `security` is
+	//     verifySkipSecurityLabel.
+	//
+	// Sorted because a map's range order is random and this arm is part of
+	// the table: nothing today reads it in order, and nothing should have to
+	// find out that it could not.
+	tierByLabelArm = configArm{
+		key:  "tier_by_label",
+		read: tierByLabelKeys,
+		why:  "BeadTier reads it back off the bead's labels to pick the model tier the seat is hired at (dispatch.go)",
+	}
+
+	configArms = []configArm{launchShareLabelArm, verifyLabelsArm, tierByLabelArm}
+)
+
+func tierByLabelKeys(a *App) []string {
+	byTier := a.tierByLabel()
+	out := make([]string, 0, len(byTier))
+	for l := range byTier {
+		out = append(out, l)
+	}
+	sort.Strings(out)
+	return out
+}
+
+// freezeKeyRoute is the fourth arm, and the one arm the refusal does not
+// read: the label a freeze is ARMED on. Every other arm answers "this label
+// routes, so it may not key a freeze"; this one answers "a freeze is keyed
+// on this label, so ask a bead whether it carries it" (ADR 0102 D3).
+//
+// ONLY ReadFreezes AND ITS READ-BACK BUILD ONE. It is not registered
+// anywhere, which is exactly what "not refused" means here — were it
+// registered, arming the second freeze would be refused by the first.
+func freezeKeyRoute(label string) Route {
+	return Route{label: label, why: "it is the label a freeze in force is armed on (ADR 0102 D3)"}
+}
+
+// routedRoutes is D2's union for one instance: the static arm then the
+// config arms, in that order and with no roster arm.
+//
+// The roster is the third arm and it is NOT here, for the reason
+// freezeRoutes states: its answer names a PID, which is the more useful
+// thing to say when both arms answer, so freezeRoutes asks it first and
+// separately. A caller that wants the whole union wants this plus
+// freezeRoutingPID.
+//
+// Static before config so a label that is both keeps the static reason, the
+// more specific of the two (tierByLabelArm's comment names the two that are).
+func routedRoutes(a *App) []Route {
+	out := sortedStaticRoutes()
+	for _, arm := range configArms {
+		out = append(out, arm.routes(a)...)
+	}
+	return out
+}

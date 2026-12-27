@@ -328,8 +328,8 @@ func TestQAEveryListReaderRefusesAZeroRowStore(t *testing.T) {
 		{"Ready", func() ([]BdIssue, error) { return bd.Ready(dir, "") }},
 		{"ListAll", func() ([]BdIssue, error) { return bd.ListAll(dir) }},
 		{"InProgress", func() ([]BdIssue, error) { return bd.InProgress(dir) }},
-		{"OpenLabeledAny", func() ([]BdIssue, error) { return bd.OpenLabeledAny(dir, "question") }},
-		{"AllLabeledAny", func() ([]BdIssue, error) { return bd.AllLabeledAny(dir, "merge-blocked") }},
+		{"OpenLabeledAny", func() ([]BdIssue, error) { return bd.OpenLabeledAny(dir, testRoute("question")) }},
+		{"AllLabeledAny", func() ([]BdIssue, error) { return bd.AllLabeledAny(dir, testRoute("merge-blocked")) }},
 		{"OpenIssues", func() ([]BdIssue, error) { return bd.OpenIssues(dir) }},
 	} {
 		issues, err := c.read()

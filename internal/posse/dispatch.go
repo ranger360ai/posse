@@ -3480,7 +3480,7 @@ fire:
 			// this loop's, which is the same reason OpenLabeledAny filters
 			// closed rows itself, and the shape ranger-base-nkjjg was filed on
 			// is a store class that silently drops the date bd was given.
-			if hasLabel(is.Labels, SettleQuestionLabel) {
+			if is.Labels.Has(SettleQuestionLabel) {
 				if (personaFilter == "" || is.Assignee == personaFilter) && !deferredNow(is.BdIssue, d.now()) {
 					d.skipf(skipQuestion, "– %-14s for the operator (question) — not dispatched\n", is.ID)
 				}
@@ -5307,6 +5307,23 @@ func (d *Dispatcher) envAtPhrase(session string) string {
 	return "rendered " + when + " " + by
 }
 
+// hasLabel is the plain string membership test, and ADR 0103 D1 says what it
+// is NOT: a reader of a bead's labels. Those go through BeadLabels.Has,
+// which takes a Route, so a routing site cannot ask about a label it has not
+// registered (labelroute.go).
+//
+// What is left for it is every label list that is not a bead's: a PID's
+// `labels:` frontmatter (freeze.go, launchshare.go), the roster matcher's
+// own matched set, and the label list a filer is BUILDING for a bead it is
+// about to create (verifyafter.go's freeze-label dedupe). None of those is a
+// label posse reads back off somebody else's bead, which is the whole of
+// what D2's refusal and D6a's copy are about.
+//
+// TWO BEAD-LABEL CALLERS ARE STILL HERE and they are ranger-base-grqp5's
+// (slice 2): the roster match at the head of this file's queue walk, and
+// LaunchShare.In. The compiler does not force them — a named slice is still
+// assignable to a []string parameter — which is exactly why ADR 0103's own
+// Consequences cut the migration across two beads and land D3's pin last.
 func hasLabel(labels []string, want string) bool {
 	for _, l := range labels {
 		if l == want {
@@ -6196,7 +6213,7 @@ func (d *Dispatcher) LaunchBead(is RepoIssue) (session string, err error) {
 	if !beadIDRe.MatchString(is.ID) {
 		return "", Die("refused: bead id %q is not a plain token", is.ID)
 	}
-	if hasLabel(is.Labels, SettleQuestionLabel) {
+	if is.Labels.Has(SettleQuestionLabel) {
 		return "", Die("%s is a question for the operator — not dispatched", is.ID)
 	}
 	// A FREEZE (ADR 0102 D3, and the other call site of D5's gate), beside
@@ -7137,8 +7154,10 @@ func (d *Dispatcher) commitQueue(is RepoIssue, persona string) {
 }
 
 // MergeBlockedLabel routes the merge-back handoff back into a code lane, and
-// is therefore also the listing the dedupe reads back.
-const MergeBlockedLabel = "code"
+// is therefore also the listing the dedupe reads back — a Route on both
+// counts (ADR 0103 D2).
+var MergeBlockedLabel = staticRoute("code",
+	"it routes the merge-back handoff and is the listing that handoff's dedupe reads back (dispatch.go, retire.go)")
 
 // discoveredFromMarkerPrefix opens the description line naming the bead a
 // filed bead came out of, and both sites that write one have their own
@@ -7246,7 +7265,7 @@ func noteMergeBlocked(bd Bd, dir, id, persona string, t *SessionTree, o MergeOut
 	filed, err := bd.Create(dir, BdNew{
 		Title:       title,
 		Assignee:    persona,
-		Labels:      []string{MergeBlockedLabel},
+		Labels:      labelsOf(MergeBlockedLabel),
 		Deps:        []string{"discovered-from:" + id},
 		Priority:    "1",
 		Actor:       "posse",

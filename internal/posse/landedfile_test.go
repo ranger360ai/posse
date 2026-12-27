@@ -179,7 +179,7 @@ func ldfCreateFields(assignee string) string {
 	if assignee != "" {
 		assignee = " -a " + assignee
 	}
-	return fmt.Sprintf("%s -l %s -p %d -t %s", assignee, landedFileLabel, landedFilePriority, landedFileType)
+	return fmt.Sprintf("%s -l %s -p %d -t %s", assignee, landedFileLabel.String(), landedFilePriority, landedFileType)
 }
 
 func ldfComments(t *testing.T, c *landedChecker, repo, id string) []BdComment {
@@ -219,7 +219,7 @@ func TestAGreenToRedTransitionFilesOneAttributedP1NamingEveryLandingInTheWindow(
 	if want := "main red at " + abbrevSHA(tree); is.Title != want {
 		t.Errorf("the bead is titled %q, want %q — D5 titles it for the TREE, which is the key the verdict is recorded against", is.Title, want)
 	}
-	if !hasLabel(is.Labels, landedFileLabel) {
+	if !is.Labels.Has(landedFileLabel) {
 		t.Errorf("the bead carries %v, want the %s lane (ADR 0088 D5)", is.Labels, landedFileLabel)
 	}
 	// `-t bug`, P1, and the assignee: the persona of the NEWEST landing in

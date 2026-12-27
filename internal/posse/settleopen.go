@@ -79,11 +79,17 @@ const (
 	// dedupe of record (see the muoo note above). The stuck bead's id
 	// follows it immediately, so a title scan needs no parser.
 	settleStuckPrefix = "settled open twice: "
+)
 
+// The two labels an escalation carries, as Routes (ADR 0103 D2) — each
+// registers itself, and the `why` beside it is what `posse freeze question`
+// prints when it refuses.
+var (
 	// SettleQuestionLabel is the label an escalation carries. `-l question`
 	// is the operator's lane — and it is also what keeps the escalation
 	// itself out of the queue: fireLoop refuses to dispatch a question.
-	SettleQuestionLabel = "question"
+	SettleQuestionLabel = staticRoute("question",
+		"it is the operator's lane and the rung a blocked seat escalates on — the fire loop and LaunchBead refuse to dispatch a bead carrying it, and governance G3 reads it back (settleopen.go, dispatch.go, govern.go)")
 
 	// SettleRiskLabel is the other label an ASK can carry: the REFUSE rung
 	// escalates a hard risk line with `-l risk` (the work prompt's own
@@ -91,7 +97,8 @@ const (
 	// or risk bead nobody has answered". It lives beside its sibling because
 	// the two are one surface to every reader that has to name them: G3 asks
 	// for both, and ADR 0102 D2's freeze refusal has to refuse both.
-	SettleRiskLabel = "risk"
+	SettleRiskLabel = staticRoute("risk",
+		"governance G3 reads it back beside `question` — an unanswered risk bead is a row on the attention surface (settleopen.go, govern.go)")
 )
 
 // settleOpenComment is the marker text for one settle-open. Both halves of
@@ -238,7 +245,7 @@ func (d *Dispatcher) escalateSettleOpen(p *pendingBead, settled, status string) 
 		qid, err = d.Bd.Create(p.is.Dir, BdNew{
 			Title:       settleStuckTitle(p.is.ID, p.persona, status),
 			Assignee:    d.App.CfgGet("operator", ""),
-			Labels:      []string{SettleQuestionLabel},
+			Labels:      labelsOf(SettleQuestionLabel),
 			Priority:    "1",
 			Actor:       VerifyActor,
 			Description: d.settleStuckBody(p, settled, status),

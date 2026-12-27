@@ -173,7 +173,7 @@ func TestSecondSettleOpenEscalatesAndBlocksTheBead(t *testing.T) {
 		t.Fatalf("want exactly one escalation, got %d: %v", len(qs), qs)
 	}
 	q := qs[0]
-	if ls, _ := q["labels"].([]any); len(ls) != 1 || ls[0] != SettleQuestionLabel {
+	if ls, _ := q["labels"].([]any); len(ls) != 1 || ls[0] != SettleQuestionLabel.String() {
 		t.Errorf("the escalation is not the operator's question: labels=%v", q["labels"])
 	}
 	desc, _ := q["description"].(string)

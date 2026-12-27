@@ -722,7 +722,7 @@ type fakeWallWatchStore struct {
 	now        func() time.Time
 }
 
-func (s *fakeWallWatchStore) OpenLabeledAny(dir string, labels ...string) ([]BdIssue, error) {
+func (s *fakeWallWatchStore) OpenLabeledAny(dir string, labels ...Route) ([]BdIssue, error) {
 	if s.readErr != nil {
 		return nil, s.readErr
 	}
@@ -774,7 +774,7 @@ func TestWallWatchFilesOneP1PerPathAndCommentsInsideTenMinutes(t *testing.T) {
 		t.Fatalf("first detection: filed=%q commented=%v err=%v", filed, commented, err)
 	}
 	is := st.issues[0]
-	if is.Priority != 1 || is.IssueType != "bug" || !reflect.DeepEqual(is.Labels, []string{"security"}) {
+	if is.Priority != 1 || is.IssueType != "bug" || len(is.Labels) != 1 || !is.Labels.Has(verifySkipSecurityLabel) {
 		t.Errorf("bead is P%d %s %v, want a P1 security bug", is.Priority, is.IssueType, is.Labels)
 	}
 	for _, want := range []string{"seat: a", settings.Path, "detached at: 2026-11-13T10:00:00Z", "killed: pids 10 11", wallWatchMarker(settings.Path)} {
@@ -957,9 +957,16 @@ func TestWallWatchBackstopActsOnADetachEvenWithTheWatcherAlive(t *testing.T) {
 // `-run 'TestWallWatchSeatOrphaned|TestWallWatchBackstop|TestWallWatchProcProbeLeaderParent|TestWallWatchLeaderLive'`
 // stayed green — 15 tests, ok 0.19s. Priority was the one third of the triple
 // a pin held (`Priority: "2"` red the kill arm).
+//
+// The label half reads through BeadLabels.Has against the Route the filer
+// itself uses (ADR 0103 D1), rather than DeepEqual against a `[]string{
+// "security"}` retyped here: a test that spells the label again is a test
+// that can disagree with the filer, which is the drift the registry exists
+// to remove. `len(is.Labels) != 1` keeps the "and nothing else" the DeepEqual
+// had.
 func wwBackstopBeadClass(t *testing.T, is BdIssue, what string) {
 	t.Helper()
-	if is.Priority != 1 || is.IssueType != "bug" || !reflect.DeepEqual(is.Labels, []string{"security"}) {
+	if is.Priority != 1 || is.IssueType != "bug" || len(is.Labels) != 1 || !is.Labels.Has(verifySkipSecurityLabel) {
 		t.Errorf("%s is P%d %s %v, want a P1 security bug — and `security` is the label fileWallWatchDetach's own dedupe reads back, so a bead without it is unrouted AND undeduped", what, is.Priority, is.IssueType, is.Labels)
 	}
 }

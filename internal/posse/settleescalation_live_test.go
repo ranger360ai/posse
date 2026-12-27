@@ -166,7 +166,7 @@ func TestLiveSettleEscalationBlocksTheStuckBead(t *testing.T) {
 	other := create("PROBE stuck (control)")
 	qWithEdge, err := d.Bd.Create(repo, BdNew{
 		Title:       settleStuckTitle(other, "ranger", "in_progress"),
-		Labels:      []string{SettleQuestionLabel},
+		Labels:      labelsOf(SettleQuestionLabel),
 		Deps:        []string{"discovered-from:" + other},
 		Priority:    "1",
 		Description: "y",

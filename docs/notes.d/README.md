@@ -14,6 +14,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-pnclw](ranger-base-pnclw.md) — G20 — the pulse carries a row while the constitution is unratified (ranger-base-pnclw) — 2026-12-27
 - [ranger-base-nmcu9](ranger-base-nmcu9.md) — ranger-base-nmcu9 — the seat records which posse rendered it — 2026-12-27
 - [ranger-base-fejz6](ranger-base-fejz6.md) — ranger-base-fejz6 — the push scan excludes what the destination advertises, and the regen operand is pinned — 2026-12-27
+- [ranger-base-c9a6b](ranger-base-c9a6b.md) — A routed label is a type now, not a table entry (ranger-base-c9a6b) — 2026-12-27
 - [ranger-base-b2zx9](ranger-base-b2zx9.md) — ranger-base-b2zx9 — a §3a skip's comment is also its dedupe key — 2026-12-27
 - [ranger-base-aabw9](ranger-base-aabw9.md) — G12 reads hook sightings: the third source (ranger-base-aabw9) — 2026-12-27
 - [ranger-base-a1n52](ranger-base-a1n52.md) — The hook-wall note says whose repos it named (ranger-base-a1n52) — 2026-12-27

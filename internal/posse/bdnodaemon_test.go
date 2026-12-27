@@ -83,7 +83,7 @@ func TestBdRunCarriesNoDaemonOnEveryVerb(t *testing.T) {
 		"ListAll":        func() { b.ListAll(dir) },
 		"Ready":          func() { b.Ready(dir, "an-actor") },
 		"InProgress":     func() { b.InProgress(dir) },
-		"OpenLabeledAny": func() { b.OpenLabeledAny(dir, "bug") },
+		"OpenLabeledAny": func() { b.OpenLabeledAny(dir, testRoute("bug")) },
 		"Blocked":        func() { b.Blocked(dir) },
 		"Comments":       func() { b.Comments(dir, "x-1") },
 		"CommentCount":   func() { b.CommentCount(dir, "x-1") },

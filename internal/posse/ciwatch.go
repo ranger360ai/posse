@@ -195,25 +195,35 @@ import (
 	"time"
 )
 
-const (
-	// DefaultCIWorkflow is config `ci_workflow:` when the key is absent —
-	// the workflow FILE NAME as `gh run list --workflow` takes it. A present
-	// but empty key turns ci-watch off, the way an empty `verify_labels:`
-	// turns verify-after off.
-	DefaultCIWorkflow = "ci.yml"
-
+// ci-watch's two labels, as Routes (ADR 0103 D2). CIRedLabel's own comment
+// used to say "it is not a routing label: nothing dispatches on it" — and
+// that sentence is the error ADR 0103 D4 settles. Nothing dispatches on it;
+// ci-watch READS IT BACK off a bead to decide whether it has already filed,
+// which is a decision posse makes about a bead, and freezing it would stop
+// that dedupe while the gate stayed red. Every label posse reads at all
+// counts.
+var (
 	// CIRedLabel is the label every bead this files carries, and therefore
-	// the dedupe query. It is not a routing label: nothing dispatches on it,
-	// and it exists so one `bd list --label-any` answers "is there already
+	// the dedupe query: one `bd list --label-any` answers "is there already
 	// an open one" without reading the whole store.
-	CIRedLabel = "ci-red"
+	CIRedLabel = staticRoute("ci-red",
+		"it is the ci-watch dedupe: the open bead carrying it is how ci-watch knows it has already filed, and verify-after reads it back too (ciwatch.go, verifyafter.go)")
 
 	// CIRedLane is the label that ROUTES the bead to a persona (agents.go
 	// `labels:`). It is `devops` because that is the harness's own shipped
 	// name for this lane — DefaultVerifyLabels already carries it — so a
 	// bead about a broken build lands where build breakage lands, with no
 	// new config key and no compiled-in persona name.
-	CIRedLane = "devops"
+	CIRedLane = staticRoute("devops",
+		"it is the lane ci-watch routes a red build into (ciwatch.go)")
+)
+
+const (
+	// DefaultCIWorkflow is config `ci_workflow:` when the key is absent —
+	// the workflow FILE NAME as `gh run list --workflow` takes it. A present
+	// but empty key turns ci-watch off, the way an empty `verify_labels:`
+	// turns verify-after off.
+	DefaultCIWorkflow = "ci.yml"
 
 	// ciScanLimit is how many runs one reading pulls. 100 is `gh`'s single
 	// page, so it is the largest window that costs one API call — and the
@@ -1614,7 +1624,7 @@ func (a *App) ciFile(bd Bd, dir string, st CIState, out, errw io.Writer) int {
 	id, err := bd.Create(dir, BdNew{
 		Title:       title,
 		Description: desc,
-		Labels:      []string{CIRedLabel, CIRedLane},
+		Labels:      labelsOf(CIRedLabel, CIRedLane),
 		// P1: while this is red, every bead branch's only gate is not a
 		// gate, so it is not one team's problem — it is the reason nothing
 		// else that lands today is verified.

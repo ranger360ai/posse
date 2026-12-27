@@ -673,7 +673,7 @@ func TestVerifySourceIDAdoptsAPreFixDescription(t *testing.T) {
 	// And through the index the pass actually consults, which is what turns
 	// the orphan into an adoption rather than a duplicate.
 	idx := verifiedSources([]BdIssue{{
-		ID: "ranger-base-vdc7", Description: preFix, Labels: []string{VerifyLabel},
+		ID: "ranger-base-vdc7", Description: preFix, Labels: labelsOf(VerifyLabel),
 	}})
 	if !idx["ranger-base-okbr"] {
 		t.Fatalf("verifiedSources did not index the pre-fix orphan: %v", idx)

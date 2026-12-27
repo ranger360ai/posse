@@ -2197,7 +2197,7 @@ func TestCIWatchFiledBeadCarriesItsContract(t *testing.T) {
 	}
 	// No commit message rides in: the bead is built from run metadata only.
 	call := strings.Join(cwBdCalls(t), "\n")
-	for _, want := range []string{"-l " + CIRedLabel + "," + CIRedLane, "-p 1", "-t bug", "--actor " + VerifyActor} {
+	for _, want := range []string{"-l " + CIRedLabel.String() + "," + CIRedLane.String(), "-p 1", "-t bug", "--actor " + VerifyActor} {
 		if !strings.Contains(call, want) {
 			t.Errorf("bd create argv missing %q:\n%s", want, call)
 		}
@@ -2258,7 +2258,7 @@ func TestCIWatchNeverAdoptsAClosedBead(t *testing.T) {
 	}
 	st := redState(1)
 	seeded := `[{"id":"x-1","title":"` + st.Title() + `",` +
-		`"status":"closed","labels":["` + CIRedLabel + `","` + CIRedLane + `"],` +
+		`"status":"closed","labels":["` + CIRedLabel.String() + `","` + CIRedLane.String() + `"],` +
 		`"description":` + strconv.Quote(ciMarker(st)+"\n"+ciStreakPrefix+"4 consecutive failed run(s)\n") + `}]`
 	if err := os.WriteFile(filepath.Join(repo, "fake-list-labeled.json"), []byte(seeded), 0o644); err != nil {
 		t.Fatal(err)
@@ -2315,7 +2315,7 @@ func TestCIWatchDoesNotRefileOverAnEpisodeASeatAlreadyClosed(t *testing.T) {
 	}
 	st := redState(1)
 	seeded := `[{"id":"d3dgd","title":"` + st.Title() + `",` +
-		`"status":"closed","labels":["` + CIRedLabel + `","` + CIRedLane + `"],` +
+		`"status":"closed","labels":["` + CIRedLabel.String() + `","` + CIRedLane.String() + `"],` +
 		`"description":` + strconv.Quote(st.Description()) + `}]`
 	if err := os.WriteFile(filepath.Join(repo, "fake-list-labeled.json"), []byte(seeded), 0o644); err != nil {
 		t.Fatal(err)
@@ -2383,7 +2383,7 @@ func TestCIWatchStaysSilentAfterAPrematureCloseOnAStillRedStreak(t *testing.T) {
 	}
 	st := redState(3)
 	seeded := `[{"id":"d3dgd","title":"` + st.Title() + `",` +
-		`"status":"closed","labels":["` + CIRedLabel + `","` + CIRedLane + `"],` +
+		`"status":"closed","labels":["` + CIRedLabel.String() + `","` + CIRedLane.String() + `"],` +
 		`"description":` + strconv.Quote(st.Description()) + `}]`
 	if err := os.WriteFile(filepath.Join(repo, "fake-list-labeled.json"), []byte(seeded), 0o644); err != nil {
 		t.Fatal(err)
@@ -2449,7 +2449,7 @@ func TestCIWatchFilesEvenWhenAnotherGatesCiRedBeadIsOpen(t *testing.T) {
 	repo := cwRepo(t, a)
 	other := CIState{Slug: "someone/else", Workflow: "ci.yml", Branch: "main"}
 	seeded := `[{"id":"x-9","title":"ci is red on main: ci.yml is failing in someone/else",` +
-		`"status":"open","labels":["` + CIRedLabel + `","` + CIRedLane + `"],` +
+		`"status":"open","labels":["` + CIRedLabel.String() + `","` + CIRedLane.String() + `"],` +
 		`"description":` + strconv.Quote(ciMarker(other)+"\nci-red streak: 3 consecutive failed run(s)\n") + `}]`
 	if err := os.WriteFile(filepath.Join(repo, "fake-list-labeled.json"), []byte(seeded), 0o644); err != nil {
 		t.Fatal(err)
@@ -2480,7 +2480,7 @@ func TestCIWatchAdoptsTheBeadAnEarlierLauncherFiled(t *testing.T) {
 	repo := cwRepo(t, a)
 	st := redState(9)
 	seeded := `[{"id":"x-9","title":"` + st.Title() + `",` +
-		`"status":"open","labels":["` + CIRedLabel + `","` + CIRedLane + `"],` +
+		`"status":"open","labels":["` + CIRedLabel.String() + `","` + CIRedLane.String() + `"],` +
 		`"description":` + strconv.Quote(ciMarker(st)+"\n"+ciStreakPrefix+"9 consecutive failed run(s)\n") + `}]`
 	if err := os.WriteFile(filepath.Join(repo, "fake-list-labeled.json"), []byte(seeded), 0o644); err != nil {
 		t.Fatal(err)

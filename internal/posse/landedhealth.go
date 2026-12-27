@@ -67,6 +67,15 @@ import (
 	"time"
 )
 
+// landedHealthLabel is the lane, as a Route (ADR 0103 D2): this is a finding
+// about the DESIGN's own numbers — a body that outgrew its bound, or a price
+// that wants reviewing — and D6.2 says the ceiling is where the design goes
+// back to architecture. D5's bead is `-l code` because a red main is a red
+// main; a judge that cannot answer is not. The handoff files under it and
+// reads it back to dedupe, which is what makes it routing.
+var landedHealthLabel = staticRoute("architecture",
+	"the landed-health handoff files under it and reads it back to dedupe (landedhealth.go)")
+
 const (
 	// landedQuietKey is D6.3's one new record: `<tree> <n>`, where n counts
 	// CONSECUTIVE judged runs that returned no answer and the tree is the
@@ -87,13 +96,6 @@ const (
 	// is for; two in a row is a pattern. The crossing this rule was written
 	// for was two of two.
 	landedQuietThreshold = 2
-
-	// landedHealthLabel is the lane: this is a finding about the DESIGN's
-	// own numbers — a body that outgrew its bound, or a price that wants
-	// reviewing — and D6.2 says the ceiling is where the design goes back to
-	// architecture. D5's bead is `-l code` because a red main is a red main;
-	// a judge that cannot answer is not.
-	landedHealthLabel = "architecture"
 
 	// landedHealthMarkerPrefix opens the one line that says this rule filed
 	// the bead, and it is DISTINCT from landedFileMarkerPrefix on purpose:
@@ -304,7 +306,7 @@ func (c *landedChecker) fileHealth(r landedRule, repo, tree, title, desc string)
 	id, err := c.bd.Create(repo, BdNew{
 		Title:       title,
 		Description: desc,
-		Labels:      []string{landedHealthLabel},
+		Labels:      labelsOf(landedHealthLabel),
 		Priority:    strconv.Itoa(landedFilePriority),
 		Type:        landedFileType,
 		Actor:       VerifyActor,

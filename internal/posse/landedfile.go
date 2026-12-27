@@ -63,13 +63,18 @@ import (
 	"strings"
 )
 
+// landedFileLabel is D5's lane for the bead this files, as a Route (ADR 0103
+// D2) — the handoff files under it and reads it back to dedupe, so it is
+// both halves of what makes a label routing. Hard-coded rather than config,
+// because D5 names it and because "code" is already this harness's shipped
+// lane label (DefaultVerifyLabels[0]) — a key nobody sets would be a second
+// spelling of the same default.
+var landedFileLabel = staticRoute("code",
+	"the landed-file handoff files under it and reads it back to dedupe (landedfile.go)")
+
 const (
-	// landedFileLabel, landedFileType and landedFilePriority are D5's three
-	// words for the bead it files: `-t bug` P1 `-l code`. Hard-coded rather
-	// than config, because D5 names them and because "code" is already this
-	// harness's shipped lane label (DefaultVerifyLabels[0]) — a key nobody
-	// sets would be a second spelling of the same default.
-	landedFileLabel    = "code"
+	// landedFileType and landedFilePriority are the other two of D5's three
+	// words for that bead: `-t bug` P1 `-l code`.
 	landedFileType     = "bug"
 	landedFilePriority = 1
 
@@ -275,7 +280,7 @@ func (c *landedChecker) openStretchBead(r landedRule, repo, base string) (BdIssu
 // different lane and a different marker (landedhealth.go), and the only
 // thing worth keeping in step between the two is this: which bead counts
 // when there are several, and what "carries the marker" means.
-func (c *landedChecker) openMarkedBead(label, repo, marker string) (BdIssue, error) {
+func (c *landedChecker) openMarkedBead(label Route, repo, marker string) (BdIssue, error) {
 	open, err := c.bd.OpenLabeledAny(repo, label)
 	if err != nil {
 		return BdIssue{}, err
@@ -341,7 +346,7 @@ func (c *landedChecker) fileRed(r landedRule, repo, base, tip, tree, had string,
 	id, err := c.bd.Create(repo, BdNew{
 		Title:       title,
 		Description: desc,
-		Labels:      []string{landedFileLabel},
+		Labels:      labelsOf(landedFileLabel),
 		Assignee:    assignee,
 		Priority:    strconv.Itoa(landedFilePriority),
 		Type:        landedFileType,

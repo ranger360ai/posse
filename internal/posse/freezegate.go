@@ -62,8 +62,8 @@ import (
 // empty parent list.
 type freezeGraph struct {
 	err     error
-	labels  map[string][]string // id -> its labels, for every id the read held
-	parents map[string][]string // id -> its DIRECT discovered-from parents
+	labels  map[string]BeadLabels // id -> its labels, for every id the read held
+	parents map[string][]string   // id -> its DIRECT discovered-from parents
 }
 
 // FreezeScope is a reading of the freezes in force, applied through the
@@ -149,13 +149,13 @@ func (s *FreezeScope) Freeze(label string) Freeze {
 // set rather than "is it frozen, and under what". Nil for a scope over no
 // freeze, and nil — never an empty non-nil slice — for a bead carrying none,
 // so "is this group frozen" is a len() and nothing else.
-func (s *FreezeScope) FrozenLabels(labels []string) []string {
+func (s *FreezeScope) FrozenLabels(labels BeadLabels) []string {
 	if s == nil {
 		return nil
 	}
 	var out []string
 	for _, f := range s.freezes {
-		if hasLabel(labels, f.Label) {
+		if labels.Has(f.route) {
 			out = append(out, f.Label)
 		}
 	}
@@ -171,7 +171,7 @@ func (s *FreezeScope) FrozenLabels(labels []string) []string {
 // one order. It allocates nothing on the path that matters — a scope over no
 // freeze returns before FrozenBy ever asks, and a bead carrying no frozen
 // label appends nothing.
-func (s *FreezeScope) frozenLabel(labels []string) string {
+func (s *FreezeScope) frozenLabel(labels BeadLabels) string {
 	if ls := s.FrozenLabels(labels); len(ls) > 0 {
 		return ls[0]
 	}
@@ -183,7 +183,7 @@ func (s *FreezeScope) graph(dir string) *freezeGraph {
 	if g, ok := s.graphs[dir]; ok {
 		return g
 	}
-	g := &freezeGraph{labels: map[string][]string{}, parents: map[string][]string{}}
+	g := &freezeGraph{labels: map[string]BeadLabels{}, parents: map[string][]string{}}
 	rows, err := s.bd.Lineage(dir)
 	if err != nil {
 		g.err = err
@@ -236,7 +236,7 @@ func (s *FreezeScope) ReadFailed(dir string) error { return s.graph(dir).err }
 //
 // It never walks past one hop, and the shape of the loop is why — there is no
 // recursion to delete and no depth to get wrong.
-func (s *FreezeScope) FrozenBy(dir, id string, labels []string) (label, viaParent string, held bool) {
+func (s *FreezeScope) FrozenBy(dir, id string, labels BeadLabels) (label, viaParent string, held bool) {
 	if !s.InForce() {
 		return "", "", false
 	}

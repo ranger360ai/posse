@@ -126,13 +126,13 @@ func TestQAListAndReadyFakesAreNotOneFake(t *testing.T) {
 			"a-1 must stay and a-2 must go, got %v "+
 			"(if a-1 is missing, `list` has been given `ready`'s dispatch half)", got)
 	}
-	if got := ids(bd.OpenLabeledAny(repo, "merge-back")); !eq(got, []string{"a-1"}) {
+	if got := ids(bd.OpenLabeledAny(repo, testRoute("merge-back"))); !eq(got, []string{"a-1"}) {
 		t.Errorf("the labelled open query is the same default filter, got %v", got)
 	}
 	// And `--all` is the override, so the closed row is reachable exactly one
 	// way. A fake that answered these two the same would make the merge-back
 	// dedupe's two queries indistinguishable.
-	if got := ids(bd.AllLabeledAny(repo, "merge-back")); !eq(got, []string{"a-1", "a-2"}) {
+	if got := ids(bd.AllLabeledAny(repo, testRoute("merge-back"))); !eq(got, []string{"a-1", "a-2"}) {
 		t.Errorf("--all overrides the default filter and must show the closed row, got %v", got)
 	}
 }

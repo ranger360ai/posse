@@ -383,14 +383,14 @@ func TestWriteFreezeRefusesALabelPosseItselfRoutesOrClassifiesOn(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct{ label, names string }{
 		// The five the bead measured.
-		{SettleQuestionLabel, "operator's lane"},
-		{SettleRiskLabel, "governance G3"},
+		{SettleQuestionLabel.String(), "operator's lane"},
+		{SettleRiskLabel.String(), "governance G3"},
 		{ClassDebt, "bead CLASS"},
-		{VulnPrivateLabel, "withholds"},
+		{VulnPrivateLabel.String(), "withholds"},
 		{"project", "launch_share_label:"},
 		// And the two that escaped with them unprobed: ci-watch's dedupe
 		// label, and `verify_labels:` read from config.
-		{CIRedLabel, "ci-watch dedupe"},
+		{CIRedLabel.String(), "ci-watch dedupe"},
 		{"infra", "verify_labels:"},
 	} {
 		t.Run(tc.label, func(t *testing.T) {

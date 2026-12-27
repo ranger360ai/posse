@@ -482,16 +482,16 @@ func bdStdoutError(stdout []byte) string {
 }
 
 type BdIssue struct {
-	ID          string    `json:"id"`
-	Title       string    `json:"title"`
-	Description string    `json:"description"`
-	Status      string    `json:"status"`
-	Priority    int       `json:"priority"`
-	IssueType   string    `json:"issue_type"`
-	Assignee    string    `json:"assignee"`
-	Labels      []string  `json:"labels"`
-	Created     time.Time `json:"created_at"`
-	Updated     time.Time `json:"updated_at"`
+	ID          string     `json:"id"`
+	Title       string     `json:"title"`
+	Description string     `json:"description"`
+	Status      string     `json:"status"`
+	Priority    int        `json:"priority"`
+	IssueType   string     `json:"issue_type"`
+	Assignee    string     `json:"assignee"`
+	Labels      BeadLabels `json:"labels"`
+	Created     time.Time  `json:"created_at"`
+	Updated     time.Time  `json:"updated_at"`
 	// Scorecard fields (rangerhq-h2c). CreatedBy is the bd actor at create
 	// time — a persona's name when it filed the bead from its session.
 	CreatedBy   string     `json:"created_by"`
@@ -637,6 +637,17 @@ const (
 	ClassUnclassified = "unclassified"
 )
 
+// classDebtRoute is `debt` as a Route (ADR 0103 D2) — the one of the four
+// class names that is read off a bead's LABELS rather than off its
+// issue_type, which is what makes it routing and the other three not.
+//
+// The class name stays a const because that is a different domain: it is the
+// string the pulse line, the scorecard's columns and verify-after's class
+// switch compare against, none of which is a bead label at all. The Route is
+// derived FROM that const, so the two cannot drift — a rename moves both.
+var classDebtRoute = staticRoute(ClassDebt,
+	"it is a bead CLASS: BeadClass reads it off the labels, so every census and the shop pulse line count a bead carrying it as debt (beads.go)")
+
 // BeadClasses is the REPORTING order, and it is the one the shop pulse line
 // spells (`open 19F/59B/52D/13U`), so an eye moving from the line to the
 // scorecard's table does not have to re-map the columns. It is deliberately
@@ -653,10 +664,8 @@ func BeadClass(is BdIssue) string {
 	case ClassBug:
 		return ClassBug
 	}
-	for _, l := range is.Labels {
-		if strings.TrimSpace(l) == ClassDebt {
-			return ClassDebt
-		}
+	if is.Labels.Has(classDebtRoute) {
+		return ClassDebt
 	}
 	return ClassUnclassified
 }
@@ -937,9 +946,9 @@ type BdEdge struct {
 // and its edges. Three fields of the row and not BdIssue's twenty, because
 // this read's whole subject is the graph — see Lineage.
 type BdLineageRow struct {
-	ID     string   `json:"id"`
-	Labels []string `json:"labels"`
-	Edges  []BdEdge `json:"dependencies"`
+	ID     string     `json:"id"`
+	Labels BeadLabels `json:"labels"`
+	Edges  []BdEdge   `json:"dependencies"`
 }
 
 // Lineage is every bead in the store WITH ITS EDGES — `bd list --all --json`,
@@ -1089,11 +1098,11 @@ func (b Bd) InProgress(dir string) ([]BdIssue, error) {
 // apply BEFORE this filter runs, so on the keep-closed store it would be
 // spent on rows about to be dropped — the reason this stays uncapped rather
 // than merely paged.
-func (b Bd) OpenLabeledAny(dir string, labels ...string) ([]BdIssue, error) {
+func (b Bd) OpenLabeledAny(dir string, labels ...Route) ([]BdIssue, error) {
 	if len(labels) == 0 {
 		return nil, nil
 	}
-	issues, err := b.listIssues(dir, "list", "--label-any", strings.Join(labels, ","), "--json", "--limit", "0")
+	issues, err := b.listIssues(dir, "list", "--label-any", strings.Join(labelsOf(labels...), ","), "--json", "--limit", "0")
 	if err != nil {
 		return nil, err
 	}
@@ -1148,11 +1157,11 @@ func (b Bd) OpenIssues(dir string) ([]BdIssue, error) {
 // --limit 0 for the reason Ready carries it and for a sharper one here:
 // bd's default cap is 50 and the closed rows are the old ones, so a capped
 // page of `--all` is exactly the page with the verdicts missing.
-func (b Bd) AllLabeledAny(dir string, labels ...string) ([]BdIssue, error) {
+func (b Bd) AllLabeledAny(dir string, labels ...Route) ([]BdIssue, error) {
 	if len(labels) == 0 {
 		return nil, nil
 	}
-	return b.listIssues(dir, "list", "--all", "--label-any", strings.Join(labels, ","), "--json", "--limit", "0")
+	return b.listIssues(dir, "list", "--all", "--label-any", strings.Join(labelsOf(labels...), ","), "--json", "--limit", "0")
 }
 
 // BdBlocked is one row of `bd blocked --json`: an issue that is not in

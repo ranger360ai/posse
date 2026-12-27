@@ -367,7 +367,7 @@ func closedVerdict(t *testing.T, repo, title string, when time.Time) {
 	t.Helper()
 	writeJSON(t, repo, "fake-list-labeled.json", []map[string]any{{
 		"id": "v-1", "title": title, "status": "closed",
-		"labels":    []string{MergeBlockedLabel},
+		"labels":    labelsOf(MergeBlockedLabel),
 		"closed_at": when.Format(time.RFC3339),
 	}})
 }
@@ -482,7 +482,7 @@ func TestPriorMergeBlockedPrefersOpenThenTheLatestVerdict(t *testing.T) {
 	old := time.Now().Add(-2 * time.Hour)
 	recent := time.Now().Add(-1 * time.Hour)
 	row := func(id, status string, closed *time.Time, ttl string) map[string]any {
-		r := map[string]any{"id": id, "title": ttl, "status": status, "labels": []string{MergeBlockedLabel}}
+		r := map[string]any{"id": id, "title": ttl, "status": status, "labels": labelsOf(MergeBlockedLabel)}
 		if closed != nil {
 			r["closed_at"] = closed.Format(time.RFC3339)
 		}

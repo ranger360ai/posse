@@ -63,6 +63,13 @@ type Freeze struct {
 	By      string
 	At      string
 	Why     string
+	// route is this freeze's key as a Route — ADR 0103 D2's fourth arm, the
+	// one the refusal does not read, because the label a freeze is armed on
+	// is precisely the label the GATE then asks beads about (D3). It is
+	// unexported and set only where the freeze is read off disk, which is
+	// what makes ReadFreezes its only constructor: a Freeze that is not
+	// Present carries none, and nothing else in this shop can mint one.
+	route Route
 }
 
 // ValidFreezeLabel reports whether a label may key a freeze.
@@ -100,133 +107,28 @@ func ValidFreezeLabel(label string) bool { return ValidName(label) }
 // vulnerability. That is "stopping a lane", which D2's own last sentence
 // says this ADR does not provide.
 //
-// So the roster walk is one arm and freezeRoutedLabels is the other. Order:
+// So the roster walk is one arm and the Route registry is the other. Order:
 // the roster first, because the PID is the more useful thing to say when
 // both answer ("pick another label" is useless without which lane took this
 // one), and because the code arm's answer for a label like `code` would name
 // one of several sites.
+//
+// THE SECOND ARM USED TO BE A HAND-KEPT TABLE (`freezeRoutedLabels`), and it
+// is the registry now — ADR 0103 D2, ranger-base-c9a6b. Nothing here derives
+// the membership and nothing needs to: a routing site cannot ask a bead
+// about a label without a Route, and getting a Route registers the label
+// (labelroute.go). The table that was here went one day before one reading
+// of it found a member it had missed, which is what the inversion is for.
 func freezeRoutes(a *App, label string) string {
 	if pid, lanes := freezeRoutingPID(a, label); pid != "" {
 		return fmt.Sprintf("the %s PID carries it (labels: %s)", pid, lanes)
 	}
-	for _, r := range freezeRoutedLabels(a) {
+	for _, r := range routedRoutes(a) {
 		if r.label == label {
-			return r.where
+			return r.why
 		}
 	}
 	return ""
-}
-
-// freezeRoutedLabel is one label this shop reads back off a bead, and the
-// site that reads it.
-type freezeRoutedLabel struct{ label, where string }
-
-// freezeRoutedLabels is every label posse itself routes or classifies on,
-// PID frontmatter aside.
-//
-// Every entry is the IDENTIFIER the routing site uses, or the config key it
-// is read from — never a string retyped here. That is the whole of what
-// keeps this table from disagreeing with the code it describes: a rename or
-// a changed value moves both at once, and the config arms are read live, so
-// an instance that verifies `-l infra` closes or splits its ration on
-// `-l project` has those labels refused without anybody editing posse.
-//
-// What this CANNOT see, said plainly because the last version of D2's rule
-// was also narrower than it looked: a routing label ADDED tomorrow. Nothing
-// here derives the membership — the candidates are string constants and bare
-// literals spread over a dozen files, with no syntax that separates a bead
-// label from any other token, so the obvious censuses (name ends in
-// `Label`/`Lane`; the arguments of the three read-back functions) each need
-// more hand-written exemptions than they catch, which is the drift this
-// comment would be guarding against wearing a second hat. The debt is filed
-// as ranger-base-u376z, with the three denominators and why each was
-// rejected. Until it is paid, a reader who adds a label the shop decides on
-// adds it here.
-//
-// It is being paid by inversion rather than by a fourth census: ADR 0103
-// makes a routed label a `Route` built only by a registered arm, so getting
-// one registers the label and this list goes away (D2; the slice is
-// ranger-base-c9a6b). What proved the inversion was needed is the
-// `tier_by_label:` arm at the foot of this function — a member found one day
-// after the hand table landed, by one reading of it.
-func freezeRoutedLabels(a *App) []freezeRoutedLabel {
-	out := []freezeRoutedLabel{
-		// Carried by no PID in this shop — the five that escaped, plus
-		// `ci-red`, which escaped with them and the bead did not probe.
-		{SettleQuestionLabel, "it is the operator's lane and the rung a blocked seat escalates on — the fire loop and LaunchBead refuse to dispatch a bead carrying it, and governance G3 reads it back (settleopen.go, dispatch.go, govern.go)"},
-		{SettleRiskLabel, "governance G3 reads it back beside `question` — an unanswered risk bead is a row on the attention surface (settleopen.go, govern.go)"},
-		{ClassDebt, "it is a bead CLASS: BeadClass reads it off the labels, so every census and the shop pulse line count a bead carrying it as debt (beads.go)"},
-		{VulnPrivateLabel, "it is what withholds a bead from a public rendering, and it is an always-verify label (vulnprivate.go, verifyafter.go)"},
-		{CIRedLabel, "it is the ci-watch dedupe: the open bead carrying it is how ci-watch knows it has already filed, and verify-after reads it back too (ciwatch.go, verifyafter.go)"},
-		{CIRedLane, "it is the lane ci-watch routes a red build into (ciwatch.go)"},
-
-		// Lane labels a PID carries in the shipped roster and in this one,
-		// so the walk above already refuses them today. They are here
-		// because posse's OWN code reads them back, which does not depend on
-		// a roster: an instance whose PIDs are named differently still has
-		// verify-after, merge-back and the landed-file handoff reading these.
-		{VerifyLabel, "verify-after reads it back to tell a verify bead from the closes it answers (verifyafter.go)"},
-		{verifySkipSecurityLabel, "it is an always-verify label and the wall-watch handoff's dedupe (verifyafter.go, wallwatch.go)"},
-		{MergeBlockedLabel, "it routes the merge-back handoff and is the listing that handoff's dedupe reads back (dispatch.go, retire.go)"},
-		{landedFileLabel, "the landed-file handoff files under it and reads it back to dedupe (landedfile.go)"},
-		{landedHealthLabel, "the landed-health handoff files under it and reads it back to dedupe (landedhealth.go)"},
-	}
-
-	// The CONFIG arms, read live. There are three; these are the first two.
-	// `launch_share_label:` is the one the bead measured; `verify_labels:`
-	// is the same shape and was never probed. Both already refuse a label
-	// that is a §4 lane on their own (LaunchShareFor's dormant arm), which
-	// is this rule from the other end.
-	if l := strings.TrimSpace(YamlGet(a.ConfigPath, "launch_share_label")); l != "" {
-		out = append(out, freezeRoutedLabel{l, "it is `launch_share_label:` in config.yaml — a bead carrying it is the launch share's class (launchshare.go)"})
-	}
-	for _, l := range a.verifyLabels() {
-		if l = strings.TrimSpace(l); l != "" {
-			out = append(out, freezeRoutedLabel{l, "it is a `verify_labels:` label — a close carrying it is a close verify-after files a verify bead for, and it names that bead's lane (verifyafter.go)"})
-		}
-	}
-
-	// The THIRD config arm, and the proof of what the paragraph above says
-	// this table cannot see: `tier_by_label:` was missed, and it was found
-	// one day after the table landed, by one reading (ADR 0103 Context,
-	// ranger-base-2vqz7). BeadTier reads it back off the bead's labels to
-	// pick the tier a seat is hired at — a real routing decision, and on an
-	// instance that ships no PID carrying `adr` the roster walk above says
-	// nothing about it, so `posse freeze adr` was accepted.
-	//
-	// The membership comes from tierByLabel() itself rather than from a
-	// reading of its rule, so the fallback cannot drift: the configured keys
-	// when the key exists (even empty), else DefaultTierByLabel's. Two
-	// consequences a reader will look for —
-	//
-	//   - every KEY is here, including one whose value is not a valid tier.
-	//     BeadTier ignores such a value (ValidTier), so the label decides
-	//     nothing today; it is still refused, because D4's rule is that
-	//     every label posse reads at all counts and the safe error is to
-	//     refuse — and because a typo'd tier is a thing somebody fixes,
-	//     which would arm a freeze on a label that then started routing.
-	//   - a key that is ALSO a static entry above is matched by that entry
-	//     first and keeps its reason, which is the more specific of the
-	//     two. Two of the eight default keys are: `architecture` is
-	//     landedHealthLabel and `security` is verifySkipSecurityLabel, so
-	//     both were refused before this arm existed and are refused by it
-	//     whatever `tier_by_label:` says.
-	//
-	// Sorted because a map's range order is random and this slice is the
-	// table: nothing today reads it in order, and nothing should have to
-	// find out that it could not.
-	byTier := a.tierByLabel()
-	tierKeys := make([]string, 0, len(byTier))
-	for l := range byTier {
-		if l = strings.TrimSpace(l); l != "" {
-			tierKeys = append(tierKeys, l)
-		}
-	}
-	sort.Strings(tierKeys)
-	for _, l := range tierKeys {
-		out = append(out, freezeRoutedLabel{l, "it is a `tier_by_label:` key — BeadTier reads it back off the bead's labels to pick the model tier the seat is hired at (dispatch.go)"})
-	}
-	return out
 }
 
 // freezeRoutingPID answers which persona's `labels:` carries this label, and
@@ -340,6 +242,7 @@ func readFreezeFile(path, label string) Freeze {
 		By:      YamlGet(path, "by"),
 		At:      YamlGet(path, "at"),
 		Why:     YamlGet(path, "why"),
+		route:   freezeKeyRoute(label),
 	}
 }
 

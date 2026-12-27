@@ -130,6 +130,15 @@ denominator tried needs more hand-written exemptions than it catches, which
 is ADR 0098 D4's objection wearing the other hat. That is said in the table's
 own comment and filed as debt rather than left to be rediscovered.
 
+That debt is paid and the table is gone (ADR 0103 D1-D2,
+ranger-base-c9a6b, 2026-12-27). The second arm is a REGISTRY now, not a
+list: a label posse reads back off a bead is a `Route`, a `Route` comes only
+from a registered arm, and getting one registers the label, so there is
+nothing to keep in step by hand (`internal/posse/labelroute.go`). The
+refusal is still `freezeRoutes` and still names WHERE; only the membership
+moved. A reader who comes here looking for `freezeRoutedLabels` should read
+that file.
+
 One sentence of the Realized note above was also wrong and is corrected in
 it: the coordinator arm was argued on `question`, and `question` is not a
 coordinator label in this shop — the coordinator's `labels:` here is

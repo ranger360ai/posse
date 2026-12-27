@@ -119,6 +119,36 @@ import (
 	"time"
 )
 
+// The two labels verify-after reads back off a bead, as Routes (ADR 0103 D2).
+var (
+	// VerifyLabel is the label a verify bead carries — and therefore the
+	// label whose presence on a dependent means one already exists.
+	VerifyLabel = staticRoute("qa",
+		"verify-after reads it back to tell a verify bead from the closes it answers (verifyafter.go)")
+
+	// verifySkipSecurityLabel is one half of §3a condition 1, the labels
+	// that ALWAYS verify whatever the close shipped; VulnPrivateLabel is
+	// the other. A vuln-private close's notes are exactly where a public
+	// tree leaks a hole that is still open (AGENTS.md, "A public commit
+	// message or notes fragment"), so "it was only prose" is the one claim
+	// that must not buy a skip there.
+	//
+	// `security` has no other constant in this tree — it is a lane label
+	// personas type, read by name in dispatch.go's tier table and gates.go's
+	// where-hints — so it is spelled here, and the OTHER site that routes on
+	// it borrows this one: wall-watch files its findings under this label
+	// and lists the open beads carrying it to dedupe (wallwatch.go, four
+	// sites). It spelled `"security"` BARE beside this constant for as long
+	// as both existed, which ADR 0103 names as its own Context — and that
+	// bare spelling is now impossible rather than discouraged, because the
+	// listing takes a Route and a string constant cannot become one. The two
+	// remaining bare spellings are not bead-label reads of this kind:
+	// dispatch.go's is a map KEY in a default table (and is a registered
+	// config arm of its own, labelroute.go), gates.go's is a hint set.
+	verifySkipSecurityLabel = staticRoute("security",
+		"it is an always-verify label and the wall-watch handoff's dedupe (verifyafter.go, wallwatch.go)")
+)
+
 // DefaultVerifyLabels is config `verify_labels:` when the key is absent —
 // the two labels whose closes are claims about working software. A present
 // but empty key turns verify-after off.
@@ -222,36 +252,12 @@ const (
 	// enable, put `verify_skip: prose` in the instance config."
 	DefaultVerifySkip = VerifySkipOff
 
-	// verifySkipSecurityLabel is one half of §3a condition 1, the labels
-	// that ALWAYS verify whatever the close shipped; VulnPrivateLabel is
-	// the other. A vuln-private close's notes are exactly where a public
-	// tree leaks a hole that is still open (AGENTS.md, "A public commit
-	// message or notes fragment"), so "it was only prose" is the one claim
-	// that must not buy a skip there.
-	//
-	// `security` has no constant of its own in this tree — it is a lane
-	// label personas type, read by name in dispatch.go's tier table and
-	// gates.go's where-hints — so it is spelled here beside the one that
-	// does, and the OTHER site that routes on it borrows this one:
-	// wall-watch files its findings under this label and lists the open
-	// beads carrying it to dedupe (wallwatch.go, four sites). It spelled
-	// `"security"` bare beside this constant for as long as both existed,
-	// which ADR 0103 names as its own Context — the registry it argues for
-	// is wanted because a bare string read never has to go through one.
-	// The two remaining bare spellings are not bead-label reads of this
-	// kind: dispatch.go's is a map KEY in a default table (and is now a
-	// routed-label arm of its own, freeze.go), gates.go's is a hint set.
-	verifySkipSecurityLabel = "security"
-
 	// DefaultVerifyAssignee is config `verify_assignee:` when unset: nobody.
 	// The harness ships no crew, so it cannot know which persona verifies —
 	// a compiled-in name files at a persona a fresh instance does not have.
 	// Unassigned is the honest default: the bead is filed, it is ready, and
 	// whoever verifies claims it. `verify_assignee:` is the only source.
 	DefaultVerifyAssignee = ""
-	// VerifyLabel is the label a verify bead carries — and therefore the
-	// label whose presence on a dependent means one already exists.
-	VerifyLabel = "qa"
 	// VerifyActor is the bd audit actor for beads the harness itself files,
 	// so `created_by` distinguishes them from a persona's own work.
 	VerifyActor = "posse"
@@ -354,7 +360,7 @@ const (
 func verifiedSources(issues []BdIssue) map[string]bool {
 	out := map[string]bool{}
 	for _, is := range issues {
-		if !hasLabel(is.Labels, VerifyLabel) {
+		if !is.Labels.Has(VerifyLabel) {
 			continue
 		}
 		for _, id := range verifySourceIDs(is.Description) {
@@ -399,6 +405,10 @@ func verifySourceID(desc string) string {
 	return ""
 }
 
+// verifyLabels is config `verify_labels:` else the default. Its one reader
+// is verifyLabelsArm's `read` (labelroute.go) — ADR 0103 D2 says a Route for
+// a live config value comes only from its arm, so this answers the arm and
+// the arm answers everybody else.
 func (a *App) verifyLabels() []string {
 	if yamlHasKey(a.ConfigPath, "verify_labels") {
 		return YamlList(a.ConfigPath, "verify_labels")
@@ -487,7 +497,11 @@ func (a *App) verifySkip(errw io.Writer) string {
 // the pass: every repo in it is answered by the same rule, and a config typo
 // is named once rather than once per repo.
 type verifyPolicy struct {
-	Labels   []string
+	// Labels is `verify_labels:` as Routes, off the registry's own arm
+	// (ADR 0103 D2, verifyLabelsArm) — a close carrying one of these is a
+	// close this files a verify bead for, which is a label read back off a
+	// bead and so may not key a freeze.
+	Labels   []Route
 	Batch    int
 	MaxAge   time.Duration
 	ChainMax int
@@ -567,7 +581,7 @@ func writeVerifyWatermark(p string, t time.Time) error {
 // bead. Per REPO the bill is smaller again: one pass reads any one bead's
 // edges once however many candidates' walks reach it (verifyChainWalk).
 func (a *App) VerifyAfter(bd Bd, dirs []string, out, errw io.Writer) int {
-	pol := verifyPolicy{Labels: a.verifyLabels()}
+	pol := verifyPolicy{Labels: verifyLabelsArm.routes(a)}
 	if len(pol.Labels) == 0 {
 		return 0 // config says off
 	}
@@ -616,10 +630,10 @@ func (a *App) verifyAfterRepo(bd Bd, dir string, pol verifyPolicy, out, errw io.
 		if !seeded || !is.ClosedAt.After(mark) {
 			continue
 		}
-		if hasLabel(is.Labels, VerifyLabel) {
+		if is.Labels.Has(VerifyLabel) {
 			continue // a verify bead is not itself verified — that is a loop
 		}
-		if !hasAnyLabel(is.Labels, pol.Labels) {
+		if !is.Labels.HasAny(pol.Labels...) {
 			continue
 		}
 		// A rejected close is not a claim about working software, and the
@@ -674,7 +688,7 @@ func (a *App) verifyAfterRepo(bd Bd, dir string, pol verifyPolicy, out, errw io.
 		// commits naming it, and the verify bead is filed exactly as for
 		// any other close. Label first, then the git call, so only a ci-red
 		// bead pays for it.
-		if hasLabel(is.Labels, CIRedLabel) {
+		if is.Labels.Has(CIRedLabel) {
 			trail, err := gitCommitsFor(dir, is.ID)
 			switch {
 			case err != nil:
@@ -997,7 +1011,7 @@ func (a *App) verifyAlreadyFiled(bd Bd, dir string, is BdIssue, already map[stri
 		return false, err
 	}
 	for _, d := range deps {
-		if hasLabel(d.Labels, VerifyLabel) {
+		if d.Labels.Has(VerifyLabel) {
 			return true, nil
 		}
 	}
@@ -1347,7 +1361,7 @@ func (w *verifyChainWalk) rounds(id string, depth int, seen map[string]bool) ([]
 		if d.DependencyType != discoveredFromDepType || !beadIDRe.MatchString(d.ID) || seen[d.ID] {
 			continue
 		}
-		if is, known := w.byID[d.ID]; known && hasLabel(is.Labels, VerifyLabel) {
+		if is, known := w.byID[d.ID]; known && is.Labels.Has(VerifyLabel) {
 			parent, q = d.ID, is
 			break
 		}
@@ -1520,7 +1534,7 @@ func (a *App) fileVerifyChainStop(bd Bd, dir string, is BdIssue, hops []verifyCh
 	qid, err := bd.Create(dir, BdNew{
 		Title:       title,
 		Description: desc,
-		Labels:      []string{SettleQuestionLabel},
+		Labels:      labelsOf(SettleQuestionLabel),
 		Assignee:    a.CfgGet("operator", ""),
 		// As urgent as the close it stands in for, which is how
 		// fileVerifyBead prices a verify bead: the escalation replaces that
@@ -1793,16 +1807,16 @@ func verifyTrailer(lane string) string {
 // the fallbacks below are for a direct caller only, and they answer with
 // the configured lane rather than inventing a name.
 func (a *App) verifyLane(group []BdIssue) string {
-	labels := a.verifyLabels()
-	for _, l := range labels {
+	routes := verifyLabelsArm.routes(a)
+	for _, r := range routes {
 		for _, is := range group {
-			if hasLabel(is.Labels, l) {
-				return l
+			if is.Labels.Has(r) {
+				return r.String()
 			}
 		}
 	}
-	if len(labels) > 0 {
-		return labels[0]
+	if len(routes) > 0 {
+		return routes[0].String()
 	}
 	return DefaultVerifyLabels[0]
 }
@@ -1839,7 +1853,7 @@ func verifyClassRank(class string) int {
 // would make the operator's numbers lie in exactly the direction they were
 // lying before.
 func verifyClassFields(class string) (labels []string, beadType string) {
-	labels = []string{VerifyLabel}
+	labels = labelsOf(VerifyLabel)
 	switch class {
 	case ClassFeature, ClassBug:
 		beadType = class
@@ -1874,7 +1888,7 @@ func (a *App) verifySection(dir string, is BdIssue, closer string, rules map[str
 		fmt.Fprintf(&b, "- closed: %s\n", is.ClosedAt.Format(time.RFC3339))
 	}
 	if len(is.Labels) > 0 {
-		fmt.Fprintf(&b, "- labels: %s\n", verifyOneLine(strings.Join(is.Labels, ", ")))
+		fmt.Fprintf(&b, "- labels: %s\n", verifyOneLine(is.Labels.Display()))
 	}
 	b.WriteString(verifyAcceptanceLine(is))
 	// One git call, three answers, and the EMPTY one is a line rather than a
@@ -2515,9 +2529,9 @@ func verifySkipReason(dir string, is BdIssue) (string, bool) {
 	// is about the close's SUBJECT rather than its diff: a vuln-private
 	// close's notes are where a public tree leaks a hole that is still open,
 	// so "only prose" is precisely the wrong claim there.
-	for _, l := range []string{verifySkipSecurityLabel, VulnPrivateLabel} {
-		if hasLabel(is.Labels, l) {
-			return "label " + l, false
+	for _, r := range []Route{verifySkipSecurityLabel, VulnPrivateLabel} {
+		if is.Labels.Has(r) {
+			return "label " + r.String(), false
 		}
 	}
 	trail, err := gitProseTrailFor(dir, is.ID)
@@ -2566,13 +2580,4 @@ func verifySkipReason(dir string, is BdIssue) (string, bool) {
 	}
 	n := len(trail.Subjects)
 	return fmt.Sprintf("prose-only (%d %s; ADR 0006 §3a)", n, plural(n, "commit", "commits")), true
-}
-
-func hasAnyLabel(labels, want []string) bool {
-	for _, w := range want {
-		if hasLabel(labels, w) {
-			return true
-		}
-	}
-	return false
 }

@@ -77,7 +77,7 @@ func TestOpenLabeledAnyIsOpenOnBothStoreClasses(t *testing.T) {
 	// cannot be `--status open`, which answers with a-1 alone. bd's statuses
 	// are open, in_progress, blocked, deferred and closed, and a question
 	// somebody is holding is still a question nobody answered.
-	if got := ids(bd.OpenLabeledAny(repo, "question")); got != "a-1 a-2" {
+	if got := ids(bd.OpenLabeledAny(repo, testRoute("question"))); got != "a-1 a-2" {
 		t.Errorf("OpenLabeledAny on the keep-closed store = %q, want %q "+
 			"(a-3 present: the open filter is the store's, not this function's; "+
 			"a-2 missing: the filter narrowed to --status open)", got, "a-1 a-2")
@@ -85,7 +85,7 @@ func TestOpenLabeledAnyIsOpenOnBothStoreClasses(t *testing.T) {
 	// The other query keeps them, on this store class as on the other one —
 	// the merge-back dedupe wants the closed verdict (ranger-base-j8qmj), and
 	// a fix that filtered both would take it away.
-	if got := ids(bd.AllLabeledAny(repo, "question")); got != "a-1 a-2 a-3" {
+	if got := ids(bd.AllLabeledAny(repo, testRoute("question"))); got != "a-1 a-2 a-3" {
 		t.Errorf("AllLabeledAny on the keep-closed store = %q, want all three", got)
 	}
 }
@@ -120,7 +120,7 @@ func TestClosedDirtyDedupeIgnoresAClosedHandoff(t *testing.T) {
 		// closed, because a previous dirty tree was dealt with.
 		write(t, filepath.Join(repo, "fake-list-labeled.json"), `[{"id":"m-8","title":`+
 			`"`+closedDirtyTitle("a-1", 2, "posse/ranger-posse-a-1")+`",`+
-			`"status":"closed","labels":["`+MergeBlockedLabel+`"]}]`)
+			`"status":"closed","labels":["`+MergeBlockedLabel.String()+`"]}]`)
 		write(t, filepath.Join(repo, "fake-list-keep-closed"), "")
 	})
 	out := dispatcherOut(d)

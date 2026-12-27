@@ -52,8 +52,10 @@ import (
 
 // VulnPrivateLabel is the bd label AGENTS.md "Landing the plane" names
 // (operator ruling 2026-11-11, ranger-base-lcuec): a bead carrying it is a
-// security residual whose DETAIL belongs in the private store alone.
-const VulnPrivateLabel = "vuln-private"
+// security residual whose DETAIL belongs in the private store alone. A Route
+// (ADR 0103 D2), because check 4 and verify-after both read it back.
+var VulnPrivateLabel = staticRoute("vuln-private",
+	"it is what withholds a bead from a public rendering, and it is an always-verify label (vulnprivate.go, verifyafter.go)")
 
 // VulnPrivateMarker is the filing convention's other way of asking: a bead
 // whose description's FIRST non-blank line opens with it ("VULN-PRIVATE:
@@ -66,10 +68,8 @@ const VulnPrivateMarker = "VULN-PRIVATE:"
 // vulnPrivateAsked says whether an issue asks for check 4's withholding:
 // the label, or the marker opening its description's first non-blank line.
 func vulnPrivateAsked(is BdIssue) bool {
-	for _, l := range is.Labels {
-		if strings.TrimSpace(l) == VulnPrivateLabel {
-			return true
-		}
+	if is.Labels.Has(VulnPrivateLabel) {
+		return true
 	}
 	for _, line := range strings.Split(is.Description, "\n") {
 		if strings.TrimSpace(line) == "" {

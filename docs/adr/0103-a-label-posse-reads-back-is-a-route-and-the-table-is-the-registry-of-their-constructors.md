@@ -157,3 +157,4 @@ restoring the list in `freezeRoutedLabels`.
 | date | bead | change |
 |---|---|---|
 | 2026-12-26 | ranger-base-u376z | written; implementation beads cut as listed in that bead's closing comment |
+| 2026-12-27 | ranger-base-c9a6b | D1-D2, slice 1 of 3: `BeadLabels`, `Route`, the four arms registered in internal/posse/labelroute.go; `freezeRoutes` reads the registry and `freezeRoutedLabels` is deleted; the non-dispatch read sites migrated. Two divergences from the wording above, each with its reason at the declaration: `Scope` takes an `*App` (the roster and config arms need one, and it is the complement of `freezeRoutes` rather than a second reading of it), and `TierOverride` answers `(tier, label)` so BeadTier can keep printing which label decided. `Route.String` and `labelsOf` are the filing side — putting a label ON a bead is not routing, which is the same line D3(d) draws. |

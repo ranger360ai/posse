@@ -125,7 +125,7 @@ func TestVerifyAfterExemptsACiRedCloseNoCommitNames(t *testing.T) {
 	t.Parallel()
 	b, fake := newTestBackend(t)
 	a := b.App
-	repo := vaRepo(t, a, closedList("a-1", `["`+CIRedLabel+`","`+CIRedLane+`"]`, "2026-08-18T09:20:06-04:00"))
+	repo := vaRepo(t, a, closedList("a-1", `["`+CIRedLabel.String()+`","`+CIRedLane.String()+`"]`, "2026-08-18T09:20:06-04:00"))
 	writeVerifyWatermark(a.verifyWatermarkPath(repo), time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC))
 	// A real repo holding a real commit that does NOT name the bead. The
 	// second signal must be "git answered and found nothing", never "git
@@ -153,7 +153,7 @@ func TestVerifyAfterDoesNotExemptACiRedBeadWithCommits(t *testing.T) {
 	t.Parallel()
 	b, fake := newTestBackend(t)
 	a := b.App
-	repo := vaRepo(t, a, closedList("a-1", `["`+CIRedLabel+`","`+CIRedLane+`"]`, "2026-08-18T09:20:06-04:00"))
+	repo := vaRepo(t, a, closedList("a-1", `["`+CIRedLabel.String()+`","`+CIRedLane.String()+`"]`, "2026-08-18T09:20:06-04:00"))
 	writeVerifyWatermark(a.verifyWatermarkPath(repo), time.Date(2026, 8, 1, 0, 0, 0, 0, time.UTC))
 	// A real commit NAMING the bead, in the repo verify-after greps.
 	cwCommit(t, repo, "unwedge the linux job (a-1)")

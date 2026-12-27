@@ -160,7 +160,7 @@ func wckGreen(t *testing.T, c *landedChecker, repo string) string {
 // failure when there is not exactly one: "one open bead per stretch" is the
 // whole dedupe claim, and the point of the markers being distinct is that a
 // lane can hold the judge's bead and the wall check's at once.
-func wckMarked(t *testing.T, c *landedChecker, repo, label, marker string) BdIssue {
+func wckMarked(t *testing.T, c *landedChecker, repo string, label Route, marker string) BdIssue {
 	t.Helper()
 	open, err := c.bd.OpenLabeledAny(repo, label)
 	if err != nil {
@@ -190,7 +190,7 @@ func wckSilent(t *testing.T, c *landedChecker, repo string) BdIssue {
 
 // wckNone is the other half of every dedupe arm: no open bead in `label`
 // carries this rule's marker at all.
-func wckNone(t *testing.T, c *landedChecker, repo, label, marker string) {
+func wckNone(t *testing.T, c *landedChecker, repo string, label Route, marker string) {
 	t.Helper()
 	open, err := c.bd.OpenLabeledAny(repo, label)
 	if err != nil {

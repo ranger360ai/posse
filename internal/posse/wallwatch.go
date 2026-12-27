@@ -345,7 +345,7 @@ type wallWatchDetach struct {
 // wallWatchStore is the slice of Bd the filing uses — an interface so the
 // dedupe can be pinned without a bd.
 type wallWatchStore interface {
-	OpenLabeledAny(dir string, labels ...string) ([]BdIssue, error)
+	OpenLabeledAny(dir string, labels ...Route) ([]BdIssue, error)
 	Create(dir string, n BdNew) (string, error)
 	Comment(dir, id, text, actor string) error
 }
@@ -426,7 +426,7 @@ func fileWallWatchDetach(st wallWatchStore, d wallWatchDetach, now time.Time, lo
 		id, cerr := st.Create(d.Dir, BdNew{
 			Title:       wallWatchTitle(d, fresh),
 			Description: wallWatchDescription(d, fresh),
-			Labels:      []string{verifySkipSecurityLabel},
+			Labels:      labelsOf(verifySkipSecurityLabel),
 			Priority:    "1",
 			Type:        "bug",
 			Actor:       VerifyActor,
@@ -991,7 +991,7 @@ func wallWatchBackstop(stateDir string, st wallWatchStore, lock string, now func
 			} else if id, cerr := st.Create(r.Dir, BdNew{
 				Title:       wallWatchOrphanKillTitle(r, d),
 				Description: wallWatchOrphanKillDescription(r, d, ppid),
-				Labels:      []string{verifySkipSecurityLabel},
+				Labels:      labelsOf(verifySkipSecurityLabel),
 				Priority:    "1",
 				Type:        "bug",
 				Actor:       VerifyActor,
@@ -1019,7 +1019,7 @@ func wallWatchBackstop(stateDir string, st wallWatchStore, lock string, now func
 		id, cerr := st.Create(r.Dir, BdNew{
 			Title:       wallWatchOrphanTitle(r),
 			Description: wallWatchOrphanDescription(r, pids, now()),
-			Labels:      []string{verifySkipSecurityLabel},
+			Labels:      labelsOf(verifySkipSecurityLabel),
 			Priority:    "1",
 			Type:        "bug",
 			Actor:       VerifyActor,
