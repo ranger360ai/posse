@@ -65,6 +65,13 @@ package posse
 //     the merge, so read in the repo it ran the repo's driver — executing
 //     its command in the launcher, and re-merging the driver's own line to
 //     itself so nothing read it. Both sources a driver is reached from.
+//   - WHAT IS OUTSIDE THE REPO (18-19): the dir 17 reads in drops what the
+//     REPO configures, and the launcher's own environment reached the
+//     remerge anyway — through global and system config and the attribute
+//     files they name (18, ranger-base-kwzh4), and through an ambient
+//     GIT_COMMON_DIR, which hands git the repo's config and info/attributes
+//     back and so undoes the dir itself (19, ranger-base-stb4m). Neither can
+//     run in parallel: both drive the gate's environment with t.Setenv.
 
 import (
 	"os"
@@ -889,4 +896,86 @@ func TestQACredentialLandShutsOutTheLaunchersGlobalGitConfig(t *testing.T) {
 			}
 		})
 	}
+}
+
+// 19. AN AMBIENT GIT_COMMON_DIR DOES NOT HAND THE READ THE REPO BACK
+// (ranger-base-stb4m). Arm 17's isolated dir drops the repo's config and
+// info/attributes; `--git-dir <iso>` overrides an ambient GIT_DIR, and
+// nothing overrides an ambient GIT_COMMON_DIR — git takes config and
+// info/attributes from the common dir, so one pointing at the repo returns
+// exactly the two sources the dir was built to drop, and the gate reads the
+// repo again under a different name. Two subtests, one per thing the
+// variable costs, so a red says which came back:
+//
+//   - driver: `merge.planted.driver` in the repo's CONFIG, named for
+//     shared.md from the repo's INFO/ATTRIBUTES — arm 17's assertions,
+//     driver not run.
+//   - -diff: `note.md -diff` in the repo's INFO/ATTRIBUTES alone, so the log
+//     reads a credential-shaped line as `Binary files … differ`.
+//
+// The driver subtest needs BOTH halves and the attribute is why. A driver
+// named by `merge.default` in the repo's config alone is shut whatever this
+// variable says — the call site's `-c merge.default=text` is a command-line
+// value and outranks any config file git reads, MEASURED under the mutant
+// below, where that shape stayed green. No `-c` shuts info/attributes:
+// `-c core.attributesFile=/dev/null` is the GLOBAL attributes file and a
+// different source, and GIT_ATTR_SOURCE's empty tree is the work tree's. So
+// the common dir's info/attributes is the one attribute source only this
+// supply reaches, and `merge.<name>.driver` from the common dir's config is
+// what it then selects.
+//
+// GIT_COMMON_DIR is set to the fixture repo's own common dir, which is also
+// the session tree's (a linked worktree shares it), so the ambient value the
+// arm plants is the one every other git in the fixture would have resolved
+// for itself — the variable under test is the only thing it changes.
+//
+// NOT PARALLEL, for arm 18's reason: t.Setenv panics under t.Parallel and
+// the environment is process-wide, so this runs in the sequential phase.
+//
+// MEASURED 2026-12-27, this box (Linux 7.2.15-1-omarchy, git 2.56.0): with
+// credentialReadEnv's GIT_COMMON_DIR supply removed, both subtests red —
+// driver on all three assertions (the branch landed, the refusal named
+// nothing, and the driver ran inside the launcher) and -diff on both of its
+// own. An earlier draft of driver named the driver by `merge.default` alone
+// and stayed GREEN under that mutant, which is the paragraph above. The same
+// variable over a bare iso dir: `foo.bar` absent and `+x` without it,
+// REPOVALUE and `Binary files … differ` with it, absent and `+x` again with
+// the supply put over it.
+func TestQACredentialLandShutsOutAnAmbientGitCommonDir(t *testing.T) {
+	t.Run("driver", func(t *testing.T) {
+		credLandDriverMergeIsRead(t, func(repo, driver string) {
+			mustGit(t, repo, "config", "merge.planted.driver", driver+" %A %O %B")
+			common := credLandCommonDir(t, repo)
+			write(t, filepath.Join(common, "info", "attributes"), "shared.md merge=planted\n")
+			t.Setenv("GIT_COMMON_DIR", common)
+		})
+	})
+	t.Run("-diff", func(t *testing.T) {
+		a, repo, tr := credLandTree(t)
+		common := credLandCommonDir(t, repo)
+		write(t, filepath.Join(common, "info", "attributes"), "note.md -diff\n")
+		t.Setenv("GIT_COMMON_DIR", common)
+		commitIn(t, tr.Path, "note.md", credLandLine()+"\n", "s-1: a note")
+		if d := mustGit(t, tr.Path, "show", "--format=", "HEAD"); !strings.Contains(d, "Binary files") {
+			t.Fatalf("fixture: the attributes file must make note.md read as binary, got:\n%s", d)
+		}
+
+		o, err := MergeSessionWork(a, tr)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if o.Merged {
+			t.Errorf("a credential-shaped line a repo `-diff` attribute hid landed: %+v", o)
+		}
+		if !strings.Contains(o.Reason, "at note.md:1") {
+			t.Errorf("the refusal must name note.md:1:\n%s", o.Reason)
+		}
+	})
+}
+
+// credLandCommonDir is repo's common git dir, absolute — what an ambient
+// GIT_COMMON_DIR would name.
+func credLandCommonDir(t *testing.T, repo string) string {
+	t.Helper()
+	return strings.TrimSpace(mustGit(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
 }

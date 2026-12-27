@@ -387,6 +387,29 @@ func credentialReadDir(repo string, revs []string) (string, []string, error) {
 // ignores it; a repo whose object format is not the default dies on it, which
 // credentialReadDir already says fails closed. Dropping global config costs
 // the read nothing: memoryDiff's flags pin every diff-shape setting it has.
+//
+// GIT_COMMON_DIR IS THE ONE THE DIR ITSELF CANNOT SHUT (ranger-base-stb4m).
+// `--git-dir <iso>` overrides an ambient GIT_DIR, and nothing overrides an
+// ambient GIT_COMMON_DIR: git takes config and info/attributes from the
+// common dir, so one pointing at the repo hands the read back exactly the two
+// sources credentialReadDir built the dir to drop. MEASURED 2026-12-27, git
+// 2.56.0, this box, over an iso dir built as credentialReadDir builds it and
+// a repo carrying `foo.bar=REPOVALUE` in its config and `f.txt -diff` in
+// .git/info/attributes: with no GIT_COMMON_DIR the config value is absent and
+// the log reads `+x`; with GIT_COMMON_DIR at the repo's .git the value is
+// REPOVALUE and the log reads `Binary files … differ`; with this supply put
+// over that one, absent and `+x` again. Git does NOT export it to hooks —
+// the captured env of pre-commit and post-checkout in a linked worktree
+// carries GIT_DIR and not this — so the only route in is an environment set
+// by hand, which is why it was a P3 and not the push arm's.
+//
+// GIT_OBJECT_DIRECTORY is hygiene in the same edit, not a hole: an ambient
+// one replaces iso/objects, so the alternates file naming the repo's store is
+// never read and the ids resolve to nothing — `fatal: bad object`, an error
+// the gate returns and never a green (MEASURED in the same probe, against the
+// read succeeding with this supply over it). Named here because the next
+// reader of credentialReadDir's alternates file should not have to re-derive
+// which variable can step in front of it.
 func credentialReadEnv(iso string) []EnvVar {
 	return []EnvVar{
 		{"GIT_CONFIG_NOSYSTEM", "1"},
@@ -396,6 +419,8 @@ func credentialReadEnv(iso string) []EnvVar {
 		{"GIT_ATTR_NOSYSTEM", "1"},
 		{"GIT_ATTR_SOURCE", credEmptyTree},
 		{"GIT_WORK_TREE", iso},
+		{"GIT_COMMON_DIR", iso},
+		{"GIT_OBJECT_DIRECTORY", filepath.Join(iso, "objects")},
 	}
 }
 
