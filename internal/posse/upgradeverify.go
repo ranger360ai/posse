@@ -165,6 +165,9 @@ const (
 //	G19  the session meta + clock    shop     a seat is launched, prompted,
 //	                                          reaped — or crosses the grace
 //	                                          inside the window
+//	G20  home + promoted.json       BINARY   the home's static promoted set,
+//	                                          judged by THIS binary's hash
+//	                                          and its PromotedPaths
 //	—    unpushed / no-live / backup shop     git, herdr and the clock
 //
 // G7 IS THE ONE THE ADR DID NOT NAME, and it is the reason this bead was
@@ -264,6 +267,30 @@ var upgradeConditionSource = map[string]upgradeCondClass{
 	// it with no binary involved, which is the clearest shop-state shape in
 	// this table.
 	"G19": upgradeShopState,
+	// G20 is G17's sentence with a different reader (promote.go
+	// ConstitutionGovRows): a STATIC thing in the home — the promoted files
+	// and the manifest over them — judged by this binary's own hash and its
+	// own `PromotedPaths`. Nothing moves it while `make test` runs; a new
+	// binary can create it two ways, and both want the rollback.
+	//
+	// A binary that hashes or parses the manifest wrongly stops every
+	// dispatched launch on the box (URGENT, by construction), so a missed
+	// rollback there is the expensive error.
+	//
+	// The other way is the ORDINARY UPGRADE ORDER — a release that widens
+	// `PromotedPaths`, installed but not yet promoted, which is the state
+	// `setDrift` exists to explain — and that is the G12 shape this table
+	// reclassified: the install's own follow-through showing up as a new
+	// red. It is classed binary-rendered anyway, because unlike G12 the
+	// ROLLBACK HEALS IT: the manifest was written by the binary being
+	// restored, which walks the set that manifest names, so the fleet comes
+	// back dispatching instead of waiting on an operator who has not been
+	// told yet. The report prints the row, whose detail is the verify's own
+	// "re-promote to bring it forward", so the operator's path forward is
+	// `posse promote` and then the same install again. `PromotedPaths` has
+	// widened once in this repo's history (`runtimes`, ADR 0039 D2), so the
+	// cost of that re-run is rare as well as cheap.
+	"G20": upgradeBinaryRendered,
 	// The three pulse-era carry-overs, which GovReport prints as one row
 	// name because none of them has a G-number: unpushed commits on a beads
 	// repo, no live session for the pulse persona, and a stale or absent

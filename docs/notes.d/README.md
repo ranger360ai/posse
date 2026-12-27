@@ -8,6 +8,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 
 ## 2026-12
 
+- [ranger-base-pnclw](ranger-base-pnclw.md) — G20 — the pulse carries a row while the constitution is unratified (ranger-base-pnclw) — 2026-12-27
 - [ranger-base-ydtaz](ranger-base-ydtaz.md) — ranger-base-ydtaz — the landing gates read which paths a branch touches and never a line of what it says — 2026-12-26
 - [ranger-base-xvwfh](ranger-base-xvwfh.md) — ranger-base-xvwfh — the deterministic half: a landing carries no commit that names no bead — 2026-12-26
 - [ranger-base-vtkv6](ranger-base-vtkv6.md) — A coverage claim whose scope omitted the two things it skips in silence — 2026-12-26

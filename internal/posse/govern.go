@@ -456,6 +456,8 @@ func ReadPause(path string) Pause {
 //	G16 a census line is near/over bd's 64 KB limit  the census         LANE/URGENT
 //	G17 this OS's cage map lowers a tier          config + promoted  LANE
 //	G18 the dispatch loop runs a replaced image   /proc + watch pid  LANE
+//	G19 a dispatched seat never got its prompt    the session meta   LANE
+//	G20 the home does not match its manifest      home + promoted.json  URGENT
 //
 // plus the two conditions the pulse's own first cut shipped and this
 // widening deliberately does not drop — unpushed commits on a beads repo,
@@ -1000,6 +1002,24 @@ func ShopCheck(in GovInputs) (GovSet, []error) {
 	} else if st.Any() {
 		add("G17", GovLane, "cage-realize:"+st.GOOS, st.GovDetail())
 	}
+
+	// ── G20 · the home does not match its promoted manifest ──────────────
+	//
+	// The predicate, the owner, the class and the 2026-12-27 incident are
+	// at the reading itself (promote.go ConstitutionGovRows), beside the
+	// launch verify it renders — the same placement G10, G11, G13 and G18
+	// have, and for the same reason: the row and the reading must not be
+	// able to disagree about what was read.
+	//
+	// ONE ROW OR NONE, and no store here can fail to be read: a home with
+	// no manifest verifies OK (ReadPromoteManifest's (nil, nil)), and a
+	// manifest this binary cannot parse is not UNKNOWN — it is the state
+	// the launch verify itself refuses on, so it is the row and never a
+	// `failed` entry. That is the one place this arm parts company with
+	// G16's and G17's "a store that cannot be READ is not a store that
+	// says no": here an unreadable store IS the condition, because the
+	// thing being reported is what dispatch does with it.
+	set = append(set, in.App.ConstitutionGovRows()...)
 
 	// ── carry-over · unpushed commits on a beads repo ────────────────────
 	seen := map[string]bool{}

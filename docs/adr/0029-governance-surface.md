@@ -1,6 +1,6 @@
 # ADR 0029 — Shared governance observations and explicit pause intent
 
-*Status: accepted; simplified 2026-09-05 · ADR simplification, operator ruling 2026-09-05 · descriptive consolidation, no required runtime removal · amended 2026-10-09 for G12-G15 (bead ranger-base-wmaf9, from github.com/ranger360ai/posse/issues/3) · G16 row recorded 2026-11-08 (ranger-base-71goc; the row is ADR 0072 D5's, built 2026-10-12) · G17-G19 rows recorded 2026-12-26 (ranger-base-jrazw; the rows are ADR 0083 D7's, ADR 0092 D6's and `unprompted.go`'s).*
+*Status: accepted; simplified 2026-09-05 · ADR simplification, operator ruling 2026-09-05 · descriptive consolidation, no required runtime removal · amended 2026-10-09 for G12-G15 (bead ranger-base-wmaf9, from github.com/ranger360ai/posse/issues/3) · G16 row recorded 2026-11-08 (ranger-base-71goc; the row is ADR 0072 D5's, built 2026-10-12) · G17-G19 rows recorded 2026-12-26 (ranger-base-jrazw; the rows are ADR 0083 D7's, ADR 0092 D6's and `unprompted.go`'s) · G20 row added 2026-12-26 (ranger-base-pnclw; the refusal it reports is ADR 0015 §3's).*
 
 ## Decision
 
@@ -37,6 +37,7 @@ the vocabulary is closed at nine or that every process has identical inputs.
 | G17 / `cage-realize:<goos>` | ONE standing row while this OS's promoted `cage_realize_<goos>:` map lowers any demanded cage tier, read from the config and so true with no session on the box; G15 stands down for the sessions the map marks. A map this reader cannot parse is a partial view, never clear. Predicate, owner and class are ADR 0083 D7's | LANE |
 | G18 / `dispatch-image:<pid>:<dev:ino>` | This home's `dispatch --watch` loop executes an image whose (dev, inode) is no longer what its start path names — `/proc/<pid>/exe` where readable, else the identity the loop stamps into `dispatch-watch.pid`. One instance's loop, per tick; an unreadable or unattributable loop is an abstention. G11's other half: G11 clears the moment an install lands, which is the moment this opens. Predicate and remedy are ADR 0092 D6's, scope D8's (`watchimage.go`) | LANE |
 | G19 / `unprompted:<session>` | A live, non-foreign, non-crew session whose run record carries `bead:`, no `prompted:` stamp, and a `launched:` stamp older than `unpromptedGrace` (15m, a measured bound, no config key); an unreadable record or no launch stamp abstains. Predicate, owner, scope, class and the incident are at `unpromptedSeat` (`unprompted.go`) — no ADR | LANE |
+| G20 / `constitution-unratified` | The home's promoted set does not match `promoted.json`, by this binary's own hash and its own `PromotedPaths` — changed, missing or unpromoted files, or a manifest this binary cannot parse at all, which is the row and never a partial view. One key for every cause, because the fact and the remedy are one (`posse promote`); no home in it, on G8's precedent, since one instance has one home. Predicate, owner, scope and the incident are at `ConstitutionGovRows` (`promote.go`), beside the launch verify it renders | URGENT |
 | `unpushed:<repo>:<n>` | Local git upstream comparison for configured bead repositories; no upstream yields no finding | Existing carry-over, no G id |
 | `no-live:<persona>` | Missing delivery target, only when pulse is armed and a target exists | Existing carry-over, no G id |
 | `backup-stale` | Armed backup policy and archive observation under ADR 0036; no archive is stale | LANE, no G id |
@@ -180,6 +181,22 @@ its old inode. Its per-instance scope is D8's. G19's lives only in
 launch path it watches; a comment is a weaker home than an ADR, and the row
 says so. All three are LANE on the G11 rule: in each, the shop is still
 dispatching.
+
+G20 is the second row under that bar that can be URGENT, and the first whose
+mechanism is a refusal rather than a reading: [ADR 0015](0015-constitution-promotion.md)
+§3 already refuses every DISPATCHED launch while the home does not match its
+manifest, and the pass that meets one stops. So it passes the G12-G15
+paragraph's test by construction — the shop is stopped, by a fact one
+operator command clears — and it is also that paragraph's own defect for the
+fifth time: the verdict was computed, correct, and printed in
+`dispatch-watch.log` for ~90 minutes on 2026-12-27 while two pulse heartbeats
+carried cage-realize, coordinator and parked rows and nothing else
+(ranger-base-pnclw). The surface it was printed on is the anchor line
+(`anchorstate.go`, ADR 0015 §3), which by its own charter names which anchor
+STATE the home is in and never whether the home still matches it. The
+argument lives at `ConstitutionGovRows` (`promote.go`) rather than in a new
+ADR, which is G19's precedent for a row whose mechanism an existing ADR
+already owns.
 
 G4's streak is process-local and resets on restart. A fresh status process
 cannot infer two hours of skips from one reading and reports no G4. G7 is

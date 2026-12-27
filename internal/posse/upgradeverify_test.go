@@ -1536,6 +1536,7 @@ var upgradeClassValuePin = []struct {
 	{"G17", upgradeBinaryRendered, "a static map judged by this binary's own cage resolver: nothing but the swap can have changed the answer"},
 	{"G18", upgradeInstallSubject, "the rename CREATES this row by construction — rename(2) leaves the live dispatch loop on the old inode — so as binary-rendered it rolls back every good install on a box with a loop running (ranger-base-rrgnc, watchimage.go)"},
 	{"G19", upgradeShopState, "G15's store plus a clock: the same session metas read for a `prompted:` stamp, with a 15-minute grace between the launch and the row, so a seat launched 14 minutes before the suite starts reds inside it with no binary involved (unprompted.go)"},
+	{"G20", upgradeBinaryRendered, "G17's sentence with a different reader: the home's static promoted set and the manifest over it, judged by this binary's own hash and its own PromotedPaths. A binary that hashes or parses the manifest wrongly stops every dispatched launch on the box, and the install's OTHER way of creating this row — a release that widens PromotedPaths, installed but not promoted — is the one G12 shape the rollback HEALS, because the restored binary walks the set its own manifest names (promote.go ConstitutionGovRows, ranger-base-pnclw)"},
 	{GovCondition{}.Row(), upgradeShopState, "the three pulse-era carry-overs: git, herdr and the clock, all three moving on their own"},
 }
 

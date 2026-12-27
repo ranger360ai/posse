@@ -11,6 +11,27 @@ being cut is a precondition of the tag; see `docs/runbooks/release.md`.
 
 ## Unreleased
 
+**A home that does not match its promoted manifest is a governance condition
+now, not just a line in the dispatch log.**
+
+*One new URGENT row, `G20 / constitution-unratified`, on the pulse tick, in
+`posse status` and in the cockpit's governance block. Nothing to set, no
+change to what any launch does.*
+
+Edit a promoted file without re-promoting and every dispatched launch is
+refused from that moment — that is ADR 0015 §3 working as designed, and the
+fix is one `posse promote`. What was missing was anyone being told. The
+refusal is printed per pass in `dispatch-watch.log` and nowhere else: on this
+instance a hand edit to `config.yaml` stopped the whole fleet for about
+ninety minutes while two pulse heartbeats in that window carried their usual
+rows and no mention of it, and the shop came back only because somebody read
+the dispatch log while launching a seat by hand. The row carries the
+verify's own sentence — which file changed, went missing, or is unpromoted —
+and the command that clears it, including the different one a single-tree
+home needs. A manifest posse cannot parse at all is the same row rather than
+an unreadable-store footnote: dispatch refuses on it identically. A home
+that was never promoted is still not a mismatch and still raises nothing.
+
 **A persona seat's git commits are made as `<persona> (posse)`, not as you.**
 
 *Four variables on the seat environment — `GIT_AUTHOR_NAME`,

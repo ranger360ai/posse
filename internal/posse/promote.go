@@ -908,6 +908,79 @@ func (a *App) VerifyPromoted() PromoteVerdict {
 	return v
 }
 
+// ConstitutionGovRows is G20: the governance rendering of the launch verify
+// above (ADR 0029's bar for a new row — predicate, owner, scope, class —
+// answered here, bead ranger-base-pnclw).
+//
+// PREDICATE: `VerifyPromoted().OK()` is false. OWNER: this home's promoted
+// set, its `promoted.json`, and this binary's `PromotedPaths` — the same
+// three the launch verify reads, read the same way. SCOPE: this home,
+// which is the whole of what the verify is about. CLASS: URGENT.
+//
+// URGENT, and it is the rare row that earns the class on 0029's own
+// definition rather than by argument: while this stands, EVERY dispatched
+// launch is refused before a session is created, before the bead is claimed
+// and before any prompt is sent (herdrback.go's §3 arm, which returns a
+// `constitutionRefusal`), and the pass that meets one stops rather than
+// printing the same refusal once per seat (dispatch.go `unratifiedHome`).
+// That is the shop stopped, by a fact one operator command clears.
+//
+// WHY IT EXISTS (OBSERVED 2026-12-27, ranger-base-pnclw): a hand edit to
+// `config.yaml` at ~00:00Z left the home unpromoted, every dispatch pass
+// after it logged `0 dispatched` with the refusal beside it, and the pulse's
+// 01:16Z and 01:48Z heartbeats listed cage-realize, coordinator and parked
+// rows — nothing else. The coordinator found it ~90 minutes later by reading
+// `dispatch-watch.log` while launching a crew seat by hand. That is G12-G15's
+// defect exactly, in ADR 0029's own words: a fact another surface already
+// printed, in a view nobody was reading, while the all-clear stood the same
+// minute. The surface this one was printed on is the watch preamble's anchor
+// line (anchorstate.go) — which names which of the three anchor states the
+// home is in and, by its own charter, "no launch behavior": it says a
+// manifest is THERE, never that the home still matches it.
+//
+// NO ARMING GATE, unlike G7's `arm-broken`. A dispatched launch is refused
+// whoever asks for it — the watch loop, the cockpit's `d`, a hand-typed
+// dispatch — so the stop does not wait on a loop being armed; what arming
+// changes is only how soon somebody would have noticed. A gate here would
+// also retire the row at the exact moment an operator disarms the loop to
+// work out why nothing is launching.
+//
+// ONE KEY, no home in it, and both halves are deliberate. One key for every
+// cause the verdict can carry — changed, missing, unpromoted, a promoted-set
+// drift, a manifest this binary cannot parse at all — because the fact and
+// the remedy are one (`posse promote`), which is the `pulse-unarmed`
+// carry-over's rule rather than G7's key-per-cause; the detail names which,
+// and 0029 forbids keying on the detail. No home, on G8's precedent: one
+// instance has one home, so a path in the key would discriminate nothing
+// a set can hold two of, and would open a fresh pulse episode for a home
+// that was merely renamed.
+//
+// THE COST, because the pulse ticks this: one `promoted.json` read and one
+// hash of the promoted set — 121 files / 1.2 MB in the fixture twice the
+// live constitution's size, median 11-12ms of 20 iterations on a box at
+// loadavg 48-70 (MEASURED 2026-10-02, ranger-base-wcy4s,
+// docs/notes.d/ranger-base-wcy4s.md). That is the same walk every launch
+// already pays, at pulse cadence instead of per launch, and the same order
+// as the `unpushed:` carry-over's one `git` per configured repo.
+func (a *App) ConstitutionGovRows() []GovCondition {
+	v := a.VerifyPromoted()
+	if v.OK() {
+		return nil
+	}
+	// The refusal's own sentence, so one grep finds the dispatch log and
+	// this row: `Line()` is what `dispatch-watch.log` carried for 90
+	// minutes, and the clause after it is herdrback.go's, minus the ADR
+	// citation a dispatch log has room for and a one-line row does not.
+	detail := v.Line() + " — every dispatched launch is refused; the operator clears it with `posse promote`"
+	if fix := a.SingleTreeRefreshFor(v); fix != "" {
+		// Only on a home `posse promote` cannot serve, where the sentence
+		// above prescribes the one command that cannot help (promote.go's
+		// SingleTreeRefresh, ranger-base-qnn6j).
+		detail += " · " + fix
+	}
+	return []GovCondition{{ID: "G20", Class: GovUrgent, Key: "constitution-unratified", Detail: detail}}
+}
+
 // ─── promotion ───────────────────────────────────────────────────────────────
 
 // PromoteOpts is what `posse promote` was asked for.

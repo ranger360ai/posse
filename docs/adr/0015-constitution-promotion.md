@@ -221,7 +221,22 @@ the same way twice:
   launch hashes the promoted set against the manifest. Dispatch
   **refuses** on mismatch; an interactive launch warns DEGRADED. The
   fix for a mismatch is one command (re-promote), so fail-closed is
-  cheap. At shims this is detection, not prevention — said plainly:
+  cheap.
+
+  **And a governance row, since 2026-12-26** *(ranger-base-pnclw)*:
+  while the mismatch stands, every dispatched launch is refused and the
+  pass that meets one stops, so the shop is stopped by a fact one
+  operator command clears — and until that bead the only place that
+  said so was `dispatch-watch.log`. G20
+  (`constitution-unratified`, URGENT, ADR 0029's table;
+  `ConstitutionGovRows` in `promote.go`) puts it on the pulse tick, in
+  `posse status` and in the cockpit's governance block, so the next
+  such window is learned about on the next tick rather than ~90
+  minutes later by accident. The anchor-state line below is not that
+  row and never was: it names which anchor STATE the home is in, never
+  whether the home still matches it.
+
+  At shims this is detection, not prevention — said plainly:
   promotion is a fence in Yegge's sense, and the wall that does exist
   (seatbelt never grants the home's constitution area; only
   `home/state` and the persona's own memory dir) covers the promoted
