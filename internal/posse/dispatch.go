@@ -3480,7 +3480,7 @@ fire:
 			// this loop's, which is the same reason OpenLabeledAny filters
 			// closed rows itself, and the shape ranger-base-nkjjg was filed on
 			// is a store class that silently drops the date bd was given.
-			if hasLabel(is.Labels, "question") {
+			if hasLabel(is.Labels, SettleQuestionLabel) {
 				if (personaFilter == "" || is.Assignee == personaFilter) && !deferredNow(is.BdIssue, d.now()) {
 					d.skipf(skipQuestion, "– %-14s for the operator (question) — not dispatched\n", is.ID)
 				}
@@ -6127,7 +6127,7 @@ func (d *Dispatcher) LaunchBead(is RepoIssue) (session string, err error) {
 	if !beadIDRe.MatchString(is.ID) {
 		return "", Die("refused: bead id %q is not a plain token", is.ID)
 	}
-	if hasLabel(is.Labels, "question") {
+	if hasLabel(is.Labels, SettleQuestionLabel) {
 		return "", Die("%s is a question for the operator — not dispatched", is.ID)
 	}
 	// A FREEZE (ADR 0102 D3, and the other call site of D5's gate), beside

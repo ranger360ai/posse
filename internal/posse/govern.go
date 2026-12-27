@@ -1304,7 +1304,7 @@ func (in GovInputs) beadConditions(now time.Time, sessions []HerdrSession, add f
 		}
 
 		// ── G3 · a question or risk bead nobody has answered ─────────────
-		asks, err := in.Bd.OpenLabeledAny(dir, "question", "risk")
+		asks, err := in.Bd.OpenLabeledAny(dir, SettleQuestionLabel, SettleRiskLabel)
 		if err != nil {
 			failed = append(failed, ScanError{Dir: dir, Err: err})
 		}

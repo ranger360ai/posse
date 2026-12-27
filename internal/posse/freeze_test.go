@@ -290,7 +290,14 @@ func TestWriteFreezeRefusesALabelThatIsNotAPlainToken(t *testing.T) {
 	// The control: the shape every label this shop actually routes on has.
 	// Without it the test above is green over a predicate that refuses
 	// everything.
-	for _, label := range []string{"frozen-upstream", "frozen_upstream", "vuln-private", "qa", "code2"} {
+	//
+	// The values are deliberately labels nothing routes on. This row used to
+	// carry `vuln-private` and `qa` — real routing labels, picked to make
+	// the point that the TOKEN check lets them through — and once
+	// freezeRoutes learned about posse's own code both became refusals, from
+	// the second check rather than this one (ranger-base-r2l4r). The shapes
+	// they were here for (a hyphen, a short lane-ish word) are kept.
+	for _, label := range []string{"frozen-upstream", "frozen_upstream", "frozen-private", "fz", "code2"} {
 		a := NewAppAt(t.TempDir())
 		if _, err := WriteFreeze(a, PauseOperator, label, "a real reason", freezeAt, os.Stderr); err != nil {
 			t.Errorf("WriteFreeze(%q) must be accepted — that is an ordinary label: %v", label, err)
@@ -311,7 +318,7 @@ func TestWriteFreezeRefusesALabelSomePIDRoutesOn(t *testing.T) {
 	a := NewAppAt(t.TempDir())
 	os.WriteFile(a.ConfigPath, []byte("coordinator: coordinator\n"), 0o644)
 	writePersona(t, a, "developer", "[code, feature, bug]")
-	writePersona(t, a, "coordinator", "[architecture, question]")
+	writePersona(t, a, "coordinator", "[architecture, triage]")
 
 	for _, label := range []string{"code", "bug", "architecture"} {
 		_, err := WriteFreeze(a, PauseOperator, label, "a real reason", freezeAt, os.Stderr)
@@ -334,17 +341,124 @@ func TestWriteFreezeRefusesALabelSomePIDRoutesOn(t *testing.T) {
 
 	// The COORDINATOR's labels count too, and that is this shop's one
 	// divergence from pidCarryingLabel (freezeRoutingPID says why): dispatch
-	// never hires her, but `question` is still a lane label, and with D3
-	// freezing it would freeze that lane's findings.
-	if _, e := WriteFreeze(a, PauseOperator, "question", "a real reason", freezeAt, os.Stderr); e == nil || !strings.Contains(e.Error(), "coordinator") {
+	// never hires her, but a lane label she carries is still a lane label,
+	// and with D3 freezing it would freeze that lane's findings.
+	//
+	// The label is `triage` and not `question`, which is what this assertion
+	// used to use and what freezeRoutingPID's comment used to be argued on.
+	// `question` proves nothing about the coordinator arm: it is refused by
+	// the code arm now whatever the roster says, so an assertion written on
+	// it stays green with the coordinator exclusion put back
+	// (ranger-base-r2l4r — the ADR's own MEASURED "re-introducing the
+	// exclusion reds one test" was this test, and that reading was taken
+	// before the code arm existed).
+	if _, e := WriteFreeze(a, PauseOperator, "triage", "a real reason", freezeAt, os.Stderr); e == nil || !strings.Contains(e.Error(), "coordinator") {
 		t.Errorf("a label only the coordinator carries must be refused and name her: %v", e)
 	}
 
-	// The control: a label no PID carries is the only kind D2 allows, and it
-	// goes through. Without this the refusal above could be refusing
-	// everything.
+	// The control: a label no PID carries and no code path reads back is the
+	// only kind D2 allows, and it goes through. Without this the refusals
+	// above could be refusing everything.
 	if _, err := WriteFreeze(a, PauseOperator, "frozen-upstream", "a real reason", freezeAt, os.Stderr); err != nil {
 		t.Errorf("a label no PID routes on is exactly what D2 asks for: %v", err)
+	}
+}
+
+// D2's reason, read wider than D2's sentence: the five labels this shop
+// routes or classifies on in CODE and CONFIG, which no PID's `labels:`
+// carries and which the first implementation of the refusal therefore
+// accepted (ranger-base-r2l4r, from the verify round ranger-base-pgdh2).
+//
+// MEASURED 2026-12-26 on linux at d3f4de32, against this instance's real
+// 11-PID roster: `posse freeze question`, `risk`, `debt`, `project` and
+// `vuln-private` each exited 0 and wrote state/freeze/<label>.yaml. With the
+// D3/D5 gate landed (ranger-base-6moz5) `posse freeze question` holds every
+// open question bead — the operator's own ASK beads, and the rung a blocked
+// seat escalates on.
+//
+// The roster here is EMPTY on purpose: these have to be refused with no PID
+// loaded at all, because that is what the shop's own code does regardless of
+// how an instance names its personas.
+func TestWriteFreezeRefusesALabelPosseItselfRoutesOrClassifiesOn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct{ label, names string }{
+		// The five the bead measured.
+		{SettleQuestionLabel, "operator's lane"},
+		{SettleRiskLabel, "governance G3"},
+		{ClassDebt, "bead CLASS"},
+		{VulnPrivateLabel, "withholds"},
+		{"project", "launch_share_label:"},
+		// And the two that escaped with them unprobed: ci-watch's dedupe
+		// label, and `verify_labels:` read from config.
+		{CIRedLabel, "ci-watch dedupe"},
+		{"infra", "verify_labels:"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			a := NewAppAt(t.TempDir())
+			os.WriteFile(a.ConfigPath, []byte("launch_share_label: project\nverify_labels: [infra]\n"), 0o644)
+
+			_, err := WriteFreeze(a, PauseOperator, tc.label, "a real reason", freezeAt, os.Stderr)
+			if err == nil {
+				t.Fatalf("WriteFreeze(%q) must refuse: this shop reads that label back off a bead and decides on it (D2's reason)", tc.label)
+			}
+			// The refusal names the label, says it routes, and says WHERE —
+			// "pick another label" is useless without which site took it,
+			// and here there is no PID to name.
+			for _, want := range []string{tc.label, "must not route", tc.names} {
+				if !strings.Contains(err.Error(), want) {
+					t.Errorf("the refusal must contain %q: %v", want, err)
+				}
+			}
+			if ReadFreeze(a, tc.label).Present {
+				t.Errorf("WriteFreeze(%q) refused and still froze the label", tc.label)
+			}
+			if ents, _ := os.ReadDir(FreezeDir(a)); len(ents) != 0 {
+				t.Errorf("a refused freeze left files behind: %v", ents)
+			}
+		})
+	}
+}
+
+// The two CONFIG arms are read LIVE, which is the property that keeps them
+// from needing a code change per instance — and it cuts both ways: a label
+// this instance does not configure is not refused for it.
+//
+// `project` and `infra` are nothing to a shop that configures neither key,
+// and freezing either there holds no class. The same two are refused by the
+// instance that does configure them — which is the whole proof, and it is
+// why the accept column carries both labels rather than some third one: a
+// pair of compiled-in strings that happened to match the keys would red the
+// first row and nothing else.
+//
+// (`devops` is NOT a usable control here even though it is the default
+// second `verify_labels:` entry — it is CIRedLane, compiled in, and refused
+// whatever the config says. Finding that out is what this test was for.)
+func TestFreezeConfigRoutingArmsAreReadFromTheInstanceAndNotCompiledIn(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, config, refuse string
+		accept               []string
+	}{
+		{"no config at all", "", "", []string{"project", "infra"}},
+		{"a share label of its own", "launch_share_label: scratchwork\n", "scratchwork", []string{"project", "infra"}},
+		{"verify labels of its own", "verify_labels: [infra]\n", "infra", []string{"project"}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewAppAt(t.TempDir())
+			if tc.config != "" {
+				os.WriteFile(a.ConfigPath, []byte(tc.config), 0o644)
+			}
+			if tc.refuse != "" {
+				if _, err := WriteFreeze(a, PauseOperator, tc.refuse, "a real reason", freezeAt, os.Stderr); err == nil {
+					t.Errorf("WriteFreeze(%q) must refuse: this instance configures it as a routing label", tc.refuse)
+				}
+			}
+			for _, label := range tc.accept {
+				if _, err := WriteFreeze(a, PauseOperator, label, "a real reason", freezeAt, os.Stderr); err != nil {
+					t.Errorf("WriteFreeze(%q) must be accepted: this instance routes nothing on it: %v", label, err)
+				}
+			}
+		})
 	}
 }
 

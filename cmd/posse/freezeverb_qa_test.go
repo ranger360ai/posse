@@ -199,6 +199,17 @@ func TestFreezeRefusalsReachTheTerminalAndFreezeNothing(t *testing.T) {
 		// D2: the key is a label carried by no PID.
 		{"a label a PID routes on", "code", []string{"must not route", "developer", "code, bug"}},
 		{"and any of that PID's labels, not only the first", "bug", []string{"must not route", "developer"}},
+		// D2 as AMENDED (ranger-base-r2l4r): a label posse's OWN code or
+		// config reads back off a bead, which no PID carries. These are the
+		// five the finding measured through this very binary — each exited
+		// 0 and wrote the file before the amendment — plus `ci-red`, which
+		// escaped with them unprobed. The refusal names the SITE, because
+		// here there is no PID to name.
+		{"the escalation rung", "question", []string{"must not route", "operator's lane", "govern.go"}},
+		{"the other ASK label", "risk", []string{"must not route", "governance G3"}},
+		{"a bead CLASS, not a lane", "debt", []string{"must not route", "bead CLASS", "beads.go"}},
+		{"what withholds a bead from a public rendering", "vuln-private", []string{"must not route", "withholds", "vulnprivate.go"}},
+		{"ci-watch's own dedupe", "ci-red", []string{"must not route", "ci-watch dedupe", "ciwatch.go"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, out := runFreeze(t, bin, home, "", "freeze", tc.label, "a real reason")
@@ -216,7 +227,7 @@ func TestFreezeRefusalsReachTheTerminalAndFreezeNothing(t *testing.T) {
 		})
 	}
 
-	// The control: the one kind of label D2 allows goes through, so the five
+	// The control: the one kind of label D2 allows goes through, so the
 	// refusals above are a predicate and not a verb that refuses everything.
 	if code, out := runFreeze(t, bin, home, "", "freeze", "frozen-upstream", "a real reason"); code != 0 {
 		t.Fatalf("a label no PID routes on is exactly what D2 asks for: code=%d\n%s", code, out)

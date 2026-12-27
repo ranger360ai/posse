@@ -43,6 +43,16 @@ month later.
 
 ## The coordinator counts, and that is a divergence
 
+> **Superseded in part, 2026-12-26 — see docs/notes.d/ranger-base-r2l4r.md.**
+> D2's rule was narrower than its reason: the walk described below is the
+> whole of the refusal here, and five labels this shop routes or classifies
+> on (`question`, `risk`, `debt`, `project`, `vuln-private`, plus `ci-red`)
+> are carried by no PID, so each was accepted. The refusal has a second arm
+> now. Two claims in this section are also wrong about `question`
+> specifically: the coordinator here does not carry it, so the arm was
+> argued on a label it never caught, and the MEASURED line below was true
+> only of an assertion written on that label.
+
 D2's refusal walks every PID's `labels:`, `freezeRoutingPID`. There was
 already a roster walk for almost this question — `pidCarryingLabel`
 (launchshare.go) — and it excludes the coordinator, because its question is

@@ -3970,12 +3970,17 @@ governance:
                                  keep running, as under a pause.
                                  REFUSED for a label that is not a
                                  plain token (it becomes the filename) and for
-                                 a label any PID's labels: carries: a freeze
-                                 label must not route, and freezing a lane
-                                 label would freeze all of that lane's
+                                 a label this shop routes or classifies on —
+                                 any PID's labels:, and the labels posse's
+                                 own code and config read back off a bead
+                                 (question, risk, debt, vuln-private, ci-red,
+                                 launch_share_label:, verify_labels:). A
+                                 freeze label must not route, and freezing a
+                                 lane label would freeze all of that lane's
                                  findings. Stopping a lane is a different act
-                                 and this is not it. The operator, and the
-                                 coordinator; a second freeze on the same
+                                 and this is not it. The refusal names the
+                                 site that took the label. The operator, and
+                                 the coordinator; a second freeze on the same
                                  label keeps the first
   posse freeze                   list the freezes in force, with the count of
                                  open beads each one holds

@@ -72,11 +72,113 @@ type Freeze struct {
 // have to be out by construction rather than by a sanitizer somebody
 // remembers to call. ValidName already rules out every path-shaped spelling
 // and a leading '-' (rangerhq-qv5 — a name that reads as a flag everywhere
-// it is typed back), and every label this shop routes on (`code`,
-// `architecture`, `security`, `qa`, `vuln-private`, `question`, `risk`,
-// `debt`) satisfies it, so nothing an operator would actually type is
-// turned away.
+// it is typed back), and no ordinary bead label is turned away by it: every
+// label this shop routes on (`code`, `architecture`, `security`, `qa`,
+// `vuln-private`, `question`, `risk`, `debt`) satisfies it, which is the
+// point — those are refused by the SECOND check and named as routing
+// (freezeRoutes), not turned away here as unspellable, so the refusal an
+// operator reads says which thing is wrong.
 func ValidFreezeLabel(label string) bool { return ValidName(label) }
+
+// freezeRoutes answers whether anything in this shop routes or classifies on
+// this label, and says WHERE, or "" when nothing does. It is D2's refusal.
+//
+// There are two sources and the second was missing for a day
+// (ranger-base-r2l4r, from the verify round ranger-base-pgdh2). D2 is
+// written as "a freeze label must not appear in any agent's `labels:`", and
+// the first implementation read exactly that sentence: a walk of the roster
+// and nothing else. The sentence is narrower than its own reason. What makes
+// a freeze label dangerous is that the shop READS THE LABEL BACK OFF A BEAD
+// and decides something — hiring, classifying, withholding, deduping — and
+// in this shop five such labels are carried by no PID at all. MEASURED
+// 2026-12-26 on linux against this instance's 11-PID roster, before this
+// change: `posse freeze question`, `risk`, `debt`, `project` and
+// `vuln-private` were each accepted, exit 0, file written. With D3/D5 landed
+// (ranger-base-6moz5) `posse freeze question` would hold every open
+// `question` bead — the operator's own ASK beads, and the rung a blocked
+// seat escalates on — and `posse freeze vuln-private` every private
+// vulnerability. That is "stopping a lane", which D2's own last sentence
+// says this ADR does not provide.
+//
+// So the roster walk is one arm and freezeRoutedLabels is the other. Order:
+// the roster first, because the PID is the more useful thing to say when
+// both answer ("pick another label" is useless without which lane took this
+// one), and because the code arm's answer for a label like `code` would name
+// one of several sites.
+func freezeRoutes(a *App, label string) string {
+	if pid, lanes := freezeRoutingPID(a, label); pid != "" {
+		return fmt.Sprintf("the %s PID carries it (labels: %s)", pid, lanes)
+	}
+	for _, r := range freezeRoutedLabels(a) {
+		if r.label == label {
+			return r.where
+		}
+	}
+	return ""
+}
+
+// freezeRoutedLabel is one label this shop reads back off a bead, and the
+// site that reads it.
+type freezeRoutedLabel struct{ label, where string }
+
+// freezeRoutedLabels is every label posse itself routes or classifies on,
+// PID frontmatter aside.
+//
+// Every entry is the IDENTIFIER the routing site uses, or the config key it
+// is read from — never a string retyped here. That is the whole of what
+// keeps this table from disagreeing with the code it describes: a rename or
+// a changed value moves both at once, and the config arms are read live, so
+// an instance that verifies `-l infra` closes or splits its ration on
+// `-l project` has those labels refused without anybody editing posse.
+//
+// What this CANNOT see, said plainly because the last version of D2's rule
+// was also narrower than it looked: a routing label ADDED tomorrow. Nothing
+// here derives the membership — the candidates are string constants and bare
+// literals spread over a dozen files, with no syntax that separates a bead
+// label from any other token, so the obvious censuses (name ends in
+// `Label`/`Lane`; the arguments of the three read-back functions) each need
+// more hand-written exemptions than they catch, which is the drift this
+// comment would be guarding against wearing a second hat. The debt is filed
+// as ranger-base-u376z, with the three denominators and why each was
+// rejected. Until it is paid, a reader who adds a label the shop decides on
+// adds it here.
+func freezeRoutedLabels(a *App) []freezeRoutedLabel {
+	out := []freezeRoutedLabel{
+		// Carried by no PID in this shop — the five that escaped, plus
+		// `ci-red`, which escaped with them and the bead did not probe.
+		{SettleQuestionLabel, "it is the operator's lane and the rung a blocked seat escalates on — the fire loop and LaunchBead refuse to dispatch a bead carrying it, and governance G3 reads it back (settleopen.go, dispatch.go, govern.go)"},
+		{SettleRiskLabel, "governance G3 reads it back beside `question` — an unanswered risk bead is a row on the attention surface (settleopen.go, govern.go)"},
+		{ClassDebt, "it is a bead CLASS: BeadClass reads it off the labels, so every census and the shop pulse line count a bead carrying it as debt (beads.go)"},
+		{VulnPrivateLabel, "it is what withholds a bead from a public rendering, and it is an always-verify label (vulnprivate.go, verifyafter.go)"},
+		{CIRedLabel, "it is the ci-watch dedupe: the open bead carrying it is how ci-watch knows it has already filed, and verify-after reads it back too (ciwatch.go, verifyafter.go)"},
+		{CIRedLane, "it is the lane ci-watch routes a red build into (ciwatch.go)"},
+
+		// Lane labels a PID carries in the shipped roster and in this one,
+		// so the walk above already refuses them today. They are here
+		// because posse's OWN code reads them back, which does not depend on
+		// a roster: an instance whose PIDs are named differently still has
+		// verify-after, merge-back and the landed-file handoff reading these.
+		{VerifyLabel, "verify-after reads it back to tell a verify bead from the closes it answers (verifyafter.go)"},
+		{verifySkipSecurityLabel, "it is an always-verify label and the wall-watch handoff's dedupe (verifyafter.go, wallwatch.go)"},
+		{MergeBlockedLabel, "it routes the merge-back handoff and is the listing that handoff's dedupe reads back (dispatch.go, retire.go)"},
+		{landedFileLabel, "the landed-file handoff files under it and reads it back to dedupe (landedfile.go)"},
+		{landedHealthLabel, "the landed-health handoff files under it and reads it back to dedupe (landedhealth.go)"},
+	}
+
+	// The two CONFIG arms, read live. `launch_share_label:` is the one the
+	// bead measured; `verify_labels:` is the same shape and was never
+	// probed. Both already refuse a label that is a §4 lane on their own
+	// (LaunchShareFor's dormant arm), which is this rule from the other end.
+	if l := strings.TrimSpace(YamlGet(a.ConfigPath, "launch_share_label")); l != "" {
+		out = append(out, freezeRoutedLabel{l, "it is `launch_share_label:` in config.yaml — a bead carrying it is the launch share's class (launchshare.go)"})
+	}
+	for _, l := range a.verifyLabels() {
+		if l = strings.TrimSpace(l); l != "" {
+			out = append(out, freezeRoutedLabel{l, "it is a `verify_labels:` label — a close carrying it is a close verify-after files a verify bead for, and it names that bead's lane (verifyafter.go)"})
+		}
+	}
+	return out
+}
 
 // freezeRoutingPID answers which persona's `labels:` carries this label, and
 // what that persona's lane is, or ("", "") when none does.
@@ -86,12 +188,17 @@ func ValidFreezeLabel(label string) bool { return ValidName(label) }
 // its question is "which lane does arming this share seat someone on", and
 // dispatch never hires that role. The question here is different and
 // stricter: D2 says a freeze label must not appear in any agent's `labels:`
-// at all. A label the coordinator carries for triage is still a lane label —
-// `code`, `question` — and with D3 freezing one would freeze the findings of
-// all that lane's work, which D2 names as the thing this ADR does not
-// provide. Refusing it costs nothing: a freeze label is a label nobody
-// routes on, which is the only kind D2 allows, so no real freeze is turned
-// away by reading one more PID.
+// at all. A label the coordinator carries for triage is still a lane label,
+// and with D3 freezing one would freeze the findings of all that lane's
+// work, which D2 names as the thing this ADR does not provide.
+//
+// What it catches is a label ONLY she carries — in this shop `orchestration`
+// — and that is all it has ever caught. It was argued for on `question`,
+// which was wrong twice over: the coordinator here carries `[orchestration,
+// ops]`, so `question` was accepted either way, and `question` is refused
+// now by freezeRoutedLabels and not by any roster walk. The arm stays
+// because the reason stands on `orchestration` alone, and reading one more
+// PID costs nothing.
 //
 // A PID that does not load carries no labels anywhere in dispatch (ADR 0033
 // §4 reads the roster through LoadAgent), so it carries none here either.
@@ -123,8 +230,10 @@ func freezeRoutingPID(a *App, label string) (string, string) {
 // other than what was asked for:
 //
 //  1. a label that is not a plain label token. It becomes a filename.
-//  2. a label some PID's `labels:` carries. A freeze label must not route:
-//     adding it to a bead would move the bead to another lane, and with D3
+//  2. a label this shop ROUTES OR CLASSIFIES ON — some PID's `labels:`, or
+//     one of the labels posse's own code and config read back off a bead
+//     (freezeRoutes). A freeze label must not route: adding it to a bead
+//     would move the bead to another lane or change its class, and with D3
 //     freezing a lane label such as `code` would freeze the findings of all
 //     of that lane's work. Stopping a lane is a different act, and ADR 0102
 //     does not provide it.
@@ -141,9 +250,9 @@ func WriteFreeze(a *App, by, label, why string, at time.Time, errw io.Writer) (F
 	if why == "" {
 		return Freeze{}, Die(`posse freeze needs a reason: posse freeze <label> "<why>" — every pass that holds a bead under it prints it`)
 	}
-	if pid, lanes := freezeRoutingPID(a, label); pid != "" {
-		return Freeze{}, Die("refused: %s routes work — the %s PID carries it (labels: %s). A freeze label must not route (ADR 0102 D2): adding it to a bead would move the bead to another lane, and freezing a lane label would freeze the findings of all of that lane's work. Stopping a lane is a different act, and `posse freeze` is not it",
-			label, pid, lanes)
+	if where := freezeRoutes(a, label); where != "" {
+		return Freeze{}, Die("refused: %s routes work — %s. A freeze label must not route (ADR 0102 D2): adding it to a bead would move the bead to another lane or change its class, and freezing a lane label would freeze the findings of all of that lane's work. Stopping a lane is a different act, and `posse freeze` is not it",
+			label, where)
 	}
 	path := FreezePath(a, label)
 	if err := os.MkdirAll(filepath.Dir(path), 0o755); err != nil {

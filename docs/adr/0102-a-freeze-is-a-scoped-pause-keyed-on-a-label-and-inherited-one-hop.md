@@ -3,9 +3,9 @@
 *Status: accepted 2026-12-26 (ranger-base-3ye0z) · owner: architect · extends
 ADR 0029 §3 (PAUSE) with a scoped form; D1-D2 landed 2026-12-26
 (ranger-base-miei8), D3 with D5's gate the same day (ranger-base-6moz5), so a
-freeze is a stop, and D4 the same day (ranger-base-wpiwa), so the chain the
-incident ran through is covered end to end. D5's governance half is the bead
-named under Lineage*
+freeze is a stop, D2's key rule amended the same day (ranger-base-r2l4r), and
+D4 the same day (ranger-base-wpiwa), so the chain the incident ran through is
+covered end to end. D5's governance half is the bead named under Lineage*
 
 ## Context
 
@@ -86,16 +86,60 @@ include the COORDINATOR:* there was already a roster walk for almost this
 question — `pidCarryingLabel` (launchshare.go) — and it excludes her, because
 its question is "which lane does arming this share seat someone on" and
 dispatch never hires that role. That exclusion does not survive here: a label
-she carries for triage is still a lane label, and freezing `question` would
-freeze that lane's findings, which is the act the paragraph above says this
-ADR does not provide. So the walk is written out (`freezeRoutingPID`) with
-the divergence stated at its call site, and refusing one more PID costs
-nothing, since a freeze label is by construction a label nobody routes on.
-MEASURED: re-introducing the exclusion reds one test and nothing else. The
-other refusal is `ValidName`'s answer and deliberately not a looser one — the
-label becomes a path element, so `..`, `a/b`, `""` and a leading `-` are out
-by construction rather than by a sanitizer somebody remembers to call, and
-every label this shop routes on satisfies it.
+she carries for triage is still a lane label, and freezing it would freeze
+that lane's findings, which is the act the paragraph above says this ADR does
+not provide. So the walk is written out (`freezeRoutingPID`) with the
+divergence stated at its call site, and refusing one more PID costs nothing,
+since a freeze label is by construction a label nobody routes on. The other
+refusal is `ValidName`'s answer and deliberately not a looser one — the label
+becomes a path element, so `..`, `a/b`, `""` and a leading `-` are out by
+construction rather than by a sanitizer somebody remembers to call, and every
+label this shop routes on satisfies it, which is why those are refused by the
+routing check and named as routing rather than turned away as unspellable.
+
+*Amended 2026-12-26 (ranger-base-r2l4r, from the verify round
+ranger-base-pgdh2) — the rule above is narrower than its own reason, and the
+code now reads the reason:* "a freeze label must not appear in any agent's
+`labels:`" was implemented exactly as written, a roster walk and nothing
+else, and every done-when the implementing bead listed holds. What makes a
+freeze label dangerous is not that a PID carries it; it is that the shop
+READS THE LABEL BACK OFF A BEAD and decides something on it — hiring,
+classifying, withholding, deduping — and in this shop five such labels are
+carried by no PID at all. MEASURED 2026-12-26 on linux at d3f4de32 against
+this instance's real 11-PID roster, before the amendment: `posse freeze
+question`, `risk`, `debt`, `project` and `vuln-private` each exited 0 and
+wrote `state/freeze/<label>.yaml`. With D3/D5 landed the same day, `posse
+freeze question` holds every open `question` bead — the operator's own ASK
+beads, and the rung a blocked seat escalates on — and `posse freeze
+vuln-private` holds every private-vulnerability bead. Where those five are
+read: `question` in the fire loop's and `LaunchBead`'s question refusals,
+`SettleQuestionLabel` and governance G3; `risk` in G3 beside it; `debt` in
+`BeadClass`, which makes it a bead CLASS and not a lane; `project` in
+`launch_share_label:`, read from config.yaml; `vuln-private` in
+`VulnPrivateLabel`. `ci-red` escaped with them, unprobed: it is ci-watch's
+own dedupe. So the refusal is `freezeRoutes` now, two arms — the roster walk,
+unchanged, and `freezeRoutedLabels`, which is every label posse's own code
+and config read back. Each entry of that table is the IDENTIFIER the routing
+site uses or the config key it comes from, never a string retyped, so a
+rename or a changed value moves both and the two config arms are read live
+(an instance that verifies `-l infra` closes has `infra` refused without a
+code change). What the table cannot see is a routing label ADDED tomorrow:
+the candidates are constants and bare literals across a dozen files with no
+syntax separating a bead label from any other token, so every mechanical
+denominator tried needs more hand-written exemptions than it catches, which
+is ADR 0098 D4's objection wearing the other hat. That is said in the table's
+own comment and filed as debt rather than left to be rediscovered.
+
+One sentence of the Realized note above was also wrong and is corrected in
+it: the coordinator arm was argued on `question`, and `question` is not a
+coordinator label in this shop — the coordinator's `labels:` here is
+`[orchestration, ops]`, so `question` was accepted with the arm and without
+it. The arm stands on `orchestration`, which only she carries, and
+`freezeRoutingPID`'s comment says so. The note's "MEASURED: re-introducing the exclusion reds one test and
+nothing else" was true of the test as written then, which asserted on
+`question`; that assertion was green with the exclusion restored once the code
+arm existed, so it is written on `triage` now and the mutation re-MEASURED
+(docs/notes.d/ranger-base-r2l4r.md).
 
 **D3 — A bead is frozen if it carries a frozen label, or its direct
 `discovered-from` parent does. One hop, never transitive.** A finding is filed
@@ -380,4 +424,5 @@ gate. The labels it leaves are ordinary labels. It holds no state hostage.
 | 2026-12-26 | ranger-base-6moz5 | D3 and D5's GATE implemented (`internal/posse/freezegate.go`, `Bd.Lineage`, the fire loop above §5's class deferral, `LaunchBead`'s refusal), D1's deferred count landed with it, and D3's "a parent cannot be read" realized as the three unresolved readings — see both Realized notes; docs/notes.d/ranger-base-6moz5.md has the mutation check |
 | 2026-12-26 | ranger-base-wpiwa | D4 implemented (`verifyRoundGroups` partitions on the frozen SET beside the round, `fileVerifyBead` appends it, `FreezeScope.FrozenLabels` is the one reading) — see the Realized note for why it reads the close's own labels and not D3's predicate, and for the one-generation residual it accepts; docs/notes.d/ranger-base-wpiwa.md has the mutation check |
 | 2026-12-26 | ranger-base-73hl5 | D6 added on the operator's repo-label ruling: the label's spelling and its `-repo` exception, scope labels as D2's predicate run the other way round (D6a), verify-after grouping by scope set (D6b, which generalises D4), and the work prompt rendering scope labels into each `bd create` it teaches (D6c); the AGENTS.md filing rule landed with it |
+| 2026-12-26 | ranger-base-r2l4r | D2 AMENDED: "must not appear in any agent's `labels:`" widened to "this shop must not route or classify on it", because five such labels (`question`, `risk`, `debt`, `project`, `vuln-private`, plus `ci-red` unprobed) are carried by no PID and were being accepted — see D2's Amended note, which also corrects the Realized note's coordinator sentence; docs/notes.d/ranger-base-r2l4r.md has the readings and the mutation check |
 | 2026-12-26 | ranger-base-u376z | D2/D6a membership residual decided by ADR 0103 (labels read back are `Route` values built only by registered arms; the pin makes `BeadLabels` the boundary); the hand table was found missing the `tier_by_label:` arm |

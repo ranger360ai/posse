@@ -84,6 +84,14 @@ const (
 	// is the operator's lane — and it is also what keeps the escalation
 	// itself out of the queue: fireLoop refuses to dispatch a question.
 	SettleQuestionLabel = "question"
+
+	// SettleRiskLabel is the other label an ASK can carry: the REFUSE rung
+	// escalates a hard risk line with `-l risk` (the work prompt's own
+	// wording), and governance G3 reads the two back together — "a question
+	// or risk bead nobody has answered". It lives beside its sibling because
+	// the two are one surface to every reader that has to name them: G3 asks
+	// for both, and ADR 0102 D2's freeze refusal has to refuse both.
+	SettleRiskLabel = "risk"
 )
 
 // settleOpenComment is the marker text for one settle-open. Both halves of

@@ -15,6 +15,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-wpiwa](ranger-base-wpiwa.md) — ranger-base-wpiwa — verify-after under a freeze (ADR 0102 D4) — 2026-12-26
 - [ranger-base-vtkv6](ranger-base-vtkv6.md) — A coverage claim whose scope omitted the two things it skips in silence — 2026-12-26
 - [ranger-base-trpha](ranger-base-trpha.md) — The eighth delegated `posse upgrade`: the first one verified by driving the fix, and the first overlapped reading since lznlx (ranger-base-trpha) — 2026-12-26
+- [ranger-base-r2l4r](ranger-base-r2l4r.md) — A rule narrower than its own reason: the freeze key predicate (ranger-base-r2l4r) — 2026-12-26
 - [ranger-base-pgdh2](ranger-base-pgdh2.md) — ranger-base-pgdh2 — the chained pre-push capture had two guards and one pin — 2026-12-26
 - [ranger-base-n4wt8](ranger-base-n4wt8.md) — ranger-base-n4wt8 — a seat commit says which persona made it — 2026-12-26
 - [ranger-base-miei8](ranger-base-miei8.md) — The freeze store and its two verbs (ranger-base-miei8) — 2026-12-26
