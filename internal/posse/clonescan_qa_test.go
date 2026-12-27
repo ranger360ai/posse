@@ -239,20 +239,38 @@ func TestCloneScanCleanLineNamesItsRootsItsDepthAndItsBlindSpot(t *testing.T) {
 	if !strings.Contains(out, "not following a symlink to a directory") {
 		t.Fatalf("the scope does not say it declines to follow a symlinked directory, which is the other half of the same silence:\n%s", out)
 	}
+	// THE THIRD, and the residual of that fix (ranger-base-5a9m3). The
+	// descent STOPS at a working tree, so a clone whose own tree is inside
+	// another clone's tree has exactly what the residual says it takes to be
+	// seen and is seen by nothing — the same sentence, the same misreading,
+	// a third class. The behaviour half is the two arms below this one.
+	if !strings.Contains(out, "stopping the descent at a working tree") {
+		t.Fatalf("the scope does not say the descent stops at a working tree, so a clone nested under one reads as covered by the residual:\n%s", out)
+	}
+	// And what that stop COSTS, which is the half a reader cannot deduce
+	// from the stop alone: a root the operator spells as a checkout is
+	// reported as walked and its whole subtree is unseen.
+	if !strings.Contains(out, "under a root that is itself a checkout, is not reached") {
+		t.Fatalf("the scope names the stop but not what it costs when a walked root IS a working tree:\n%s", out)
+	}
 }
 
 // THE EXCLUSIONS, measured rather than asserted, and on the FINDING path —
-// which is where a reader of a real box arrives. Two working trees that a
+// which is where a reader of a real box arrives. THREE working trees that a
 // plain reading of the residual says should be seen are not seen: one under a
-// dot-prefixed directory, one behind a symlinked directory, both at a depth
-// the walk reaches. The CONTROL is the third clone in the same walk, placed
-// plainly, and it is what says the misses are these two exclusions and not
-// the depth, the cap, or a broken fixture.
+// dot-prefixed directory, one behind a symlinked directory, and one inside
+// another clone's working tree (ranger-base-5a9m3), all at a depth the walk
+// reaches. The CONTROL is the plainly-placed clone in the same walk, and it
+// is what says the misses are these three exclusions and not the depth, the
+// cap, or a broken fixture. For the third miss the control is also the tree
+// that ENDS the descent, which is as tight as this class gets: the one row
+// the report prints is the reason the row below it is absent.
 //
-// The test's NAME carries neither word on purpose: every t.TempDir path in
-// the report is built from it, and the first run of this fixture was named
-// …DotAndSymlink…, which made four spurious matches for assertions that read
-// the rendered scope (MEASURED 2026-12-26).
+// The test's NAME carries none of the three words on purpose: every t.TempDir
+// path in the report is built from it, and the first run of this fixture was
+// named …DotAndSymlink…, which made four spurious matches for assertions that
+// read the rendered scope (MEASURED 2026-12-26). Every phrase asserted here
+// carries a space for the same reason — a path cannot hold one.
 func TestCloneScanMissesATreeBehindAnExcludedEntryAndItsScopeSaysWhichOnes(t *testing.T) {
 	a, _, root := csFixture(t)
 
@@ -273,7 +291,17 @@ func TestCloneScanMissesATreeBehindAnExcludedEntryAndItsScopeSaysWhichOnes(t *te
 
 	// (3) THE CONTROL, same walk, same command.
 	plain := csClone(t, t.TempDir(), "plain")
-	csTree(t, plain, filepath.Join(root, "plain", "seat-1"), "seat-1")
+	plainTree := filepath.Join(root, "plain", "seat-1")
+	csTree(t, plain, plainTree, "seat-1")
+
+	// (4) INSIDE the control's own working tree (ranger-base-5a9m3). The
+	// descent stops at the first directory holding a `.git` entry, so the
+	// control is both the thing that proves the walk reached here and the
+	// thing that ends it — the tightest control this class can have. A
+	// plain reading of the residual puts this clone squarely in scope: its
+	// working tree IS under a walked root.
+	nested := csClone(t, t.TempDir(), "under-another-tree")
+	csTree(t, nested, filepath.Join(plainTree, "vendor", "under-another-tree"), "seat-1")
 
 	s := a.SweepHookWall()
 	if s.Scan.Capped || len(s.Scan.Unreadable) != 0 {
@@ -290,7 +318,7 @@ func TestCloneScanMissesATreeBehindAnExcludedEntryAndItsScopeSaysWhichOnes(t *te
 	if !found {
 		t.Fatalf("the control produced no finding, so this pin is reading the clean path:\n%s", out)
 	}
-	for _, miss := range []string{behindDot, behindLink} {
+	for _, miss := range []string{behindDot, behindLink, nested} {
 		if strings.Contains(out, AbbrevHome(miss)) {
 			t.Fatalf("%s was reported after all — this fixture no longer measures the exclusion it is about:\n%s", miss, out)
 		}
@@ -301,6 +329,69 @@ func TestCloneScanMissesATreeBehindAnExcludedEntryAndItsScopeSaysWhichOnes(t *te
 	}
 	if !strings.Contains(out, "not following a symlink to a directory") {
 		t.Fatalf("the finding footer does not say it declined to follow a symlinked directory, and one of the two trees it skipped is behind one:\n%s", out)
+	}
+	if !strings.Contains(out, "stopping the descent at a working tree") {
+		t.Fatalf("the finding footer does not say the descent stops at a working tree, and one of the three trees it skipped is inside the very tree this row reports:\n%s", out)
+	}
+}
+
+// THE SHARPER HALF of that same stop (ranger-base-5a9m3), and the reason it
+// gets an arm of its own rather than a fourth clone in the fixture above: the
+// descent stops at a working tree, so when a `clone_roots:` entry IS one it
+// stops before it starts. That is not one entry's worth of blindness but a
+// whole subtree's, bought by how the operator spelled a root — and the roots
+// line reports that root as walked either way, which is the part a reader
+// cannot deduce from "depth 3". The CONTROL is the checkout itself, found in
+// the same walk by the same command; the MISS is the clone buried under it,
+// at a depth the walk reaches.
+func TestCloneScanARootThatIsAWorkingTreeCostsItsSubtreeAndTheScopeSaysSo(t *testing.T) {
+	a, _, _ := csFixture(t)
+
+	// THE CONTROL: a clone one of whose worktrees is the configured root.
+	// It is found, and the roots line names it as walked.
+	owner := csClone(t, t.TempDir(), "owner")
+	asARoot := filepath.Join(t.TempDir(), "asaroot")
+	csTree(t, owner, asARoot, "seat-1")
+
+	// THE MISS: a clone whose only worktree is under that root, two levels
+	// down, so neither the depth nor the cap can explain its absence.
+	buried := csClone(t, t.TempDir(), "buried")
+	csTree(t, buried, filepath.Join(asARoot, "below", "buried"), "seat-1")
+
+	cfg, err := os.ReadFile(a.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.ConfigPath, append(cfg, []byte("clone_roots:\n  - "+asARoot+"\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := a.SweepHookWall()
+	if s.Scan.Capped || len(s.Scan.Unreadable) != 0 {
+		t.Fatalf("the fixture hit the cap or an unreadable directory, so the miss below would not be attributable: capped=%v unreadable=%v", s.Scan.Capped, s.Scan.Unreadable)
+	}
+	if len(s.Undeclared) != 1 {
+		t.Fatalf("%d undeclared repo(s), want 1 — only the root's own clone is reachable: %+v", len(s.Undeclared), s.Undeclared)
+	}
+	if !samePath(s.Undeclared[0].Dir, owner) {
+		t.Fatalf("the one repo found is %s, want the control %s — the fixture is not measuring what it says", s.Undeclared[0].Dir, owner)
+	}
+
+	out, found := hwsReport(t, a, "pin")
+	if !found {
+		t.Fatalf("the control produced no finding, so this pin is reading the clean path:\n%s", out)
+	}
+	if strings.Contains(out, AbbrevHome(buried)) {
+		t.Fatalf("%s WAS reported — the descent does not stop at a working tree after all, and this fixture no longer measures the exclusion it is about:\n%s", buried, out)
+	}
+	// The root IS named as walked. That is the claim the scope has to
+	// qualify: without the clause below, a reader takes this line as
+	// "everything under here was looked at".
+	if !strings.Contains(out, AbbrevHome(asARoot)+" (config clone_roots:)") {
+		t.Fatalf("the roots line does not report the configured root, so there is no claim here to qualify and this pin is measuring nothing:\n%s", out)
+	}
+	if !strings.Contains(out, "under a root that is itself a checkout, is not reached") {
+		t.Fatalf("the scope reports that root as walked and never says its whole subtree went unseen:\n%s", out)
 	}
 }
 

@@ -469,19 +469,32 @@ func reportUndeclared(w io.Writer, where string, s HookWallSweep) {
 		roots = append(roots, AbbrevHome(r.Dir)+" ("+note+")")
 	}
 	// THE DEPTH IS NOT THE ONLY THING THE WALK WILL NOT GO PAST
-	// (ranger-base-vtkv6). Two entry classes are skipped in the descent, both
-	// deliberate and both explained only in clonescan.go's own comment, which
+	// (ranger-base-vtkv6). THREE classes are skipped in the descent, all
+	// deliberate and all explained only in clonescan.go's own comment, which
 	// nobody reading this report sees: a dot-prefixed directory entry is not
-	// entered, and a symlink to a directory is not followed — the second
-	// because a root the operator names may link back into itself or into
-	// another root, and a scan that is a verdict on coverage must not be the
-	// one thing on the box that loops. Unstated, they made the residual below
-	// read as its own opposite: that a working tree under a walked root is
-	// what it takes to be seen. MEASURED 2026-12-26, this box: of three
-	// clones in one walk, the one under `<root>/.scratch/…` and the one
-	// behind a symlinked directory were both missed at a depth the walk
-	// reaches, while the plain one beside them was found.
-	scope := fmt.Sprintf("roots %s, depth %d, not entering a dot-prefixed directory entry and not following a symlink to a directory",
+	// entered, a symlink to a directory is not followed — because a root the
+	// operator names may link back into itself or into another root, and a
+	// scan that is a verdict on coverage must not be the one thing on the box
+	// that loops — and the descent STOPS at a working tree, because below one
+	// is the repo's own content and walking it would be the whole cost of this
+	// scan. Unstated, they made the residual below read as its own opposite:
+	// that a working tree under a walked root is what it takes to be seen.
+	// MEASURED 2026-12-26, this box: of three clones in one walk, the one
+	// under `<root>/.scratch/…` and the one behind a symlinked directory were
+	// both missed at a depth the walk reaches, while the plain one beside them
+	// was found.
+	//
+	// THE THIRD was the residual of that fix and is ranger-base-5a9m3
+	// (MEASURED 2026-12-27, this box, four clones in one walk of two roots):
+	// a clone whose own working tree sits inside another clone's working tree
+	// was missed while the outer one beside it was found, and a
+	// `clone_roots:` entry that is ITSELF a checkout was reported as walked
+	// while the clone buried under it was missed. That half is the sharper
+	// one — it is not one entry's worth of blindness but a whole subtree's,
+	// bought by how the operator spelled a root. Behaviour is unchanged and
+	// was never wrong; what was wrong is only that the report claimed a scope
+	// it does not have.
+	scope := fmt.Sprintf("roots %s, depth %d, not entering a dot-prefixed directory entry, not following a symlink to a directory, and stopping the descent at a working tree — so a clone whose own working tree is inside another clone's working tree, or under a root that is itself a checkout, is not reached",
 		strings.Join(roots, "; "), cloneScanMaxDepth)
 	if len(roots) == 0 {
 		scope = "no roots at all"
