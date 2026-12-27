@@ -216,8 +216,9 @@ func TestQABwrapGitRefsFailuresSpendTheirFirstLineOnTheCause(t *testing.T) {
 		// (TestBgSeatEndedFromOutsideReadsOnlyASupervisorSignalOverSilence)
 		// calls the function DIRECTLY — so it grades the criterion and says
 		// nothing about whether the two runners ask it. Neither can a live
-		// run: the branch is reached only by a real silent supervisor kill,
-		// which no fixture manufactures inside a runner. MEASURED
+		// run: the branch is reached only by a real supervisor kill (silent
+		// or not, since ranger-base-7kpjp), which no fixture manufactures
+		// inside a runner. MEASURED
 		// 2026-11-22: deleting BOTH call sites and running ./internal/posse
 		// arm 1 UNFILTERED left it green (PASS, 0 FAIL), and the deletion is
 		// the pre-fix behaviour — walled's refusal arms (`if ok { fail }`)
@@ -394,8 +395,10 @@ func bgaSelectReceives(st *ast.SelectStmt) bool {
 // So ranger-base-3shug arrived as a P1 `-l code` wall regression reading
 // `bwrapgitrefslive_test.go:827: the walled seat never came up (no …/.ready
 // after 30s): exit status 137, and the seat said NOTHING` — silence and
-// 128+SIGKILL, the exact conjunction bgSeatEndedFromOutside abstains on,
-// through the one path of that runner that never asked it. ADR 0088 D5's
+// 128+SIGKILL, which was then the exact conjunction bgSeatEndedFromOutside
+// abstains on and is now rather more than it asks (ranger-base-7kpjp took the
+// silence half off this door), through the one path of that runner that never
+// asked it. ADR 0088 D5's
 // ratchet charged it to the newest landing, a freeze-label change that
 // compiles no wall at all. That is the fifth time this class has done that
 // (ranger-base-a688i, -w6kke, -axt1f, -s9h52 are the four the routing door's

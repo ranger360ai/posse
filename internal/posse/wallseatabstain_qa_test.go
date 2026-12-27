@@ -17,8 +17,11 @@ package posse
 // found it in verification and handed it here.
 //
 // WHAT IT COSTS. A seat the box ends — the fleet load guard's kill arm, an
-// operator, an OOM killer — says nothing and exits 128+9 or 128+15, and
-// ranger-base-evx07 MEASURED that bwrap renders both as an ordinary status.
+// operator, an OOM killer — exits 128+9 or 128+15, and ranger-base-evx07
+// MEASURED that bwrap renders both as an ordinary status. (evx07's own
+// sentence here said "says nothing and exits", and a seat that STREAMS its
+// account says plenty before the box reaches it — which is
+// ranger-base-7kpjp, and why this door's criterion no longer asks.)
 // An unguarded runner reduces that to `err == nil` and both polarities are
 // then wrong: a refusal arm shaped `if ok { fail }` reads it as the wall
 // refusing, which is a FALSE PASS (ADR 0086 D5's open obligation), and a
@@ -29,7 +32,7 @@ package posse
 // anything to do with it.
 //
 // WHY A PIN AND NOT A LIVE ARM. The guarded branch is reached only by a real
-// silent supervisor kill, which no fixture manufactures inside a runner:
+// supervisor kill, which no fixture manufactures inside a runner:
 // MEASURED under ranger-base-2unmh, deleting BOTH call sites in the one
 // converted file left arm 1 green, unfiltered. So the routing has no
 // observable, and what is read is the one thing that is always there — the

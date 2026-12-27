@@ -341,12 +341,14 @@ func bgSeatAccount(err error, out string) string {
 // place answers both polarities, which is why this sits in walled and in
 // packUnderALiveSeat rather than in the five arms that call them.
 //
-// THE CRITERION IS DELIBERATELY NARROW — a conjunction, not "non-zero":
-//
-//   - the seat said NOTHING (strings.Fields, bgSeatAccount's own emptiness
-//     test, so "silent" means one thing at both ends of the fold), AND
-//   - it was ended by a SUPERVISOR's signal: bwrap propagated 128+9 or 128+15
-//     from inside the sandbox, or bwrap itself was signalled.
+// THE CRITERION IS DELIBERATELY NARROW — a status range, not "non-zero": it
+// was ended by a SUPERVISOR's signal, which is bwrap propagating 128+9 or
+// 128+15 from inside the sandbox, or bwrap itself being signalled
+// (bgSupervisorSignal). It was a CONJUNCTION of that and "the seat said
+// NOTHING" until ranger-base-7kpjp, and the silence half now belongs to the
+// watcher's door alone, for the reason the paragraphs below the measurement
+// give. Everything the next three paragraphs say about the RANGE is unchanged
+// by that move, and it is the whole of the criterion here.
 //
 // Everything else still reds, and that is the point. `exit status 128` is git
 // at `cannot lock ref` — the wall's own answer, one below this range, and
@@ -378,6 +380,7 @@ func bgSeatAccount(err error, out string) string {
 // them apart nor needs to. The third is the one to keep in mind when reading a
 // green seat — it is also why packUnderALiveSeat's inner line execs, so that
 // the commit's own death is the sandbox child's death and cannot be masked.
+//
 // AND IT READS NO WORDS AT ALL, which is ranger-base-7kpjp and the one place
 // this criterion differs from the watcher's (bgSeatStatusFromOutside below).
 // The silence conjunct was HERE too until then, and for a seat that STREAMS
@@ -1018,6 +1021,13 @@ func (f bgLive) packUnderALiveSeat(t *testing.T, msg string) (bool, string) {
 // hand-built WaitStatus — the thing under test is how the function reads what
 // os/exec actually produces on this platform, and a faked struct cannot be
 // wrong about that.
+//
+// THE NAME IS KEPT, and that is a decision rather than an oversight
+// (ranger-base-7kpjp): this pin grades BOTH doors, and "a supervisor signal
+// over silence" is still exactly what the watcher's table below asserts. Three
+// other files and a landed notes fragment cite it by name, so renaming it
+// would spend four edits and a rewrite of another bead's history on a name
+// that is not wrong about what the pin as a whole reads.
 func TestBgSeatEndedFromOutsideReadsOnlyASupervisorSignalOverSilence(t *testing.T) {
 	t.Parallel()
 	if runtime.GOOS != "linux" && runtime.GOOS != "darwin" {
