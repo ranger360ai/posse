@@ -270,6 +270,11 @@ type pushHit struct {
 // hit and the override logs one line per hit, so what a human passes is what
 // a human was shown.
 func RunGatesPushScan(dir, remote, override string, stdin io.Reader, stdout, stderr io.Writer) (refused bool) {
+	// FIRST, ahead of every early return and whatever the verdict: the hook
+	// that called us is this repo reporting itself to G12 (ADR 0092 D10.1,
+	// hooksighting.go). It writes nothing to either stream and cannot change
+	// what this function returns.
+	recordHookSighting(dir)
 	refs, err := parsePushRefs(stdin)
 	if err != nil {
 		fmt.Fprintf(stdout, "refused by posse gate: git push — the ref list could not be read (%v), so what this push carries was not judged (ranger-base-i4c9y).\n", err)

@@ -14,6 +14,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-a1n52](ranger-base-a1n52.md) — The hook-wall note says whose repos it named (ranger-base-a1n52) — 2026-12-27
 - [ranger-base-7l0td](ranger-base-7l0td.md) — ranger-base-7l0td — a resumed seat carries the env of its own create, and says so — 2026-12-27
 - [ranger-base-5a9m3](ranger-base-5a9m3.md) — The third exclusion: a working tree ends the descent, and the scope did not say so — 2026-12-27
+- [ranger-base-59sn2](ranger-base-59sn2.md) — The hook-invoked verbs record the repo they ran in (ranger-base-59sn2) — 2026-12-27
 - [ranger-base-3shug](ranger-base-3shug.md) — ranger-base-3shug — the ready wait was the exit path that never routed — 2026-12-27
 - [ranger-base-ydtaz](ranger-base-ydtaz.md) — ranger-base-ydtaz — the landing gates read which paths a branch touches and never a line of what it says — 2026-12-26
 - [ranger-base-xvwfh](ranger-base-xvwfh.md) — ranger-base-xvwfh — the deterministic half: a landing carries no commit that names no bead — 2026-12-26

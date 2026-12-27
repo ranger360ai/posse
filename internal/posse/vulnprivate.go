@@ -883,6 +883,13 @@ func vulnPrivateOwnBead(dir string) string {
 // describe the hole it CLOSES, and this is the only place that permission
 // can be realized — the fix must commit while its bead is still open.
 func RunGatesVulnPrivateScan(bd Bd, dir string, arm VulnPrivateArm, stdin io.Reader, stdout io.Writer) (hit bool) {
+	// FIRST, ahead of every early return and whatever the verdict: the commit
+	// guard that called us is this repo reporting itself to G12 (ADR 0092
+	// D10.1, hooksighting.go). A commit whose staged text is nothing but file
+	// boundaries returns two lines down having read no bd and no git, and it
+	// is still a sighting — the fact recorded is that a hook of this repo
+	// execs this binary, which that commit proved.
+	recordHookSighting(dir)
 	content, err := io.ReadAll(stdin)
 	if err != nil || len(content) == 0 {
 		return false
