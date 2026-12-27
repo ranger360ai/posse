@@ -260,6 +260,11 @@ a scope label, so a filer would copy it and move the copied bead to another
 lane. Today it would only let a freeze be armed on that label. With D6a in
 place the same gap becomes a misroute, which is a reason to close u376z
 before D6a lands, and the reason D6a's bead is blocked on it.
+*Decided 2026-12-26 (ranger-base-u376z), in ADR 0103:* the table is no longer
+a census. A label posse reads back is a `Route`, and a `Route` can only be
+built by a registered arm, so membership comes from how routes are
+constructed. D6a's copy set is `BeadLabels.Scope()`. That decision also found
+a member the hand table had missed, the `tier_by_label:` config arm.
 
 ## Consequences
 
@@ -326,3 +331,4 @@ gate. The labels it leaves are ordinary labels. It holds no state hostage.
 | 2026-12-26 | ranger-base-miei8 | D1-D2 implemented (`internal/posse/freeze.go`, `posse freeze` / `posse thaw`, `stopClause` factored out of `PauseClause`), with D1's open-bead count deferred to ranger-base-6moz5 and D2's "any agent" read to include the coordinator — see both Realized notes; docs/notes.d/ranger-base-miei8.md has the mutation check |
 | 2026-12-26 | ranger-base-6moz5 | D3 and D5's GATE implemented (`internal/posse/freezegate.go`, `Bd.Lineage`, the fire loop above §5's class deferral, `LaunchBead`'s refusal), D1's deferred count landed with it, and D3's "a parent cannot be read" realized as the three unresolved readings — see both Realized notes; docs/notes.d/ranger-base-6moz5.md has the mutation check |
 | 2026-12-26 | ranger-base-73hl5 | D6 added on the operator's repo-label ruling: the label's spelling and its `-repo` exception, scope labels as D2's predicate run the other way round (D6a), verify-after grouping by scope set (D6b, which generalises D4), and the work prompt rendering scope labels into each `bd create` it teaches (D6c); the AGENTS.md filing rule landed with it |
+| 2026-12-26 | ranger-base-u376z | D2/D6a membership residual decided by ADR 0103 (labels read back are `Route` values built only by registered arms; the pin makes `BeadLabels` the boundary); the hand table was found missing the `tier_by_label:` arm |
