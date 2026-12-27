@@ -132,20 +132,9 @@ type launcherTree struct {
 // made beside a marker that is not there is a tree the retire sweep may
 // claim while the landing is still using it. Fail closed — make no tree —
 // rather than make one nothing can recognise.
-func newLauncherRun(repo, under string) (*launcherTree, func(), error) {
-	// `under` and not `root`, which is the name this reads better as: a
-	// parameter named `root` puts this call in internal/treepins'
-	// temp-root census, whose reader resolves a NAME across the whole
-	// package (trStrings) and finds memoryland.go's `root := ""` — and an
-	// empty parent is $TMPDIR, so the call reads as a temp root that owes
-	// the census's `posse-` prefix. MEASURED 2026-12-27: with the
-	// parameter named `root`, `make treepins-check` red
-	// TestQAEveryTempRootInTheTreeIsInPossesTempNamespace naming this
-	// line and the parent `""`. The parent is posse's own state dir, which
-	// no reaper class sweeps and no inode budget bounds. The reader's own
-	// coarseness is filed; the rename is this file's part of it.
-	_ = os.MkdirAll(under, 0o755)
-	run, err := os.MkdirTemp(under, "run-")
+func newLauncherRun(repo, root string) (*launcherTree, func(), error) {
+	_ = os.MkdirAll(root, 0o755)
+	run, err := os.MkdirTemp(root, "run-")
 	if err != nil {
 		return nil, func() {}, err
 	}
