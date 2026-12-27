@@ -2394,49 +2394,120 @@ func TestQATheWallWatchKillHeadRuleSaysNo(t *testing.T) {
 // BOTH ARMS, because an unconditional line and an absent one each satisfy
 // half of this and the pair is the claim: a record that names its namespace
 // gets no caveat, and that is every record on a current kernel.
+//
+// AND EVERY KILLING ARM, which it did not do for a month
+// (ranger-base-1epnh, from the verify round ranger-base-uixhf). vd9w9's close
+// claims "any arm that KILLS over such a record carries one sentence saying
+// so", and wallWatchNSCaveat has three call sites — the detach arm
+// (wallwatch.go:923), the orphan-kill arm (:978, ranger-base-5k7vf) and the
+// retry-kill arm (:1114, ranger-base-kzk3u). This table drove the first
+// alone. MEASURED 2026-12-27 on linux 7.2.15-1-omarchy at ef76fbfc:
+// `sed -i '978s/c != ""/false/'` and the same at 1114, each planted alone,
+// left the whole wallwatch family at 70 PASS / 0 FAIL / 0 SKIP — byte-for-byte
+// the control's counts — so two of the three sites were held by nothing, and
+// a census of the tree finds no other reader of wallWatchNSUnnamed or
+// wallWatchNSCaveat at all. The rig was shown able to fail on the same
+// filings (nilling the orphan arm's `Labels:` reds two tests), so it is the
+// caveat specifically that was unheld.
+//
+// The three arms are driven here rather than in three tests because the row
+// that makes each one a claim is the SAME pair, over the same record: present
+// when the record carries no id, absent when it does.
 func TestWallWatchBackstopSaysWhenASeatWasFoundByAReusableNumber(t *testing.T) {
 	t.Parallel()
-	for _, c := range []struct {
+	for _, arm := range []struct {
 		name string
-		id   uint64
-		want bool
+		// mark is what the record needs beyond wwBackstopRecord's shape for
+		// this arm to be the one the tick takes; nil for the arms that are
+		// reached by the probe alone.
+		mark  func(*wallWatchRecord)
+		probe func() *fakeWallWatchProbe
 	}{
-		{"the record names its namespace: the id the kernel does not reuse", 8282871, false},
-		{"no id on the record: the inode number is the whole key", 0, true},
+		{
+			// wallwatch.go:923 — a wall came off under a watcher that is
+			// gone. The shape the bead is about, and the one this test drove
+			// before ranger-base-1epnh.
+			name: "the detach arm (a wall came off)",
+			probe: func() *fakeWallWatchProbe {
+				return &fakeWallWatchProbe{pids: []int{102, 103}, table: mountTable{"/h/.claude/shell-snapshots": {"41"}}}
+			},
+		},
+		{
+			// wallwatch.go:978 — every wall up, the watcher gone, and the
+			// leader reparented past its bwrap, so nothing bounds the seat
+			// and the tick does (ranger-base-5k7vf).
+			name: "the orphan-kill arm (nothing bounded the seat)",
+			probe: func() *fakeWallWatchProbe {
+				return &fakeWallWatchProbe{pids: []int{102, 103}, table: wwIntact(), leaderPpid: 1, leaderRead: true}
+			},
+		},
+		{
+			// wallwatch.go:1114 — an earlier tick condemned this seat and its
+			// kill did not confirm, so every tick retries it
+			// (ranger-base-kzk3u). The mark is PLANTED rather than earned
+			// over two ticks on purpose: a first tick would itself be a
+			// killing arm and would say the caveat, and then this row could
+			// not tell which arm said it. Its condemning tick's bead is left
+			// off the record for the same reason — the retry then says "no
+			// bead holds the kill", which is a line, not a store call.
+			name: "the retry-kill arm (a kill that did not confirm, retried)",
+			mark: func(r *wallWatchRecord) { r.KillPending = wwKzkKillErr },
+			probe: func() *fakeWallWatchProbe {
+				return &fakeWallWatchProbe{pids: []int{102, 103}, table: wwIntact()}
+			},
+		},
 	} {
-		t.Run(c.name, func(t *testing.T) {
+		t.Run(arm.name, func(t *testing.T) {
 			t.Parallel()
-			state, _, r := wwBackstopRecord(t)
-			r.MntNSID = c.id
-			recs, _ := filepath.Glob(wallWatchRecordGlob(state))
-			if len(recs) != 1 {
-				t.Fatalf("%d records under %s, want 1", len(recs), state)
-			}
-			if err := writeWallWatchRecord(recs[0], r); err != nil {
-				t.Fatal(err)
-			}
-			// The detach arm with the watcher gone: the shape the bead is
-			// about, and the one that kills.
-			p := &fakeWallWatchProbe{pids: []int{102, 103}, table: mountTable{"/h/.claude/shell-snapshots": {"41"}}}
-			st := &fakeWallWatchStore{}
-			lines := wallWatchBackstop(state, st, "", time.Now, p)
-			if p.killed != 1 {
-				t.Fatalf("killed %d times, want 1: %q", p.killed, lines)
-			}
-			said := strings.Contains(strings.Join(lines, "\n"), wallWatchNSUnnamed)
-			if said != c.want {
-				t.Errorf("the tick says the seat was found by a reusable number: %v, want %v\n%s",
-					said, c.want, strings.Join(lines, "\n"))
-			}
-			// And durably, for the detach arm's own reason
-			// (ranger-base-pfcci): this seat's pane is gone with its
-			// watcher, so the tick's output is nobody's scrollback.
-			vs := readWallWatchVerdicts(state, "developer")
-			if len(vs) != 1 {
-				t.Fatalf("%d verdicts on disk, want 1 (tick said %q)", len(vs), lines)
-			}
-			if got := strings.Contains(vs[0].Text, wallWatchNSUnnamed); got != c.want {
-				t.Errorf("the verdict file says it: %v, want %v\n%s", got, c.want, vs[0].Text)
+			for _, c := range []struct {
+				name string
+				id   uint64
+				want bool
+			}{
+				{"the record names its namespace: the id the kernel does not reuse", 8282871, false},
+				{"no id on the record: the inode number is the whole key", 0, true},
+			} {
+				t.Run(c.name, func(t *testing.T) {
+					t.Parallel()
+					state, _, r := wwBackstopRecord(t)
+					r.MntNSID = c.id
+					if arm.mark != nil {
+						arm.mark(&r)
+					}
+					recs, _ := filepath.Glob(wallWatchRecordGlob(state))
+					if len(recs) != 1 {
+						t.Fatalf("%d records under %s, want 1", len(recs), state)
+					}
+					if err := writeWallWatchRecord(recs[0], r); err != nil {
+						t.Fatal(err)
+					}
+					p, st := arm.probe(), &fakeWallWatchStore{}
+					lines := wallWatchBackstop(state, st, "", time.Now, p)
+					// The caveat belongs to an arm that KILLS, so a tick that
+					// did not kill proves nothing either way — and each of
+					// these three fixtures is a seat the tick ends.
+					if p.killed != 1 {
+						t.Fatalf("killed %d times, want 1 — this fixture did not reach the killing arm: %q", p.killed, lines)
+					}
+					said := strings.Contains(strings.Join(lines, "\n"), wallWatchNSUnnamed)
+					if said != c.want {
+						t.Errorf("the tick says the seat was found by a reusable number: %v, want %v\n%s",
+							said, c.want, strings.Join(lines, "\n"))
+					}
+					// And durably, for the detach arm's own reason
+					// (ranger-base-pfcci): this seat's pane is gone with its
+					// watcher, so the tick's output is nobody's scrollback.
+					// The other two arms write the same file through the same
+					// wallWatchSaid, and a seat killed by either has no pane
+					// left for the same reason.
+					vs := readWallWatchVerdicts(state, "developer")
+					if len(vs) != 1 {
+						t.Fatalf("%d verdicts on disk, want 1 (tick said %q)", len(vs), lines)
+					}
+					if got := strings.Contains(vs[0].Text, wallWatchNSUnnamed); got != c.want {
+						t.Errorf("the verdict file says it: %v, want %v\n%s", got, c.want, vs[0].Text)
+					}
+				})
 			}
 		})
 	}
