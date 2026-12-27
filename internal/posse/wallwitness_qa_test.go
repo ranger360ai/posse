@@ -186,9 +186,13 @@ func wwRoot(t *testing.T) string {
 func wwTempRoot(t *testing.T) string {
 	t.Helper()
 	// `wwTmpRoot` and not bwrapTmpMount, which is the same literal one file
-	// over: the tree-wide temp-root census resolves a parent NAME across the
-	// whole package (internal/treepins/temproot_qa_test.go), and a name bound
-	// twice is a name it will not resolve to either binding.
+	// over: a name bound to two different literals is a name the tree-wide
+	// temp-root census will not resolve to either
+	// (internal/treepins/temproot_qa_test.go). That reader asks the scope
+	// that OWNS a name since ranger-base-yq5bx rather than reading the
+	// package as one flat map, so this local const answers for itself; the
+	// distinct spelling is no longer what keeps this line in the census, and
+	// it stays because it says which root it is.
 	const wwTmpRoot = "/tmp"
 	// The home under the stand-down root, and not wtqaHome's `t.TempDir()`:
 	// the head comment above has the mechanism and the measurement.

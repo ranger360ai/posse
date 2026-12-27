@@ -233,12 +233,15 @@ func wallUngrantedDir(t *testing.T) string {
 	t.Helper()
 	// Named `varTmpRoot` and not `base`, which internal/posse binds to a
 	// different literal seven times over in systemdunit_test.go: the
-	// tree-wide temp-root census (internal/treepins/temproot_qa_test.go)
-	// resolves a parent name across the whole package and DROPS a name the
-	// package binds twice rather than guessing, so under the old spelling
+	// tree-wide temp-root census (internal/treepins/temproot_qa_test.go) used
+	// to resolve a parent name across the whole package and DROP a name the
+	// package bound twice rather than guessing, so under the old spelling
 	// this root was scored out of that census's scope entirely
-	// (ranger-base-qbg7c). One token, and it is the difference between the
-	// census reading this line and not reading it.
+	// (ranger-base-qbg7c). That reader reads a name in the scope that owns it
+	// now (ranger-base-yq5bx, trScope), so a local const resolves whatever
+	// another function calls its own locals and the unique spelling is no
+	// longer what keeps this line in the census. It stays: the name says
+	// which root it is, and renaming it back would buy nothing.
 	const varTmpRoot = "/var/tmp"
 	// THE DECLARED ROOT FIRST, when this seat declared one
 	// (ranger-base-ydw7p, and prephostfence.go's envUngrantedFixtureRoot

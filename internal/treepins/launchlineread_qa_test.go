@@ -243,7 +243,12 @@ func llLit(e ast.Expr) (string, bool) {
 // single string literal, package level and function level alike. A name the
 // package binds to two different literals resolves to NOTHING — the reader
 // does not guess which binding a call site meant — which is the same bargain
-// temproot_qa_test.go's trStrings strikes next door.
+// temproot_qa_test.go strikes next door. That one asks the SCOPE that owns a
+// name since ranger-base-yq5bx (trScope), because a flat map resolved a
+// function parameter from another function's local; this reader still reads
+// the package flat, and ranger-base-yq5bx measured what that costs here — one
+// name in internal/posse (`Build`) whose package-level literal a
+// function-level binding contradicts, consulted by no reading of this pin.
 //
 // A flat map across the package's files is what lets a test file's assertion
 // resolve a const declared in a non-test one: `ClaudeFleetFlags` is in
