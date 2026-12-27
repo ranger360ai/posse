@@ -37,6 +37,13 @@ package posse
 // helpers as callsite_qa_test.go (ranger-base-nqw8v) and
 // bwrapgitrefsaccount_qa_test.go (ranger-base-axt1f).
 //
+// AND THE FUNCTION IS NOT THE UNIT — THE PATH IS (ranger-base-ussk1). A
+// runner that routes on one exit and reads the seat's status on another
+// satisfies "the call, in the function that runs the seat" and is the escape
+// ranger-base-3shug came through. Arm 4 below reads the same 33 seat runs per
+// path and found a second one; the section it opens says what it grades, what
+// it credits and what it deliberately cannot see.
+//
 // WHAT A SEAT RUN IS SPELLED LIKE, which this pin got wrong once
 // (ranger-base-8752f, found by ranger-base-udagn's verify of
 // ranger-base-k2quj). Arm 1's key was `exec.Command` whose argv[0] is the
@@ -468,6 +475,650 @@ func wsaUnrouted(t *testing.T, name, src string) (unrouted []string, sites int) 
 	return unrouted, sites
 }
 
+// ─── every PATH, not every function (ranger-base-ussk1) ─────────────────────
+
+// WHAT THIS ADDS TO THE ARM ABOVE, which is kept and not replaced. wsaUnrouted
+// asks whether the function that RAN the seat routes ANYWHERE in its body, so
+// a runner that routes on one exit path and reads the seat's status on another
+// is green there. ranger-base-3shug is that escape measured:
+// bgLive.packUnderALiveSeat routed after the release and not in its ready
+// wait, so a seat the box SIGKILLed before it wrote `.ready` reached a bead as
+// `exit status 137, and the seat said NOTHING` — a P1 `-l code` wall
+// regression that ADR 0088 D5's ratchet charged to a landing which compiles no
+// wall. That ONE file reads the rule per path now
+// (TestQABwrapGitRefsSeatRunnersRouteEveryPathThatReadsASeatsOwnStatus in
+// bwrapgitrefsaccount_qa_test.go); this is the same reading over the other 32
+// seat runs. Both arms stay: the per-function one demands that a runner route
+// AT ALL, which is the thing a runner with no graded failure would otherwise
+// owe nobody, and this one demands that each of its paths do.
+//
+// THE TWO CREDITS ARE bgaAccountFails', spelled the same way and reusing its
+// bgaSelectReceives and bgaKill so there is one answer about what a kill is. A
+// graded failure must have been preceded ON ITS OWN PATH by the router, or by
+// a kill in a select's `default` clause reached past a receive of the status —
+// the only spelling in Go of "this test ended a thing it had just found
+// alive", whose status is therefore OURS and must NEVER route (route it and a
+// hung seat we killed abstains forever: ADR 0097 D3's exit 3 nailed open, the
+// one direction D5's ratchet cannot see).
+//
+// WHAT "READS THE SEAT'S STATUS" IS, and it is narrower than bgaAccountFails'
+// key because the other 32 runners share no account helper to interpolate. The
+// subject is the ERROR a seat run produced, NAMED at the failure:
+//
+//   - a seat run is one of Run/Wait/Output/CombinedOutput on a command this
+//     body built from a bwrap literal, or on the result of a BUILDER — a func
+//     literal holding a bwrap literal that runs nothing, which is the same
+//     builder wsaSeatSites already steps out of (mcpstrict_live_test.go's
+//     `walled`). `Start` is NOT one: it answers whether fork/exec worked and
+//     never carries a wait status, so a `could not start the walled seat`
+//     fatal reads nothing the criterion could abstain on.
+//   - the status is the ERROR result and not the output. MEASURED on today's
+//     tree: mcpstrict_live_test.go's two refusal arms are
+//     `if out, err := walled(…).CombinedOutput(); err == nil { t.Fatalf(…,
+//     out) } else { route }` — the fatal is on the arm where the status is
+//     nil, and grading it would be a false red on a correct runner. Reading
+//     only the error gets that right with no nil-polarity analysis at all.
+//   - a status handed down a channel is followed: `done <- cmd.Wait()` makes
+//     `done` a status channel, so `case werr := <-done:` binds a status and a
+//     bare `<-waited` inside a failure's arguments IS one. Seven of the live
+//     runners wait that way and the escape this bead fixed was in one.
+//   - a call to bgSeatAccount in the arguments counts, which is
+//     bgaAccountFails' own key, so a future caller of the house's account
+//     helper is graded wherever it lands.
+//
+// WHAT IT DELIBERATELY DOES NOT READ, said here so the next reader does not
+// come back to it. A failure GUARDED by a status it does not name
+// (`if err != nil { t.Fatal(out) }`) is not graded — reading the guard would
+// need the nil polarity the bullet above buys its way out of, and the strict
+// direction under-grades rather than inventing a finding. A failure inside a
+// nested func literal is not this owner's: arm 1 gives a closure that runs a
+// seat of its own its own owner, and one that does not is not running a seat.
+// And a `break` out of a switch or select clause ends that clause for this
+// walk, so routing done before it is not carried past the switch — again the
+// strict direction, and no member takes it today.
+//
+// WHAT IT FOUND. MEASURED 2026-12-27 on this box (linux 7.2.15-1-omarchy,
+// go1.27.3) over all 33 seat runs in the member set: 15 failures graded, 1 of
+// them credited by the drained kill (packUnderALiveSeat's deadline), and ONE
+// finding — wallabsentmask_qa_test.go's `read` runner, whose poll loop
+// reported `the seat exited (%v) before signalling at %s` on a
+// `case werr := <-done:` with no route, while the same runner routed at its
+// foot. That is ranger-base-3shug's shape exactly, in a second file and a
+// second persona's test, found by reading and not by a bead. It is fixed under
+// this bead; the whole-set reading was 1 finding before and 0 after.
+//
+// AND WHAT THE RULE ITSELF IS WORTH. Nine mutants, each planted alone over the
+// restored tree and run as `go test ./internal/posse -count=1 -run
+// 'TestQAEveryWallMemberSeatRunRoutesTheAbstention|TestQAWallMemberAbstentionRuleMatchesWhatItClaims'`
+// (scripts are in docs/notes.d/ranger-base-ussk1.md):
+//
+//	the fix reverted                    RED, wallabsentmask_qa_test.go:235
+//	the terminating-branch merge gone   RED, wallclaudeprojects_qa_test.go:460
+//	the drained-kill credit gone        RED, bwrapgitrefslive_test.go:904, credited 0
+//	a kill credited WITHOUT the drain   live set GREEN — the planted pair only
+//	Start read as a status verb         RED, 7 correct runners, 22 graded
+//	the output read beside the error    RED, mcpstrict_live_test.go:146
+//	the status read body-wide           RED, 18 correct runners, 36 graded
+//	the criterion escape gone           RED, bwrapgitrefslive_test.go:1059 and :1066
+//	nested closures graded here         live set GREEN — 16 graded, one of them
+//	                                    mcpstrict's `run` closure, read against
+//	                                    a path state that is not its own
+//
+// The two that the live member set cannot grade are why
+// TestQAWallMemberAbstentionRuleMatchesWhatItClaims carries arm 4's own
+// planted table, and why each of its rows asserts the GRADED and CREDITED
+// counts and not only the findings: with both mutants in place the live arm is
+// green and the planted rows are what red.
+
+// wsaAccount is the house's one-line seat account, read here for the same
+// reason bgaAccountFails reads it: a failure that interpolates it is spending
+// its line on a status.
+const wsaAccount = "bgSeatAccount"
+
+// wsaStatusVerbs are the run verbs that answer with a wait status. Start is
+// not one of them (see the docstring above), which is why this is not
+// wsaRunVerbs.
+var wsaStatusVerbs = map[string]bool{"Run": true, "Wait": true, "Output": true, "CombinedOutput": true}
+
+// wsaFailVerbs are the testing verbs that report, and wsaStopVerbs the subset
+// that ends the path they are on. t.Errorf keeps going; t.Fatalf does not.
+var (
+	wsaFailVerbs = map[string]bool{"Fatal": true, "Fatalf": true, "Error": true, "Errorf": true, "Skip": true, "Skipf": true}
+	wsaStopVerbs = map[string]bool{"Fatal": true, "Fatalf": true, "FailNow": true, "Skip": true, "Skipf": true, "SkipNow": true}
+)
+
+// wsaInspectHere walks n without descending into a nested function literal: a
+// closure is a different path, and arm 1 gives one that runs a seat its own
+// owner.
+func wsaInspectHere(n ast.Node, f func(ast.Node) bool) {
+	ast.Inspect(n, func(x ast.Node) bool {
+		if _, ok := x.(*ast.FuncLit); ok && x != n {
+			return false
+		}
+		return f(x)
+	})
+}
+
+// wsaCallsHere is qcsCalls over one statement's own frame.
+func wsaCallsHere(n ast.Node) []string {
+	var out []string
+	wsaInspectHere(n, func(x ast.Node) bool {
+		c, ok := x.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		switch fun := c.Fun.(type) {
+		case *ast.Ident:
+			out = append(out, fun.Name)
+		case *ast.SelectorExpr:
+			out = append(out, fun.Sel.Name)
+		}
+		return true
+	})
+	return out
+}
+
+// wsaHoldsSeatLiteral: does this body build a bwrap seat with a literal
+// program anywhere in it?
+func wsaHoldsSeatLiteral(n ast.Node) bool {
+	found := false
+	ast.Inspect(n, func(x ast.Node) bool {
+		if c, ok := x.(*ast.CallExpr); ok && wsaBwrapLiteral(c) {
+			found = true
+		}
+		return true
+	})
+	return found
+}
+
+// wsaSeatBuilders names every func literal in a file that BUILDS a seat and
+// runs nothing — the same distinction wsaSeatSites makes when it steps out of
+// a builder to the function that runs, read here so that
+// `walled(ctx, x).CombinedOutput()` is known to be a seat run.
+func wsaSeatBuilders(f *ast.File) map[string]bool {
+	out := map[string]bool{}
+	record := func(lhs, rhs []ast.Expr) {
+		if len(lhs) != len(rhs) {
+			return
+		}
+		for i, r := range rhs {
+			fl, ok := r.(*ast.FuncLit)
+			if !ok || !wsaHoldsSeatLiteral(fl.Body) || wsaRuns(fl.Body) {
+				continue
+			}
+			if id, ok := lhs[i].(*ast.Ident); ok && id.Name != "_" {
+				out[id.Name] = true
+			}
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.AssignStmt:
+			record(v.Lhs, v.Rhs)
+		case *ast.ValueSpec:
+			var lhs []ast.Expr
+			for _, id := range v.Names {
+				lhs = append(lhs, id)
+			}
+			record(lhs, v.Values)
+		}
+		return true
+	})
+	return out
+}
+
+// wsaBuildsSeat: does this expression evaluate to a seat command?
+func wsaBuildsSeat(x ast.Expr, builders map[string]bool) bool {
+	c, ok := x.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	if wsaBwrapLiteral(c) {
+		return true
+	}
+	id, ok := c.Fun.(*ast.Ident)
+	return ok && builders[id.Name]
+}
+
+// wsaSeatCmdNames are the names one body binds a seat command to.
+func wsaSeatCmdNames(body ast.Node, builders map[string]bool) map[string]bool {
+	out := map[string]bool{}
+	record := func(lhs, rhs []ast.Expr) {
+		if len(lhs) != len(rhs) {
+			return
+		}
+		for i, r := range rhs {
+			if !wsaBuildsSeat(r, builders) {
+				continue
+			}
+			if id, ok := lhs[i].(*ast.Ident); ok && id.Name != "_" {
+				out[id.Name] = true
+			}
+		}
+	}
+	ast.Inspect(body, func(n ast.Node) bool {
+		switch v := n.(type) {
+		case *ast.AssignStmt:
+			record(v.Lhs, v.Rhs)
+		case *ast.ValueSpec:
+			var lhs []ast.Expr
+			for _, id := range v.Names {
+				lhs = append(lhs, id)
+			}
+			record(lhs, v.Values)
+		}
+		return true
+	})
+	return out
+}
+
+// wsaSeatRead is everything one runner's body says about where its seat's
+// wait status comes from: the names it bound a seat command to, the file's
+// builders, and the channels a seat's status is sent down.
+type wsaSeatRead struct {
+	cmds, builders, chans map[string]bool
+}
+
+// isRun: is this expression a run of a seat that answers with a wait status?
+func (r wsaSeatRead) isRun(x ast.Expr) bool {
+	c, ok := x.(*ast.CallExpr)
+	if !ok {
+		return false
+	}
+	sel, ok := c.Fun.(*ast.SelectorExpr)
+	if !ok || !wsaStatusVerbs[sel.Sel.Name] {
+		return false
+	}
+	switch recv := sel.X.(type) {
+	case *ast.Ident:
+		return r.cmds[recv.Name]
+	case *ast.CallExpr:
+		return wsaBuildsSeat(recv, r.builders)
+	}
+	return false
+}
+
+// holds: does this expression evaluate to a seat's wait status — the run
+// itself, or a receive from the channel one was sent down?
+func (r wsaSeatRead) holds(x ast.Expr) bool {
+	if r.isRun(x) {
+		return true
+	}
+	u, ok := x.(*ast.UnaryExpr)
+	if !ok || u.Op != token.ARROW {
+		return false
+	}
+	id, ok := u.X.(*ast.Ident)
+	return ok && r.chans[id.Name]
+}
+
+// bindings is what an assignment does to each of its left-hand names: the
+// ERROR position takes the status and every other name loses whatever it had.
+// `out, err := cmd.CombinedOutput()` binds the last name; `err := cmd.Run()`
+// and `werr = <-waited` bind the only one.
+func (r wsaSeatRead) bindings(as *ast.AssignStmt) map[string]bool {
+	out := map[string]bool{}
+	errAt := -1
+	switch {
+	case len(as.Rhs) == 1 && r.holds(as.Rhs[0]):
+		errAt = len(as.Lhs) - 1
+	case len(as.Lhs) == len(as.Rhs):
+		for i, rhs := range as.Rhs {
+			if id, ok := as.Lhs[i].(*ast.Ident); ok && id.Name != "_" {
+				out[id.Name] = r.holds(rhs)
+			}
+		}
+		return out
+	}
+	for i, l := range as.Lhs {
+		id, ok := l.(*ast.Ident)
+		if !ok || id.Name == "_" {
+			continue
+		}
+		out[id.Name] = i == errAt
+	}
+	return out
+}
+
+// namesIn is every name a body binds the status to, used for the one frame
+// this walk cannot follow: a goroutine. `go func() { runErr = cmd.Wait() }()`
+// is how wallclaudeprojectsattack_qa_test.go's runner waits, and runErr is a
+// status from that statement on.
+func (r wsaSeatRead) namesIn(n ast.Node) []string {
+	var out []string
+	ast.Inspect(n, func(x ast.Node) bool {
+		as, ok := x.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		for name, isStatus := range r.bindings(as) {
+			if isStatus {
+				out = append(out, name)
+			}
+		}
+		return true
+	})
+	return out
+}
+
+// wsaSeatReadIn reads that out of one owner's body. The command names and the
+// status channels are read over the whole body, nested closures included,
+// because `go func() { waited <- cmd.Wait() }()` is where most of these
+// runners' Wait lives; WHICH NAME HOLDS THE STATUS WHEN is not, and is
+// tracked by the walk instead (see wsaFlow.status).
+func wsaSeatReadIn(body ast.Node, builders map[string]bool) wsaSeatRead {
+	r := wsaSeatRead{cmds: wsaSeatCmdNames(body, builders), builders: builders, chans: map[string]bool{}}
+	ast.Inspect(body, func(n ast.Node) bool {
+		s, ok := n.(*ast.SendStmt)
+		if !ok || !r.isRun(s.Value) {
+			return true
+		}
+		if id, ok := s.Chan.(*ast.Ident); ok {
+			r.chans[id.Name] = true
+		}
+		return true
+	})
+	return r
+}
+
+// wsaReadsStatus: does this failure name the seat's status, as the path knows
+// it HERE?
+//
+// THE NAME HAS TO BE LIVE AT THE FAILURE and not merely bound somewhere in the
+// runner, which is this rule's whole false-red surface: `err` is the most
+// reused identifier in Go, and a body-wide reading of it graded 68 failures
+// over the member set against 14 live ones — every skip and setup fatal in
+// every runner that happens to bind a seat's error further down (MEASURED
+// 2026-12-27). So the walk carries the binding and a rebinding clears it.
+func wsaReadsStatus(c *ast.CallExpr, r wsaSeatRead, status map[string]bool) bool {
+	found := false
+	for _, a := range c.Args {
+		ast.Inspect(a, func(n ast.Node) bool {
+			switch v := n.(type) {
+			case *ast.Ident:
+				if status[v.Name] {
+					found = true
+				}
+			case *ast.UnaryExpr:
+				if v.Op == token.ARROW {
+					if id, ok := v.X.(*ast.Ident); ok && r.chans[id.Name] {
+						found = true
+					}
+				}
+			case *ast.CallExpr:
+				if id, ok := v.Fun.(*ast.Ident); ok && id.Name == wsaAccount {
+					found = true
+				}
+			}
+			return true
+		})
+	}
+	return found
+}
+
+// wsaPathFail is one graded failure and what its own path had done first.
+type wsaPathFail struct {
+	line   int
+	verb   string
+	routed bool
+	killed bool
+}
+
+// wsaFlow is what a path has done, and knows, by the time it reaches a
+// statement.
+type wsaFlow struct {
+	routed, killed bool
+	status         map[string]bool // the names holding a seat status HERE
+}
+
+func (f wsaFlow) fork() wsaFlow {
+	m := make(map[string]bool, len(f.status))
+	for k, v := range f.status {
+		m[k] = v
+	}
+	return wsaFlow{f.routed, f.killed, m}
+}
+
+// wsaMergeFlows is what survives a branch: a credit holds after it only if
+// EVERY path that falls out of it has it, and a name is a status after it only
+// if every such path says so.
+func wsaMergeFlows(fs []wsaFlow) wsaFlow {
+	m := fs[0].fork()
+	m.routed, m.killed = true, true
+	for _, x := range fs {
+		m.routed = m.routed && x.routed
+		m.killed = m.killed && x.killed
+	}
+	for name := range m.status {
+		for _, x := range fs {
+			if !x.status[name] {
+				delete(m.status, name)
+				break
+			}
+		}
+	}
+	return m
+}
+
+// wsaApply is one statement's effect on the path: the router, a kill where a
+// drain preceded it, and what the statement binds or rebinds.
+func wsaApply(s ast.Node, in wsaFlow, drained bool, r wsaSeatRead) wsaFlow {
+	out := in.fork()
+	calls := wsaCallsHere(s)
+	if qcsHas(calls, wsaRouter) {
+		out.routed = true
+	}
+	if drained && qcsHas(calls, bgaKill) {
+		out.killed = true
+	}
+	if as, ok := s.(*ast.AssignStmt); ok {
+		for name, isStatus := range r.bindings(as) {
+			out.status[name] = isStatus
+		}
+	}
+	// A goroutine's own assignments are this frame's, because the name it
+	// writes is read here.
+	ast.Inspect(s, func(n ast.Node) bool {
+		fl, ok := n.(*ast.FuncLit)
+		if !ok {
+			return true
+		}
+		for _, name := range r.namesIn(fl.Body) {
+			out.status[name] = true
+		}
+		return true
+	})
+	return out
+}
+
+// wsaGradePaths walks one runner's body by path and returns every failure that
+// reads the seat's status, with what its path had done first.
+//
+// A BRANCH THAT ENDS THE PATH DOES NOT DILUTE THE ONES THAT DO NOT, which is
+// the one place this walk is cleverer than bgaAccountFails' strictly one-way
+// descent, and it has to be: wallclaudeprojectsattack_qa_test.go's runner is
+// `select { case <-done: route; case <-time.After(90s): kill; t.Fatalf }`
+// followed by `if runErr != nil { t.Fatalf(…bgSeatAccount…) }`. The only path
+// that REACHES that fatal is the routed one, and a one-way walk reds it.
+func wsaGradePaths(body *ast.BlockStmt, fset *token.FileSet, r wsaSeatRead) []wsaPathFail {
+	var out []wsaPathFail
+	var scan func(stmts []ast.Stmt, in wsaFlow, drained bool) (wsaFlow, bool)
+	clauses := func(list []ast.Stmt, in wsaFlow, drained bool) (wsaFlow, bool) {
+		var surv []wsaFlow
+		dflt := false
+		for _, cl := range list {
+			cc, ok := cl.(*ast.CaseClause)
+			if !ok {
+				continue
+			}
+			if cc.List == nil {
+				dflt = true
+			}
+			if nxt, term := scan(cc.Body, in.fork(), drained); !term {
+				surv = append(surv, nxt)
+			}
+		}
+		if !dflt {
+			surv = append(surv, in)
+		}
+		if len(surv) == 0 {
+			return in, true
+		}
+		return wsaMergeFlows(surv), false
+	}
+	scan = func(stmts []ast.Stmt, in wsaFlow, drained bool) (wsaFlow, bool) {
+		// Forked and not aliased: this walk is the only writer of its own
+		// status map, and a caller's must survive the branch it handed here.
+		cur := in.fork()
+		for _, s := range stmts {
+			switch v := s.(type) {
+			case *ast.ReturnStmt, *ast.BranchStmt:
+				return cur, true
+			case *ast.BlockStmt:
+				nxt, term := scan(v.List, cur.fork(), drained)
+				if term {
+					return cur, true
+				}
+				cur = nxt
+			case *ast.IfStmt:
+				if v.Init != nil {
+					cur = wsaApply(v.Init, cur, drained, r)
+				}
+				var surv []wsaFlow
+				if nxt, term := scan(v.Body.List, cur.fork(), drained); !term {
+					surv = append(surv, nxt)
+				}
+				if v.Else != nil {
+					if nxt, term := scan([]ast.Stmt{v.Else}, cur.fork(), drained); !term {
+						surv = append(surv, nxt)
+					}
+				} else {
+					surv = append(surv, cur)
+				}
+				if len(surv) == 0 {
+					return cur, true
+				}
+				cur = wsaMergeFlows(surv)
+			case *ast.ForStmt:
+				// A loop may run zero times, so nothing it does is carried out
+				// of it: the strict direction again.
+				scan(v.Body.List, cur.fork(), drained)
+			case *ast.RangeStmt:
+				scan(v.Body.List, cur.fork(), drained)
+			case *ast.SelectStmt:
+				recv := bgaSelectReceives(v)
+				var surv []wsaFlow
+				for _, cl := range v.Body.List {
+					cc, ok := cl.(*ast.CommClause)
+					if !ok {
+						continue
+					}
+					c2 := cur.fork()
+					if cc.Comm != nil {
+						c2 = wsaApply(cc.Comm, c2, drained, r)
+					}
+					if nxt, term := scan(cc.Body, c2, cc.Comm == nil && recv); !term {
+						surv = append(surv, nxt)
+					}
+				}
+				if len(surv) == 0 {
+					return cur, true
+				}
+				cur = wsaMergeFlows(surv)
+			case *ast.SwitchStmt:
+				if v.Init != nil {
+					cur = wsaApply(v.Init, cur, drained, r)
+				}
+				nxt, term := clauses(v.Body.List, cur, drained)
+				if term {
+					return cur, true
+				}
+				cur = nxt
+			case *ast.TypeSwitchStmt:
+				nxt, term := clauses(v.Body.List, cur, drained)
+				if term {
+					return cur, true
+				}
+				cur = nxt
+			case *ast.LabeledStmt:
+				nxt, term := scan([]ast.Stmt{v.Stmt}, cur, drained)
+				if term {
+					return cur, true
+				}
+				cur = nxt
+			default:
+				stop := false
+				wsaInspectHere(s, func(n ast.Node) bool {
+					c, ok := n.(*ast.CallExpr)
+					if !ok {
+						return true
+					}
+					sel, ok := c.Fun.(*ast.SelectorExpr)
+					if !ok {
+						return true
+					}
+					if wsaFailVerbs[sel.Sel.Name] && wsaReadsStatus(c, r, cur.status) {
+						out = append(out, wsaPathFail{fset.Position(c.Pos()).Line, sel.Sel.Name, cur.routed, cur.killed})
+					}
+					if wsaStopVerbs[sel.Sel.Name] {
+						stop = true
+					}
+					return true
+				})
+				cur = wsaApply(s, cur, drained, r)
+				if stop {
+					return cur, true
+				}
+			}
+		}
+		return cur, false
+	}
+	scan(body.List, wsaFlow{status: map[string]bool{}}, false)
+	return out
+}
+
+// wsaPathUnrouted is the per-path rule over one parsed source, a function for
+// the same reason wsaUnrouted is: the controls below drive it over planted
+// source with no bwrap, no venue and no fixture. It returns the findings, the
+// number of failures it graded, and the number a drained kill credited.
+func wsaPathUnrouted(t *testing.T, name, src string) (unrouted []string, graded, credited int) {
+	t.Helper()
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, name, src, 0)
+	if err != nil {
+		t.Fatalf("%s: %v", name, err)
+	}
+	builders := wsaSeatBuilders(f)
+	// One reading per owning function, however many seat runs it holds.
+	seen := map[ast.Node]bool{}
+	for _, s := range wsaSeatSites(f, fset) {
+		body, ok := s.body.(*ast.BlockStmt)
+		if !ok || seen[body] {
+			continue
+		}
+		seen[body] = true
+		// The criterion escape is arm 1's, unchanged: a test whose SUBJECT is
+		// the decision function calls it directly and is grading the rule
+		// rather than spending it.
+		if qcsHas(qcsCalls(body), wsaCriterion) {
+			continue
+		}
+		for _, pf := range wsaGradePaths(body, fset, wsaSeatReadIn(body, builders)) {
+			graded++
+			switch {
+			case pf.routed && pf.killed:
+				unrouted = append(unrouted, name+":"+strconv.Itoa(pf.line)+" ("+s.owner+", t."+pf.verb+") both killed the seat and routed")
+			case pf.routed:
+			case pf.killed:
+				credited++
+			default:
+				unrouted = append(unrouted, name+":"+strconv.Itoa(pf.line)+" ("+s.owner+", t."+pf.verb+")")
+			}
+		}
+	}
+	return unrouted, graded, credited
+}
+
 // ─── the watcher-run half (ranger-base-jqdm2) ────────────────────────────────
 
 // wsaWatcherLiveSeat answers three things about a call: whether it is
@@ -815,6 +1466,10 @@ func TestQAEveryWallMemberSeatRunRoutesTheAbstention(t *testing.T) {
 	// way: its own unrouted sites, and its own register.
 	wSites := 0
 	var wUnrouted []string
+	// Arm 4 is the same seat runs read PER PATH (ranger-base-ussk1): the
+	// failures that read a seat's own status, and what their path had done.
+	pGraded, pCredited := 0, 0
+	var pUnrouted []string
 	wFound := map[string]bool{}
 	wMatched := map[int]bool{}
 	for _, name := range names {
@@ -837,6 +1492,11 @@ func TestQAEveryWallMemberSeatRunRoutesTheAbstention(t *testing.T) {
 		bad, n := wsaUnrouted(t, name, string(src))
 		sites += n
 		unrouted = append(unrouted, bad...)
+
+		pBad, pn, pc := wsaPathUnrouted(t, name, string(src))
+		pGraded += pn
+		pCredited += pc
+		pUnrouted = append(pUnrouted, pBad...)
 
 		wBad, wn := wsaWatcherUnrouted(t, name, string(src))
 		wSites += wn
@@ -923,6 +1583,11 @@ func TestQAEveryWallMemberSeatRunRoutesTheAbstention(t *testing.T) {
 			u, wsaWatcherRun, wsaWatcherRouter)
 	}
 
+	for _, u := range pUnrouted {
+		t.Errorf("%s reads the status of a seat it ran, on a path that neither routed the abstention (%s) nor ended a seat it had just found alive — a kill in a select's `default` clause past a receive of that status, which is the only way a test knows the thing it signalled was still there. The arm above reads the RUNNER and this one reads each of its PATHS, because a runner that routes on one exit and reports a raw status on another is green there: ranger-base-3shug was exactly that, a P1 `-l code` reading `exit status 137, and the seat said NOTHING` from the one path of an already-routed runner that never asked. A seat the box ends says NOTHING and exits 128+9 or 128+15, and ADR 0088 D5's ratchet files that against whoever landed last. The abstention is D3's exit 3: never a pass, never a red.",
+			u, wsaRouter)
+	}
+
 	for i, row := range wsaWatcherSiteRegister {
 		if !wMatched[i] {
 			t.Errorf("wsaWatcherSiteRegister row %d names %s in %s, and this walk found no watcher-run seat with a variable bwrap argv there. A stale row is a hole nobody is reading any more: delete it, or follow the site to its new home.", i, row.test, row.file)
@@ -969,7 +1634,19 @@ func TestQAEveryWallMemberSeatRunRoutesTheAbstention(t *testing.T) {
 	if len(wFound) < 1 {
 		t.Errorf("this pin found %d member tests running a watcher seat with a variable bwrap argv (1 row on 2026-11-22) — arm 3's register is holding nothing", len(wFound))
 	}
-	t.Logf("%d members in %d files, %d literal bwrap seat runs, %d un-gradable member tests (%d of them through a wrapper), %d watcher-run sites, %d variable-argv watcher tests", members, memberFiles, sites, len(found), len(wrapperFound), wSites, len(wFound))
+	// Arm 4's floors (ranger-base-ussk1). MEASURED 2026-12-27 over the member
+	// set: 15 graded failures and 1 of them credited by a drained kill. The
+	// second floor is the one that matters — it is this rule's own negative
+	// case, the path that must NOT route, and with none of it in the tree the
+	// rule has nothing to be wrong about and a narrowing of the credit would
+	// be green here.
+	if pGraded < 8 {
+		t.Errorf("this pin graded %d failure(s) that read a seat's own status (15 on 2026-12-27) — the status reading has stopped matching, and a runner that reports a raw status on one of its paths would now pass. The key is the ERROR of a Run/Wait/Output/CombinedOutput on a bwrap command or on a builder's result, named at the failure or carried there down a channel", pGraded)
+	}
+	if pCredited < 1 {
+		t.Errorf("this pin found %d failure(s) on a path that ended the seat after draining its status (1 on 2026-12-27: bgLive.packUnderALiveSeat's deadline in bwrapgitrefslive_test.go) — that is the path this rule must keep UNROUTED, because routing a hung seat we killed ourselves abstains forever (ADR 0097 D3's exit 3 nailed open). With none of it, the credit arm is unexercised", pCredited)
+	}
+	t.Logf("%d members in %d files, %d literal bwrap seat runs, %d un-gradable member tests (%d of them through a wrapper), %d watcher-run sites, %d variable-argv watcher tests, %d status-reading failures graded per path (%d credited to a drained kill)", members, memberFiles, sites, len(found), len(wrapperFound), wSites, len(wFound), pGraded, pCredited)
 }
 
 // TestQAWallMemberAbstentionRuleMatchesWhatItClaims drives the rule above
@@ -1074,6 +1751,210 @@ func TestLiveWallX(t *testing.T) {
 		got, _ := wsaUnrouted(t, "planted.go", c.src)
 		if len(got) != c.want {
 			t.Errorf("%s: the rule found %d unrouted site(s) %v, want %d", c.name, len(got), got, c.want)
+		}
+	}
+
+	// ARM 4'S KEY, over planted source: the same runners read PER PATH
+	// (ranger-base-ussk1). Each row says how many findings the rule makes, how
+	// many failures it GRADED and how many of those a drained kill credited —
+	// all three, because the two counts are where most of this rule's mutants
+	// show and a row that only counted findings would pass a rule that had
+	// stopped reading anything.
+	for _, c := range []struct {
+		name                           string
+		src                            string
+		want, wantGraded, wantCredited int
+	}{
+		{"a runner that routes before the fatal is clean", head + `
+func TestLiveWallX(t *testing.T) {
+	out, err := exec.Command("bwrap", "sh", "-c", "x").CombinedOutput()
+	bgSeatAbstainIfOutside(t, "x", err, string(out))
+	if err != nil { t.Fatalf("the seat exited badly: %v", err) }
+}`, 0, 1, 0},
+		// ranger-base-3shug's own shape, which is this arm's whole reason:
+		// one exit path routes and the other reads the status raw, and the
+		// per-function arm above is green on it.
+		{"one exit routes and the ready wait does not", head + `
+func TestLiveWallX(t *testing.T) {
+	cmd := exec.Command("bwrap", "sh", "-c", "x")
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	for {
+		if ready() { break }
+		select {
+		case werr := <-waited:
+			t.Fatalf("the walled seat died before it came up: %v", werr)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	err := <-waited
+	bgSeatAbstainIfOutside(t, "x", err, "")
+	if err != nil { t.Fatalf("the seat exited badly: %v", err) }
+}`, 1, 2, 0},
+		{"the same runner with both paths routed is clean", head + `
+func TestLiveWallX(t *testing.T) {
+	cmd := exec.Command("bwrap", "sh", "-c", "x")
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	for {
+		if ready() { break }
+		select {
+		case werr := <-waited:
+			bgSeatAbstainIfOutside(t, "x", werr, "")
+			t.Fatalf("the walled seat died before it came up: %v", werr)
+		case <-time.After(20 * time.Millisecond):
+		}
+	}
+	err := <-waited
+	bgSeatAbstainIfOutside(t, "x", err, "")
+	if err != nil { t.Fatalf("the seat exited badly: %v", err) }
+}`, 0, 2, 0},
+		// THE CREDIT AND ITS NEGATIVE, and these two rows are the ones the
+		// live member set cannot hold: MEASURED 2026-12-27, crediting ANY
+		// kill rather than one past a drain leaves the whole member set
+		// green, so the planted pair is the only thing that keeps the drain
+		// in the key. A kill written as a plain statement cannot know the
+		// thing it signalled was still alive — the pre-fix wait killed a pid
+		// that had been dead for 28 seconds and read 137 off the corpse.
+		{"a kill in a select default past a receive is the path that must NOT route", head + `
+func TestLiveWallX(t *testing.T) {
+	cmd := exec.Command("bwrap", "sh", "-c", "x")
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	select {
+	case werr := <-waited:
+		bgSeatAbstainIfOutside(t, "x", werr, "")
+		t.Fatalf("the seat died: %v", werr)
+	default:
+		_ = cmd.Process.Kill()
+		t.Fatalf("still running at the deadline: %s", bgSeatAccount(<-waited, ""))
+	}
+}`, 0, 2, 1},
+		{"the same kill with no drain before it is not credited", head + `
+func TestLiveWallX(t *testing.T) {
+	cmd := exec.Command("bwrap", "sh", "-c", "x")
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	_ = cmd.Process.Kill()
+	t.Fatalf("still running at the deadline: %s", bgSeatAccount(<-waited, ""))
+}`, 1, 1, 0},
+		{"a path that both killed and routed can honestly be one or the other", head + `
+func TestLiveWallX(t *testing.T) {
+	cmd := exec.Command("bwrap", "sh", "-c", "x")
+	waited := make(chan error, 1)
+	go func() { waited <- cmd.Wait() }()
+	select {
+	case werr := <-waited:
+		t.Logf("%v", werr)
+	default:
+		bgSeatAbstainIfOutside(t, "x", nil, "")
+		_ = cmd.Process.Kill()
+		t.Fatalf("still running at the deadline: %s", bgSeatAccount(<-waited, ""))
+	}
+}`, 1, 1, 0},
+		// THE MERGE, and its negative. wallclaudeprojects_qa_test.go:460 is
+		// this exact shape live, and MEASURED 2026-12-27 a strictly one-way
+		// walk (bgaAccountFails') reds it.
+		{"a branch that ENDS the path does not take the routing of the one that falls through", head + `
+func TestLiveWallX(t *testing.T) {
+	cmd := exec.Command("bwrap", "sh", "-c", "x")
+	done := make(chan struct{})
+	var runErr error
+	go func() { runErr = cmd.Wait(); close(done) }()
+	select {
+	case <-done:
+		bgSeatAbstainIfOutside(t, "x", runErr, "")
+	case <-time.After(90 * time.Second):
+		_ = cmd.Process.Kill()
+		t.Fatalf("it hung for 90s")
+	}
+	if runErr != nil { t.Fatalf("the seat ended badly: %v", runErr) }
+}`, 0, 1, 0},
+		{"a branch that FALLS THROUGH unrouted does", head + `
+func TestLiveWallX(t *testing.T) {
+	cmd := exec.Command("bwrap", "sh", "-c", "x")
+	done := make(chan struct{})
+	var runErr error
+	go func() { runErr = cmd.Wait(); close(done) }()
+	select {
+	case <-done:
+		bgSeatAbstainIfOutside(t, "x", runErr, "")
+	case <-time.After(90 * time.Second):
+		t.Errorf("it hung for 90s")
+	}
+	if runErr != nil { t.Fatalf("the seat ended badly: %v", runErr) }
+}`, 1, 1, 0},
+		// WHAT IS A STATUS AND WHAT IS NOT. Each of these three is a mutant
+		// of the key that reds a correct member or blinds the rule, and each
+		// was measured against the live set on 2026-12-27: Start as a status
+		// verb reds 7 correct runners, the output read beside the error reds
+		// mcpstrict_live_test.go's refusal arm, and a body-wide reading of
+		// the names reds 18.
+		{"a Start error is a start failure and never a wait status", head + `
+func TestLiveWallX(t *testing.T) {
+	cmd := exec.Command("bwrap", "sh", "-c", "x")
+	if err := cmd.Start(); err != nil { t.Fatalf("could not start the walled seat: %v", err) }
+	if err := cmd.Wait(); err != nil {
+		bgSeatAbstainIfOutside(t, "x", err, "")
+		t.Fatalf("the seat exited badly: %v", err)
+	}
+}`, 0, 1, 0},
+		{"the OUTPUT is not the status: the refusal arm fires where the error is nil", head + `
+func TestLiveWallX(t *testing.T) {
+	if out, err := exec.Command("bwrap", "sh", "-c", "x").CombinedOutput(); err == nil {
+		t.Fatalf("the write was allowed under the wall: %s", out)
+	} else {
+		bgSeatAbstainIfOutside(t, "x", err, string(out))
+	}
+}`, 0, 0, 0},
+		{"a rebinding of the name clears the status", head + `
+func TestLiveWallX(t *testing.T) {
+	out, err := exec.Command("bwrap", "sh", "-c", "x").CombinedOutput()
+	err = os.WriteFile("f", out, 0o644)
+	if err != nil { t.Fatalf("the fixture could not write what the seat said: %v", err) }
+	bgSeatAbstainIfOutside(t, "x", nil, "")
+}`, 0, 0, 0},
+		{"a run of something that is not a seat is nobody's status", head + `
+func TestLiveWallX(t *testing.T) {
+	out, err := exec.Command("bwrap", "sh", "-c", "x").CombinedOutput()
+	bgSeatAbstainIfOutside(t, "x", err, string(out))
+	gout, gerr := exec.Command("git", "status").CombinedOutput()
+	if gerr != nil { t.Fatalf("the control's git failed: %v %s", gerr, gout) }
+}`, 0, 0, 0},
+		// THE BUILDER, which is how mcpstrict_live_test.go runs its seat: the
+		// bwrap literal is in a func literal that returns the command and
+		// runs nothing, so the RUN is `walled(…).CombinedOutput()` and arm 1
+		// already steps out to the function that makes it.
+		{"a builder's result run is a seat run", head + `
+func TestLiveWallX(t *testing.T) {
+	walled := func(s string) *exec.Cmd { return exec.Command("bwrap", "/bin/sh", "-c", s) }
+	out, err := walled("x").CombinedOutput()
+	if err != nil { t.Fatalf("the seat exited badly: %v %s", err, out) }
+}`, 1, 1, 0},
+		{"a failure inside a nested closure is not this owner's path", head + `
+func TestLiveWallX(t *testing.T) {
+	out, err := exec.Command("bwrap", "sh", "-c", "x").CombinedOutput()
+	later := func(err error) { t.Fatalf("a different err, on a path of its own: %v", err) }
+	bgSeatAbstainIfOutside(t, "x", err, string(out))
+	if err != nil { t.Fatalf("the seat exited badly: %v", err) }
+	_ = later
+}`, 0, 1, 0},
+		{"the account in the message is a status read however the carrier is named", head + `
+func TestLiveWallX(t *testing.T) {
+	out, err := exec.Command("bwrap", "sh", "-c", "x").CombinedOutput()
+	e := wrap(err)
+	t.Fatalf("the seat exited badly: %s", bgSeatAccount(e, string(out)))
+}`, 1, 1, 0},
+		{"the criterion's own pin is graded nowhere", head + `
+func TestLiveWallX(t *testing.T) {
+	out, err := exec.Command("bwrap", "sh", "-c", "x").CombinedOutput()
+	if !bgSeatEndedFromOutside(err, string(out)) { t.Fatalf("x: %v", err) }
+}`, 0, 0, 0},
+	} {
+		got, graded, credited := wsaPathUnrouted(t, "planted.go", c.src)
+		if len(got) != c.want || graded != c.wantGraded || credited != c.wantCredited {
+			t.Errorf("%s: the per-path rule found %d finding(s) %v over %d graded failure(s), %d credited to a drained kill; want %d, %d and %d",
+				c.name, len(got), got, graded, credited, c.want, c.wantGraded, c.wantCredited)
 		}
 	}
 

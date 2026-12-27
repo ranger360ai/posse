@@ -220,6 +220,19 @@ func TestLiveBwrapAbsentSSHDirMasksAKeyTheHostWritesAfterLaunch(t *testing.T) {
 			}
 			select {
 			case werr := <-done:
+				// THE ABSTENTION ON THIS PATH TOO (ranger-base-ussk1). The
+				// route at the foot of this runner is reached only by a seat
+				// that came up; a seat the box SIGKILLs before it writes
+				// `up` arrives HERE instead — silent, 128+9 — and this fatal
+				// reads that as the seat exiting on its own before it could
+				// signal, which is ADR 0097 D3's exit 1 and a P1 `-l code`
+				// bead against whoever landed last. That is
+				// ranger-base-3shug's escape, in this runner: one routed exit
+				// path and one that never asked. Nothing kills the seat on
+				// this path, so the status here is the SEAT's and routing it
+				// is honest; the deadline below, which does kill, keeps its
+				// own unrouted and names itself.
+				bgSeatAbstainIfOutside(t, "the key-reading seat was to signal at "+up+" inside the rendered wall", werr, out.String())
 				t.Fatalf("the seat exited (%v) before signalling at %s; it never reached the read: %s", werr, up, out)
 			default:
 			}
