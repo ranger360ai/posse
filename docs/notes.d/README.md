@@ -11,6 +11,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-x6t0h](ranger-base-x6t0h.md) — ranger-base-x6t0h — the replay arm's re-read names the commits this pass made — 2026-12-27
 - [ranger-base-pnclw](ranger-base-pnclw.md) — G20 — the pulse carries a row while the constitution is unratified (ranger-base-pnclw) — 2026-12-27
 - [ranger-base-fejz6](ranger-base-fejz6.md) — ranger-base-fejz6 — the push scan excludes what the destination advertises, and the regen operand is pinned — 2026-12-27
+- [ranger-base-b2zx9](ranger-base-b2zx9.md) — ranger-base-b2zx9 — a §3a skip's comment is also its dedupe key — 2026-12-27
 - [ranger-base-a1n52](ranger-base-a1n52.md) — The hook-wall note says whose repos it named (ranger-base-a1n52) — 2026-12-27
 - [ranger-base-7l0td](ranger-base-7l0td.md) — ranger-base-7l0td — a resumed seat carries the env of its own create, and says so — 2026-12-27
 - [ranger-base-5a9m3](ranger-base-5a9m3.md) — The third exclusion: a working tree ends the descent, and the scope did not say so — 2026-12-27

@@ -801,11 +801,38 @@ func (a *App) verifyAfterRepo(bd Bd, dir string, pol verifyPolicy, out, errw io.
 				reason, skip := verifySkipReason(dir, is)
 				rules[is.ID] = reason
 				if skip {
-					// The comment IS the record — there is no bead to find
-					// this skip by afterwards — so a write that did not land
-					// leaves the close PENDING and never silently skipped
-					// (§3a, ADR 0073). vaFailed holds the watermark, and the
-					// next pass reads the same four conditions and retries.
+					// THE COMMENT IS THE RECORD, so it is also the dedupe
+					// key, and a skip reads it back before writing one
+					// (ranger-base-b2zx9). A skip files no bead, so
+					// verifyAlreadyFiled above can never answer for it, and
+					// the watermark only passes this close once every
+					// EARLIER candidate was handled — a held partial batch
+					// or one vaFailed ahead of it and this close is re-read
+					// every pass, skipped every pass, and without this key
+					// commented every pass: ~288 identical comments on one
+					// closed bead at `--watch 5m` against a 24h hold.
+					//
+					// A read that could not run says nothing about whether
+					// the record is there, so it decides nothing: the close
+					// stays PENDING, exactly as a write that did not land
+					// leaves it. Guessing either way is a defect — writing
+					// anyway is the duplicate above, and assuming it is
+					// recorded skips a close silently (§3a, ADR 0073).
+					cs, cerr := bd.Comments(dir, is.ID)
+					if cerr != nil {
+						fmt.Fprintf(errw, "verify-after: %s: the skip's own record could not be read back, so the close stays pending for the next pass: %v\n", is.ID, cerr)
+						state[i] = vaFailed
+						continue
+					}
+					if verifySkipRecorded(cs) {
+						state[i] = vaHandled
+						fmt.Fprintf(out, "- %-14s no verify bead: %s%s\n", is.ID, reason, verifySkipAlreadyNote)
+						continue
+					}
+					// A write that did not land leaves the close PENDING and
+					// never silently skipped (§3a, ADR 0073). vaFailed holds
+					// the watermark, and the next pass reads the same four
+					// conditions and retries.
 					if err := bd.Comment(dir, is.ID, verifySkipComment(reason), VerifyActor); err != nil {
 						fmt.Fprintf(errw, "verify-after: %s: the skip's own record did not land, so the close stays pending for the next pass: %v\n", is.ID, err)
 						state[i] = vaFailed
@@ -913,9 +940,16 @@ func (a *App) verifyAfterRepo(bd Bd, dir string, pol verifyPolicy, out, errw io.
 	// next batch — must be seen again next pass, and the watermark is the
 	// only thing that remembers it. That is the whole of the batch's memory:
 	// the pending set is not a new store, it is the closes the watermark has
-	// not passed yet. Filing is idempotent across passes (`already` above,
-	// then the qa-dependent check) and, under the launcher lock, across
-	// launchers too, so re-seeing costs no bd call it did not already make.
+	// not passed yet. Re-seeing a close costs no bd WRITE, which is the
+	// property that makes the re-read safe: filing is idempotent across
+	// passes (`already` above, then the qa-dependent check) and, under the
+	// launcher lock, across launchers too, and a §3a skip is idempotent over
+	// its own comment (verifySkipRecorded). It is not free in READS — the
+	// dependents check above, and one `bd comments` for each close that
+	// skips — and that is the price of a pending set the watermark alone
+	// remembers. It used to say no bd CALL, which §3a made false: a skipped
+	// close had no key at all and re-commented on every pass
+	// (ranger-base-b2zx9).
 	high, stuck := mark, false
 	for i, is := range cands {
 		if state[i] != vaHandled {
@@ -2413,10 +2447,42 @@ func verifySubjectOwns(subject, id string) bool {
 	return !beadIDRe.MatchString("a" + rest[:1])
 }
 
+// verifySkipPrefix opens the skip's comment and IS its dedupe key, so
+// nothing may precede it in the text and nothing that moves may be part of
+// it. The REASON moves: it is recomputed from the repo on every pass, so a
+// commit landing on the trail between two passes rewrites it
+// (`prose-only (1 commit…)` → `(2 commits…)`), and a key that included it
+// would read a re-seen close as a fresh one.
+//
+// The scan is of the TEXT and not of the comment's author, on
+// closedDirtyPrefix's reasoning: nothing here has ever read BdComment.Author
+// back from real bd, and a dedupe keyed on an unverified field fails
+// silently in the direction of writing every pass — which is the defect
+// (ranger-base-b2zx9).
+const verifySkipPrefix = "verify skipped: "
+
+// verifySkipAlreadyNote closes the stdout line of a skip whose record an
+// earlier pass already wrote. The line is printed either way — a candidate
+// this pass saw and decided belongs in this pass's report, the way the held
+// batch's `~` line repeats — and this is what lets a reader of a `--watch`
+// log tell pass 288 from pass 1.
+const verifySkipAlreadyNote = " (recorded on an earlier pass)"
+
 // verifySkipComment is the record a skip leaves on the close — the ONLY
 // record it leaves, since no bead is filed — and the same text goes to
 // stdout (§3a).
-func verifySkipComment(reason string) string { return "verify skipped: " + reason }
+func verifySkipComment(reason string) string { return verifySkipPrefix + reason }
+
+// verifySkipRecorded reports whether an earlier pass already left this
+// close's skip record.
+func verifySkipRecorded(cs []BdComment) bool {
+	for _, c := range cs {
+		if strings.HasPrefix(c.Text, verifySkipPrefix) {
+			return true
+		}
+	}
+	return false
+}
 
 // verifySkipReason applies ADR 0006 §3a's four conditions IN ORDER and says
 // which one decided this close: the reason, and whether it skips.

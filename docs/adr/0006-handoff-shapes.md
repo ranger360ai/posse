@@ -1,6 +1,6 @@
 # ADR 0006 — Handoffs carry explicit acceptance; verification stays batched
 
-*Status: accepted; simplified 2026-09-05 by operator ruling · inferred-intent removal landed 2026-09-06 (ranger-base-0ezn7) · escape doctrine amended 2026-09-06 by operator ruling (§1, §6; ranger-base-0f2zy) · pin write-freeze added 2026-09-10 by operator ruling (§7; ranger-base-7dh59) · verify-chain depth bound added 2026-11-09 (§3; ranger-base-ewnas) · the bound made reachable at any batch size 2026-11-09 (§3; ranger-base-rffxq) · a prose-only close skips its verify, by operator ruling, 2026-12-26 (§3a; ranger-base-8ne4i) · owner: architect.*
+*Status: accepted; simplified 2026-09-05 by operator ruling · inferred-intent removal landed 2026-09-06 (ranger-base-0ezn7) · escape doctrine amended 2026-09-06 by operator ruling (§1, §6; ranger-base-0f2zy) · pin write-freeze added 2026-09-10 by operator ruling (§7; ranger-base-7dh59) · verify-chain depth bound added 2026-11-09 (§3; ranger-base-ewnas) · the bound made reachable at any batch size 2026-11-09 (§3; ranger-base-rffxq) · a prose-only close skips its verify, by operator ruling, 2026-12-26 (§3a; ranger-base-8ne4i) · the skip's comment made its dedupe key 2026-12-27 (§3a; ranger-base-b2zx9) · owner: architect.*
 
 ## Context
 
@@ -114,7 +114,17 @@ A skip is a handled candidate, so the watermark passes it. Its record is a
 comment on the close, `verify skipped: prose-only (<n> commits; ADR 0006
 §3a)`, plus the same line on stdout. That comment is read back (ADR 0073),
 and a write that did not land leaves the close pending for the next pass,
-never silently skipped. Each filed section gains one line, `verify rule:
+never silently skipped. **It is also the skip's dedupe key** (amended
+2026-12-27, ranger-base-b2zx9): a skip files no bead, so the dependents
+check that dedupes a filing can never answer for it, and the watermark
+passes a close only once every earlier candidate was handled — so a held
+partial batch or one failed bd call ahead of it leaves the skipped close
+re-read, and re-commented, on every pass. Before writing, a skip reads the
+close's comments and writes nothing if one already opens with `verify
+skipped: ` — the prefix only, since the reason is recomputed each pass and
+can move. The stdout line still prints, marked as recorded earlier. A read
+that could not run decides nothing and leaves the close pending, exactly as
+a failed write does. Each filed section gains one line, `verify rule:
 <reason>`, naming the first condition above that failed (`skip off`, `label
 security`, `no own commit`, `touches <first path>`, `trail over 10`, `strand
 <branch>`, `git could not say`). So every close says which rule fired, and

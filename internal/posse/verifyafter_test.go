@@ -3343,6 +3343,144 @@ func TestVerifyAfterSkipHoldsTheWatermarkWhenItsRecordDoesNotLand(t *testing.T) 
 	}
 }
 
+// A skip's record is the comment, so the comment is also its DEDUPE KEY: a
+// close already carrying one is skipped again, silently, and no second
+// comment is written (ranger-base-b2zx9).
+//
+// The window is ordinary and not exotic. The watermark advances only while
+// every EARLIER candidate was handled, so a prose-only close that sorts
+// after a close this pass could not handle — a trailing partial batch held
+// for verify_batch_age, or a bd call that failed — is re-read every pass for
+// as long as that hold lasts. Without the key that is one more identical
+// comment per pass: at `--watch 5m` against a 24h hold, up to ~288 of them
+// on one closed bead, and §3a's whole argument is that the comment IS the
+// record. A record written 288 times is not one.
+func TestVerifyAfterSkipDoesNotRecommentWhileAnEarlierCloseIsHeld(t *testing.T) {
+	t.Parallel()
+	b, fake := newTestBackend(t)
+	a := b.App
+	// Relative to now, because the hold is decided against pol.Now
+	// (time.Now) and a fixed date would age past verify_batch_age and file
+	// the partial batch instead of holding it — which is the window.
+	older := time.Now().Add(-2 * time.Hour)
+	newer := older.Add(time.Hour)
+	// verify_batch: 2 with ONE pending close holds that close's partial
+	// batch for verify_batch_age. This instance runs verify_batch: 4, so a
+	// batch of 1-3 is held routinely.
+	repo := vaRepo(t, a,
+		vaList(vaClosed("a-1", older, 1), vaClosed("a-2", newer, 1)),
+		"verify_skip: prose", "verify_batch: 2")
+	// a-1 shipped code, so it files and is then held as a partial batch;
+	// a-2 shipped a notes fragment, so it skips.
+	vaPathRepo(t, repo,
+		vaProseCommit{"a-1: the fix", []string{"internal/posse/dispatch.go"}},
+		vaProseCommit{"a-2: the notes fragment", []string{"docs/notes.d/a-2.md"}})
+	frozen := older.Add(-24 * time.Hour)
+	writeVerifyWatermark(a.verifyWatermarkPath(repo), frozen)
+
+	const rec = "verify skipped: prose-only"
+	if n, out, errs := vaRun(t, a, testBd(t)); n != 0 {
+		t.Fatalf("pass 1 filed %d, want 0 — a-1's batch of 1 is held (stdout: %s stderr: %s)", n, out, errs)
+	} else if !strings.Contains(out, "1 close(s) held for a verify batch of 2") {
+		t.Fatalf("a-1 was not held, so the re-read window this bead is about never opens:\n%s", out)
+	}
+	if got := strings.Count(bdCalls(t, fake), rec); got != 1 {
+		t.Fatalf("pass 1 left %d skip record(s), want 1", got)
+	}
+	if mark, _ := readVerifyWatermark(a.verifyWatermarkPath(repo)); !mark.Equal(frozen) {
+		t.Fatalf("watermark advanced to %s past a-1's held batch — a-2 would not be re-read", mark)
+	}
+	os.Remove(filepath.Join(fakeDirOf(t), "bd-calls.log"))
+
+	// Pass two sees both closes again. a-1 is held again, and a-2 — already
+	// carrying its record — is skipped again without writing a second one.
+	n, out, errs := vaRun(t, a, testBd(t))
+	if n != 0 {
+		t.Fatalf("pass 2 filed %d, want 0 (stderr: %s)", n, errs)
+	}
+	if got := strings.Count(bdCalls(t, fake), rec); got != 0 {
+		t.Errorf("pass 2 wrote %d more %q comment(s) on a close pass 1 already skipped",
+			got, rec)
+	}
+	// Still skipped, still reported, and still handled: the dedupe must not
+	// cost the close its decision, only the duplicate write.
+	if want := "no verify bead: prose-only (1 commit; ADR 0006 §3a)"; !strings.Contains(out, want) {
+		t.Errorf("pass 2 stopped reporting the skip (%q):\n%s", want, out)
+	}
+	if !strings.Contains(out, verifySkipAlreadyNote) {
+		t.Errorf("pass 2 does not say the record was already there, so a watcher cannot tell it from pass 1:\n%s", out)
+	}
+	if calls := bdCalls(t, fake); strings.Contains(calls, "create verify:") {
+		t.Errorf("the deduped skip filed a verify bead instead:\n%s", calls)
+	}
+
+	// THE KEY IS THE PREFIX AND NOT THE WHOLE COMMENT, because the reason is
+	// recomputed from the repo every pass: a second commit naming a-2 lands
+	// while a-1 is still held, the reason becomes `(2 commits…)`, and a key
+	// that carried the reason would read this as a close it had never seen.
+	vaCommitPaths(t, repo, 2, vaProseCommit{"a-2: one more note", []string{"docs/notes.d/a-2-more.md"}})
+	os.Remove(filepath.Join(fakeDirOf(t), "bd-calls.log"))
+	n, out, errs = vaRun(t, a, testBd(t))
+	if n != 0 {
+		t.Fatalf("pass 3 filed %d, want 0 (stderr: %s)", n, errs)
+	}
+	if want := "no verify bead: prose-only (2 commits; ADR 0006 §3a)"; !strings.Contains(out, want) {
+		t.Fatalf("the reason did not move, so this pass does not test what it says (%q):\n%s", want, out)
+	}
+	if got := strings.Count(bdCalls(t, fake), rec); got != 0 {
+		t.Errorf("pass 3 wrote %d comment(s) after the reason moved — the dedupe key carries the reason", got)
+	}
+}
+
+// The dedupe is a READ, and a read that could not run cannot say the record
+// is absent. It must not guess in either direction: writing anyway is the
+// duplicate this guards against, and treating it as recorded would leave a
+// close silently unverified. The close stays PENDING, exactly as a comment
+// that did not land leaves it (§3a, ADR 0073), and the watermark holds.
+func TestVerifyAfterSkipHoldsTheWatermarkWhenItsDedupeReadFails(t *testing.T) {
+	t.Parallel()
+	b, fake := newTestBackend(t)
+	a := b.App
+	closed := "2026-12-26T09:20:06-04:00"
+	repo := vaRepo(t, a, closedList("a-1", `["code"]`, closed), "verify_skip: prose")
+	vaPathRepo(t, repo, vaProseCommit{"a-1: the notes fragment", []string{"docs/notes.d/a-1.md"}})
+	frozen := time.Date(2026, 12, 1, 0, 0, 0, 0, time.UTC)
+	writeVerifyWatermark(a.verifyWatermarkPath(repo), frozen)
+	if err := os.WriteFile(filepath.Join(repo, "fake-comments-read-fail"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	n, out, errs := vaRun(t, a, testBd(t))
+	if n != 0 {
+		t.Fatalf("filed %d, want 0", n)
+	}
+	if strings.Contains(out, "no verify bead: prose-only") {
+		t.Errorf("stdout claimed a skip whose record this pass could not check for:\n%s", out)
+	}
+	if !strings.Contains(errs, "stays pending") {
+		t.Errorf("the unreadable record was not reported:\n%s", errs)
+	}
+	if calls := bdCalls(t, fake); strings.Contains(calls, "comments add") {
+		t.Errorf("a skip record was written over a read that could not rule out an earlier one:\n%s", calls)
+	}
+	if mark, _ := readVerifyWatermark(a.verifyWatermarkPath(repo)); !mark.Equal(frozen) {
+		t.Fatalf("watermark advanced to %s past a close this pass could not decide", mark)
+	}
+
+	// The read works: the close is skipped for real and the watermark thaws.
+	os.Remove(filepath.Join(repo, "fake-comments-read-fail"))
+	n, out, errs = vaRun(t, a, testBd(t))
+	if n != 0 {
+		t.Fatalf("second pass filed %d, want 0 (stderr: %s)", n, errs)
+	}
+	if !strings.Contains(out, "no verify bead: prose-only (1 commit; ADR 0006 §3a)") {
+		t.Errorf("the retry did not skip:\n%s", out)
+	}
+	if mark, _ := readVerifyWatermark(a.verifyWatermarkPath(repo)); mark.Equal(frozen) {
+		t.Errorf("the watermark never thawed — a close whose dedupe read failed once would hold it forever")
+	}
+}
+
 // OFF IS OFF: the same prose-only close that skips above is filed exactly as
 // it always was, and the whole of the difference §3a makes to that filing is
 // one line. The strip-and-compare is what says "one line and nothing else" —
