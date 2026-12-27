@@ -2203,6 +2203,17 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 	// window between it and the fast-forward. A commit already reported in
 	// o.Regenerated is not the replay's to discard.
 	pre := refSHA(t.Repo, t.Branch)
+	// AND IT IS THE TIP THE GATES READ, which until ranger-base-stxck nothing
+	// asked. This sha is not only the record above: the rebase below replays
+	// whatever the branch names, and attachForReplay has just put the session
+	// tree on that branch — so the commits this pass replays, and therefore the
+	// commits the fast-forward lands, are the ones at `pre`. Every content gate
+	// read `tip`. replayStartRefusal says why a difference between the two can
+	// only be a foreign move, and why it is refused rather than reset.
+	if why := replayStartRefusal(t, pre, tip); why != "" {
+		o.Reason = why
+		return o, nil
+	}
 	preRegen, preCommits := append([]string(nil), o.Regenerated...), o.Commits
 
 	// The rebase and the fast-forward under it are ONE compare-and-swap on
@@ -4059,6 +4070,75 @@ func replayTipRefusal(t *SessionTree, moved, rebased, made string) string {
 	}
 	return fmt.Sprintf("%s was replayed onto %s and the branch is at a commit this pass did not make (%s), so a fast-forward would take commits no gate in this pass has read — nothing was landed, and the next pass reads the branch again",
 		t.Branch, t.Base, said)
+}
+
+// replayStartRefusal is the same question as regenTip's and
+// replayTipRefusal's, asked of the one operand on this path that neither of
+// them reads: the tip the rebase STARTS FROM (ranger-base-stxck, the residual
+// ranger-base-x6t0h left).
+//
+// `pre` is read just above the attempt loop, for ADR 0087 D5 — it is the sha
+// resetReplay puts the branch back at when the land check blocks — and it was
+// compared to nothing. What the rebase replays is whatever refs/heads/<branch>
+// names at that moment, because attachForReplay has put the session tree ON
+// the branch: so `pre` is not merely a record of where the branch was, it IS
+// the range the replay rewrites and the fast-forward lands. The tip every
+// content gate in this pass read is `tip`, and a `pre` that differs from it is
+// a replay of commits no gate read — the credential literal, the constitution
+// edit, the beadless commit, carried through a rebase and onto the base.
+//
+// AND THE INVARIANT IS ALREADY TRUE, which is what makes this a compare and
+// not a mechanism. Nothing in MergeSessionWork moves the branch between the
+// two reads: spliceDetachedWork runs above the tip read, refreshGeneratedIndex
+// is the one thing on the path that moves the ref on purpose and regenTip has
+// already reassigned `tip` to the commit it made, and attachForReplay only
+// checks the tree's HEAD out and never writes a ref. So a mismatch is a
+// FOREIGN move, by the population ranger-base-jkbol names — a seat that can
+// write its own refs/heads/<branch> and is alive at landing.
+//
+// THE WINDOW IS THE WIDEST OF THE THREE, which is why it is worth a compare
+// even though its two siblings are milliseconds: between the gates' read and
+// this one sit the park read, the landing gate, notOnBase, three content
+// gates, the first refreshGeneratedIndex, a failed `merge --ff-only`,
+// equivalentOnBase, the dirt read and the attach — every one of them a git
+// call, some of them several.
+//
+// A REFUSAL AND NOT A RESET, for replayTipRefusal's reason said once more: the
+// commit the branch is at cannot be attributed by this pass, and a launcher
+// that discards work it cannot attribute is worse than one that lands nothing.
+// The branch is left as it is for a human to read, and the next pass resolves
+// a fresh tip and runs every gate over it.
+//
+// Asked BEFORE the loop and not per attempt: it is a fact about where the
+// replay begins, the same for every attempt, and a later attempt's branch is
+// the previous attempt's own rebase output.
+//
+// One sentence for all three refusing arms, by regenTip's rule: they differ in
+// what the parenthetical SAYS and not in what was decided, and every merge
+// refusal needs a case in mergeBlockedCases that a fixture can actually drive.
+// The two unreadable arms are asked ABOVE the compare and not left to the
+// default, which is replayTipRefusal's arrangement and for the same two
+// reasons. The caller guarantees a non-empty `tip` today — it returns through
+// landed() when the branch does not resolve — so this fails closed against a
+// caller that stops: two empty strings are equal, and a compare left to decide
+// that would take any branch at all. And an empty operand reached through the
+// default renders a sentence naming a sha that is not there, which is a
+// refusal a reader cannot act on. A `pre` of "" is the branch going between
+// two reads — a `branch -D`, or this same population.
+func replayStartRefusal(t *SessionTree, pre, tip string) string {
+	said := ""
+	switch {
+	case tip == "":
+		said = "the tip this pass read could not be read at all"
+	case pre == "":
+		said = "the branch does not resolve at all"
+	case pre == tip:
+		return ""
+	default:
+		said = fmt.Sprintf("it is at %s and every gate in this pass read %s", abbrevSHA(pre), abbrevSHA(tip))
+	}
+	return fmt.Sprintf("%s moved on and %s is not at the tip the gates in this pass read (%s), so replaying it would rebase and land commits nothing in this pass has read — nothing was landed, and the next pass reads the branch again",
+		t.Base, t.Branch, said)
 }
 
 // reaches is the fast-forward precondition, asked of git rather than assumed

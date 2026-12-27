@@ -878,6 +878,37 @@ func mergeBlockedCases() []mergeBlockedCase {
 			},
 		},
 		{
+			// The THIRD operand on the same call path (ranger-base-stxck,
+			// worktree.go's replayStartRefusal), and the one the two rows
+			// above cannot reach: the tip the rebase STARTS from. `pre` is
+			// read above the attempt loop for ADR 0087 D5's undo, and because
+			// attachForReplay has put the tree on the branch it is also the
+			// range the replay rewrites — so a branch that is not at the tip
+			// every content gate read replays commits no gate read.
+			//
+			// Called directly, for the reason the two rows above give in the
+			// same words: reaching it through MergeSessionWork means moving
+			// the branch between two of the launcher's own git calls, inside
+			// the launcher lock, which pins a race's timing rather than this
+			// sentence. The operands are the whole of what it reads — the tip
+			// the replay would start from and the tip the gates read — so
+			// handing it two different commits is the state exactly.
+			// landingtip_qa_test.go's arms 13 and 14 drive the decision over
+			// real objects.
+			name: "the branch moved before the replay started",
+			arm:  "not at the tip the gates in this pass read",
+			reason: func(t *testing.T) string {
+				_, repo, tr := wtTreeWithWork(t)
+				base := mustGit(t, repo, "rev-parse", "main")
+				tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+				why := replayStartRefusal(tr, tip, base)
+				if why == "" {
+					t.Fatalf("fixture: the replay accepted %s as the tip the gates read, so this arm was not reached", tip)
+				}
+				return why
+			},
+		},
+		{
 			// ADR 0087's ratchet (ranger-base-ej47m, landcheck.go): the replay
 			// fails the repo's own check where the base passes it, so the
 			// replay is reset and the landing refused. The fixture is in

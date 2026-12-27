@@ -59,6 +59,11 @@ package posse
 //     to reproduce — and until that bead it was checked against neither. Arm
 //     5 cannot stand in for them: it asserts the merge takes a local sha and
 //     cannot see what that sha was checked against.
+//   - arms 13 and 14 are the same pair at the THIRD operand on that path
+//     (ranger-base-stxck, x6t0h's residual): the tip the rebase STARTS from.
+//     Arms 8 and 9 judge the tip the replay LEFT and cannot see it — a replay
+//     of the wrong commits leaves a tip this pass did make, so every operand
+//     they read is satisfied.
 
 import (
 	"go/ast"
@@ -803,5 +808,109 @@ func TestQATheReplayTipOperandIsReadBeforeTheReproductionAndNotAtTheCompare(t *t
 	if !(binds[moved][0].pos > repro) {
 		t.Errorf("worktree.go:%d reads %s at or before the reproduction (worktree.go:%d) — the tip the fast-forward takes has to be read after everything this pass does to the ref",
 			fset.Position(binds[moved][0].pos).Line, moved, fset.Position(repro).Line)
+	}
+}
+
+// 13. THE REPLAY'S STARTING TIP, ACCEPTED (ranger-base-stxck). The ordinary
+// landing is the whole of the accept: the branch is where every gate in this
+// pass read it, which is what the invariant says it must be, so a compare that
+// refused it would refuse every replay there is.
+//
+// And the second half is the one landing on this arm where the two are NOT the
+// gates' first reading: the first refreshGeneratedIndex commits a reproduced
+// index on the branch and regenTip reassigns the pass's tip to the commit it
+// made. That case is a base that moved in the window between the reproduction
+// and the fast-forward, and it is rare, but a compare that read the gates'
+// ORIGINAL tip would refuse it — the launcher's own commit read as a foreign
+// move, and the one landing the reproduction exists for.
+func TestQALandingTipTakesTheReplayStartingWhereTheGatesRead(t *testing.T) {
+	t.Parallel()
+	_, repo, tr := wtTreeWithWork(t)
+	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+
+	if why := replayStartRefusal(tr, tip, tip); why != "" {
+		t.Errorf("a replay starting at the tip every gate read is the ordinary landing and must be taken: %s", why)
+	}
+
+	// The launcher's own generated-index commit, threaded as regenTip hands
+	// it on: the branch moved, the pass's tip moved with it, and the two are
+	// the same commit again.
+	made := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "landing: regenerate the index")
+	mustGit(t, repo, "update-ref", "refs/heads/"+tr.Branch, made)
+	if got := refSHA(repo, tr.Branch); got != made {
+		t.Fatalf("fixture: the branch is at %s and not at the reproduction's commit %s", got, made)
+	}
+	if why := replayStartRefusal(tr, made, made); why != "" {
+		t.Errorf("a replay starting at the commit the reproduction made, which is the tip this pass carries forward, must be taken: %s", why)
+	}
+}
+
+// 14. THE REPLAY'S STARTING TIP, REFUSED (ranger-base-stxck), and the arm that
+// says why arms 8 and 9 cannot stand in for it. Those judge the tip the rebase
+// LEFT: a rebase handed a seat's commit replays THAT and leaves a tip this
+// pass genuinely made, so `rebased` is correct, the re-read matches it, and
+// the fast-forward lands the seat's work with every operand on that arm
+// satisfied. The only reading that catches it is the one here — the commits
+// the rebase was handed are the commits the gates read.
+//
+// The window is the widest of the three and the population is the same one:
+// a seat that can write its own refs/heads/<branch> and is alive at landing.
+// `commit-tree` and `update-ref` is the whole of what such a seat needs, and
+// that is what this fixture does.
+func TestQALandingTipRefusesAReplayOfCommitsNoGateRead(t *testing.T) {
+	t.Parallel()
+	_, repo, tr := wtTreeWithWork(t)
+	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+
+	// The seat's own child of the tip the gates read. Its tree is the read
+	// tip's, so nothing about the content tells it from a landing that would
+	// be fine — and it is a DESCENDANT, which is what makes every weaker
+	// reading accept it.
+	theirs := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "a seat's own child of the read tip")
+	mustGit(t, repo, "update-ref", "refs/heads/"+tr.Branch, theirs)
+	if got := refSHA(repo, tr.Branch); got != theirs {
+		t.Fatalf("fixture: the branch reads %s and not the seat's commit %s, so this arm would refuse something else", got, theirs)
+	}
+	// The positive controls: every operand a weaker check could have used is
+	// satisfied, which is why nothing before this bead refused it.
+	if !reaches(repo, theirs, tip) {
+		t.Fatalf("fixture: %s does not reach the tip the gates read %s, so an ancestry check would have refused it and not the sha compare", theirs, tip)
+	}
+	if c := mustGit(t, repo, "rev-list", "--count", tip+".."+theirs); c != "1" {
+		t.Fatalf("fixture: the seat's commit is %s commit(s) past the read tip, want 1 — a distance check would have refused it and not the sha compare", c)
+	}
+
+	why := replayStartRefusal(tr, theirs, tip)
+	if why == "" {
+		t.Fatalf("the replay would start at %s, which is a seat's commit and not the %s every gate in this pass read — the rebase replays it and the fast-forward lands it unread (ranger-base-stxck)", theirs, tip)
+	}
+	for _, want := range []string{abbrevSHA(theirs), abbrevSHA(tip)} {
+		if !strings.Contains(why, want) {
+			t.Errorf("the refusal does not name %s, so a reader cannot tell which commit the replay would have started from and which one the gates read: %s", want, why)
+		}
+	}
+	// BOTH UNREADABLE ARMS, which arm 11 is the standing reason to drive: on
+	// the sibling call the operand that was never read went unwitnessed, and
+	// nothing in the suite said so. Left to the compare instead of asked
+	// above it, an empty operand either renders a refusal naming a sha that
+	// is not there, or — with both of them empty — is two equal strings and
+	// takes any branch at all.
+	for _, c := range []struct{ name, pre, tip, says string }{
+		{"the gates' tip was never read", tip, "", "the tip this pass read could not be read at all"},
+		{"the branch went between the two reads", "", tip, "does not resolve at all"},
+	} {
+		got := replayStartRefusal(tr, c.pre, c.tip)
+		if got == "" {
+			t.Errorf("%s: the replay was accepted with an operand this pass never read, so the compare has nothing to be against", c.name)
+			continue
+		}
+		if !strings.Contains(got, c.says) {
+			t.Errorf("%s: the refusal does not say which operand was missing (want %q): %s", c.name, c.says, got)
+		}
+	}
+	// And the control inside this arm's own window, without which a function
+	// that refused everything would read exactly like this one.
+	if ok := replayStartRefusal(tr, tip, tip); ok != "" {
+		t.Errorf("a replay starting where the gates read the branch must still be taken: %s", ok)
 	}
 }
