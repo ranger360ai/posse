@@ -27,6 +27,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-5a9m3](ranger-base-5a9m3.md) — The third exclusion: a working tree ends the descent, and the scope did not say so — 2026-12-27
 - [ranger-base-59sn2](ranger-base-59sn2.md) — The hook-invoked verbs record the repo they ran in (ranger-base-59sn2) — 2026-12-27
 - [ranger-base-3shug](ranger-base-3shug.md) — ranger-base-3shug — the ready wait was the exit path that never routed — 2026-12-27
+- [ranger-base-1epnh](ranger-base-1epnh.md) — ranger-base-1epnh — two claims held at one of their sites, and the one mutant a pin over real data cannot see — 2026-12-27
 - [ranger-base-ydtaz](ranger-base-ydtaz.md) — ranger-base-ydtaz — the landing gates read which paths a branch touches and never a line of what it says — 2026-12-26
 - [ranger-base-xvwfh](ranger-base-xvwfh.md) — ranger-base-xvwfh — the deterministic half: a landing carries no commit that names no bead — 2026-12-26
 - [ranger-base-wpiwa](ranger-base-wpiwa.md) — ranger-base-wpiwa — verify-after under a freeze (ADR 0102 D4) — 2026-12-26
