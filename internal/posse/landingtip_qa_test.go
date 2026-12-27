@@ -623,3 +623,185 @@ func TestQALandingTipOperandIsTheShaTheGeneratedCommitReturned(t *testing.T) {
 		}
 	}
 }
+
+// 11. THE OPERAND THAT WAS NEVER READ (ranger-base-x6t0h's third answer,
+// found unwitnessed by the verify ranger-base-v01dn). replayTipRefusal says
+// one of three things and arms 8 and 9 drive two of them: take the re-read,
+// and refuse a commit this pass did not make. The third is "the tip the
+// replay left could not be read at all" — `rebased` empty with nothing
+// reproduced — and nothing drove it. MEASURED 2026-12-27 by the verify: that
+// case returning "" instead of its sentence left arms 8 and 9, every
+// mergeBlockedCases row and every landing test in this file green, which is
+// the pre-fix re-read restored for the one population this call site exists
+// for.
+//
+// It is not a dead arm. `rebased` is `refSHA` taken straight after a rebase
+// that returned success, so "" there is a ref that went between the two
+// calls — a seat writing its own refs/heads/<branch>, which is
+// ranger-base-jkbol's population exactly, and the re-read below it then
+// resolves whatever that seat put back. With `want` empty the compare has
+// nothing to be against, so the only honest answer is to refuse: this pass
+// cannot say what it replayed.
+func TestQALandingTipRefusesAReplayWhoseOwnTipWasNeverRead(t *testing.T) {
+	t.Parallel()
+	_, repo, tr := wtTreeWithWork(t)
+	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+
+	why := replayTipRefusal(tr, tip, "", "")
+	if why == "" {
+		t.Fatalf("the re-read took %s with neither operand read — this pass does not know what it replayed, so the fast-forward takes whatever the ref is at (ranger-base-x6t0h)", tip)
+	}
+	if !strings.Contains(why, "could not be read") {
+		t.Errorf("the refusal does not say the tip could not be read, so a reader cannot tell this arm from a branch standing at the wrong commit: %s", why)
+	}
+	// And it must not borrow the wrong-sha arm's wording, which names two
+	// commits: there is only one here, and the second would render empty.
+	for _, borrowed := range []string{"this pass replayed the branch as", "this pass reproduced the generated index as"} {
+		if strings.Contains(why, borrowed) {
+			t.Errorf("the unread-tip refusal says %q, which names a commit this arm never had: %s", borrowed, why)
+		}
+	}
+
+	// The control, inside this arm's own window: an operand that WAS read,
+	// with the branch standing on it, is still taken. Without it a pin that
+	// refused everything would read exactly like this one.
+	if ok := replayTipRefusal(tr, tip, tip, ""); ok != "" {
+		t.Errorf("a branch standing where the replay left it is this pass's own tip and must still be taken: %s", ok)
+	}
+}
+
+// 12. AND THE REPLAY'S OTHER OPERAND IS NOT A RE-READ EITHER (found by the
+// verify ranger-base-v01dn). Arm 10 above pins `made` — the sha the
+// generated-index commit returned — at both consumers, because
+// ranger-base-fejz6 measured that rebuilding it as `refSHA(...)` at the
+// binding left every landing test green: a compare that asks a re-read
+// whether it equals a re-read checks nothing. replayTipRefusal has TWO
+// operands and arm 10 reads one of them.
+//
+// MEASURED 2026-12-27 by the verify, build-valid and behaviour-silent: one
+// line, `rebased = refSHA(t.Repo, t.Branch)` immediately above the re-read it
+// is compared with, and arms 8 to 11, every mergeBlockedCases row, arm 10
+// itself and the whole landing set stayed green — with the protection gone on
+// the `made == ""` arm, which replayTipRefusal's own comment calls "every
+// landing in a repo that ships no generator and most of the rest". Dropping
+// the operand outright does not need a pin: the compiler says `declared and
+// not used`. Rebuilding it does.
+//
+// What this says is the ORDER the two reads sit in, which is the whole of the
+// distinction: the tip the rebase left is taken before the reproduction, and
+// the tip the fast-forward takes is taken after it. Two reads with the
+// reproduction between them are two different questions; two reads side by
+// side are one question asked twice. Both operands are DERIVED from the call,
+// so renaming either moves this pin with the code.
+func TestQATheReplayTipOperandIsReadBeforeTheReproductionAndNotAtTheCompare(t *testing.T) {
+	t.Parallel()
+	fset := token.NewFileSet()
+	file, err := parser.ParseFile(fset, "worktree.go", nil, 0)
+	if err != nil {
+		t.Fatalf("parse worktree.go: %v", err)
+	}
+	calleeName := func(e ast.Expr) string {
+		if c, ok := e.(*ast.CallExpr); ok {
+			if id, ok := c.Fun.(*ast.Ident); ok {
+				return id.Name
+			}
+		}
+		return ""
+	}
+
+	// The one call, and the names it hands over. Fails closed: arm 10 owns
+	// the count, and a second call site would make "the assignment" below
+	// ambiguous rather than wrong.
+	var host *ast.FuncDecl
+	var call *ast.CallExpr
+	for _, d := range file.Decls {
+		fd, ok := d.(*ast.FuncDecl)
+		if !ok || fd.Body == nil {
+			continue
+		}
+		ast.Inspect(fd.Body, func(n ast.Node) bool {
+			if c, ok := n.(*ast.CallExpr); ok && calleeName(c) == "replayTipRefusal" {
+				host, call = fd, c
+			}
+			return true
+		})
+	}
+	if host == nil || call == nil {
+		t.Fatal("no call to replayTipRefusal in worktree.go — this pin is reading nothing")
+	}
+	if len(call.Args) != 4 {
+		t.Fatalf("replayTipRefusal is called with %d argument(s) — this pin cannot read that shape", len(call.Args))
+	}
+	names := make([]string, 3)
+	for i, at := range []int{1, 2, 3} { // moved, rebased, made
+		id, ok := call.Args[at].(*ast.Ident)
+		if !ok {
+			t.Fatalf("replayTipRefusal's argument %d is not an identifier — this pin reads the assignment each operand comes from", at)
+		}
+		names[i] = id.Name
+	}
+	moved, rebased := names[0], names[1]
+
+	// Where the reproduction is: the call whose results this arm threads.
+	repro := token.NoPos
+	ast.Inspect(host.Body, func(n ast.Node) bool {
+		if as, ok := n.(*ast.AssignStmt); ok && len(as.Rhs) == 1 && calleeName(as.Rhs[0]) == "refreshGeneratedIndex" {
+			repro = as.Pos()
+		}
+		return true
+	})
+	if repro == token.NoPos {
+		t.Fatalf("no refreshGeneratedIndex assignment in %s — the two reads this pin orders have nothing between them", host.Name.Name)
+	}
+
+	// Every assignment to either operand, with what it was assigned from.
+	type bind struct {
+		pos token.Pos
+		rhs string
+	}
+	binds := map[string][]bind{}
+	ast.Inspect(host.Body, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok || len(as.Lhs) != len(as.Rhs) {
+			return true
+		}
+		for i, l := range as.Lhs {
+			id, ok := l.(*ast.Ident)
+			if !ok || (id.Name != moved && id.Name != rebased) {
+				continue
+			}
+			binds[id.Name] = append(binds[id.Name], bind{as.Pos(), calleeName(as.Rhs[i])})
+		}
+		return true
+	})
+
+	for _, name := range []string{rebased, moved} {
+		got := binds[name]
+		if len(got) != 1 {
+			for _, b := range got {
+				t.Logf("  worktree.go:%d assigns %s from %s()", fset.Position(b.pos).Line, name, b.rhs)
+			}
+			t.Errorf("%s is assigned %d time(s) in %s, want 1 — a second read of the same ref makes this compare ask a re-read whether it equals a re-read, which is ranger-base-fejz6's defect on the other operand",
+				name, len(got), host.Name.Name)
+			continue
+		}
+		if got[0].rhs != "refSHA" {
+			t.Errorf("worktree.go:%d assigns %s from %s(), want refSHA — this operand is a reading of the branch ref and nothing else",
+				fset.Position(got[0].pos).Line, name, got[0].rhs)
+		}
+	}
+	if len(binds[rebased]) != 1 || len(binds[moved]) != 1 {
+		return
+	}
+
+	// The order, which is the claim: the rebase's tip before the
+	// reproduction, the tip that lands after it.
+	if !(binds[rebased][0].pos < repro) {
+		t.Errorf("worktree.go:%d reads %s at or after the reproduction (worktree.go:%d) — the tip the rebase left can only be taken where the rebase left it, and a read taken later is a read of whatever moved the ref since",
+			fset.Position(binds[rebased][0].pos).Line, rebased, fset.Position(repro).Line)
+	}
+	if !(binds[moved][0].pos > repro) {
+		t.Errorf("worktree.go:%d reads %s at or before the reproduction (worktree.go:%d) — the tip the fast-forward takes has to be read after everything this pass does to the ref",
+			fset.Position(binds[moved][0].pos).Line, moved, fset.Position(repro).Line)
+	}
+}

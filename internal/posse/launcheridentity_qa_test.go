@@ -29,6 +29,11 @@ import (
 //  2. the launcher's address is one no persona can render, so the two
 //     identities cannot collide however the crew is named later
 //     (TestQALauncherAddressIsDisjointFromEverySeatIdentity).
+//  3. the render REPLACES whatever the launching process already carried,
+//     rather than shadowing it — the case where that matters is a persona
+//     landing from its own seat, which carries the render of (1)'s subject
+//     (TestQATheLauncherIdentityReplacesTheLaunchingProcesssOwn, added by the
+//     verify ranger-base-v01dn, which measured the arm unwitnessed).
 //
 // The second committing site on this arm — `rebase --continue`, which writes
 // a replayed commit whose conflict the landing resolved — is pinned where the
@@ -169,5 +174,77 @@ func TestQALauncherAddressIsDisjointFromEverySeatIdentity(t *testing.T) {
 				t.Errorf("persona %q renders the launcher's address %q", persona, email)
 			}
 		}
+	}
+}
+
+// Arm 3. THE SUPPLIED VARIABLE REPLACES THE LAUNCHING PROCESS'S OWN, which
+// is the half of gitSuppliedEnv's comment that nothing drove (found by the
+// verify ranger-base-v01dn). MEASURED 2026-12-27: its envPut replaced by a
+// plain append left both arms above green and every landing pin in arm 2
+// green too.
+//
+// The case the comment is written for is this instance's real one — a
+// persona runs `posse worktrees --land` from its own seat, so the launching
+// process's environment already carries GIT_COMMITTER_NAME from the n4wt8
+// render, which is why `-c user.email` was rejected in the first place
+// (seatidentity.go, THE ENVIRONMENT AND NOT `-c user.email`). The child must
+// then carry ONE copy of that name and it must be the launcher's.
+//
+// MEASURED 2026-12-27, git 2.56.0 on this box: a child handed the name twice
+// takes the LAST copy, because os/exec dedups cmd.Env keeping the last — so
+// an append lands the same commit TODAY. That is a property of the Go
+// runtime and not of this code, and it is the thing gitSuppliedEnv's own
+// comment declines to rest an attribution on. Pinned over the list the
+// helper returns, which is where that claim is made, rather than over a
+// commit, which would be measuring os/exec.
+//
+// The PATH assertion is the behavioural half of internal/treepins'
+// protocolchildpath census: that census reads gitSuppliedEnv as a derived
+// env BINDER because its body calls protocolEnv, and a syntactic derivation
+// cannot say the binding reached anything.
+func TestQATheLauncherIdentityReplacesTheLaunchingProcesssOwn(t *testing.T) {
+	t.Parallel()
+	const seatName = "ranger (posse)"
+	ambient := []string{
+		"PATH=/nowhere",
+		"GIT_COMMITTER_NAME=" + seatName,
+		"GIT_COMMITTER_EMAIL=ranger@posse.invalid",
+		"GIT_AUTHOR_NAME=" + seatName,
+	}
+	count, value := map[string]int{}, map[string]string{}
+	for _, kv := range gitSuppliedEnv(ambient, launcherCommitterVars()) {
+		k, v, ok := strings.Cut(kv, "=")
+		if !ok {
+			continue
+		}
+		count[k]++
+		value[k] = v
+	}
+
+	for _, k := range []string{"GIT_COMMITTER_NAME", "GIT_COMMITTER_EMAIL", "PATH"} {
+		if count[k] != 1 {
+			t.Errorf("the child is handed %s %d time(s), want 1 — the launching process's own copy is shadowed and not replaced, and which copy a child reads is not something to rest a commit's attribution on (ranger-base-8cye8)",
+				k, count[k])
+		}
+	}
+	if value["GIT_COMMITTER_NAME"] != launcherIdentityName {
+		t.Errorf("the committer name the child ends up with is %q, want the launcher's %q — the seat that happened to run the landing did not write these commits",
+			value["GIT_COMMITTER_NAME"], launcherIdentityName)
+	}
+	if want := launcherIdentityLocal + seatIdentityDomain; value["GIT_COMMITTER_EMAIL"] != want {
+		t.Errorf("the committer address the child ends up with is %q, want %q", value["GIT_COMMITTER_EMAIL"], want)
+	}
+	// What it must NOT do. gitAsLauncher supplies the committer pair and
+	// nothing else, so a variable the caller did not name is left exactly as
+	// the launching process had it — the author half is ranger-base-n4wt8's
+	// field and a replay carries it through.
+	if value["GIT_AUTHOR_NAME"] != seatName {
+		t.Errorf("GIT_AUTHOR_NAME came back %q, want the seat's %q — gitSuppliedEnv supplies what it was handed and must leave the rest alone",
+			value["GIT_AUTHOR_NAME"], seatName)
+	}
+	// And the gates-free PATH is really on it, which is what makes this
+	// helper a binder rather than a clobber of one (ADR 0077 D3).
+	if value["PATH"] == "/nowhere" {
+		t.Error("gitSuppliedEnv handed the child the launching process's own PATH — it must go through protocolEnv, or a gated seat's shim answers posse's own git (ADR 0077 D3, ranger-base-c33j6's deadlock)")
 	}
 }
