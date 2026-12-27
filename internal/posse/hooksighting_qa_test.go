@@ -457,23 +457,60 @@ func TestQAHookSightingWritesNothingWhenTheContentWouldNotChange(t *testing.T) {
 	}
 }
 
-// 9. THE HALF-WRITTEN FILE IS INVISIBLE TO THE READER (ranger-base-c59mg,
-// finding 6), which is the half of "atomic temp+rename" a fixture can hold.
+// 9. ATOMIC TEMP+RENAME, BOTH HALVES (ranger-base-c59mg, finding 6).
 //
 // The rename is what makes the swap atomic; the NAME is what makes the file
-// mid-rename invisible, and that half rested on a spelling nobody read. Both
+// mid-rename invisible, and neither half was witnessed. Writing the body with
+// os.Create in place of CreateTemp+Rename left all six arms green, and so did
+// spelling the temp pattern `"*"+hookSightingSuffix`, which makes every
+// half-written file match every reader's glob although both
 // hookSightingSuffix's comment ("the temp file an atomic write leaves
 // mid-rename carries a LEADING dot instead — so a reader globbing
 // `*<suffix>` cannot pick up a half-written one") and hsgRecords' own comment
-// rest on it, and spelling the pattern `"*"+hookSightingSuffix` — which makes
-// every half-written file match every reader's glob — left all six arms green.
-// Writing the body with os.Create in place of CreateTemp+Rename left them
-// green too: no arm looked at the file, only at its line.
+// rest on it not matching. No arm looked at the file, only at its line.
 //
-// A race is not worth a fixture. This is the property instead, off the
-// constant the writer really hands os.CreateTemp: the pattern RENDERS names
-// the reader's glob misses, and hookSightingName renders names it matches. The
-// two spellings are asserted against ONE glob, the reader's own.
+// A RACE IS NOT WORTH A FIXTURE, so neither half is read by catching a
+// half-written file. Both are read as properties:
+//
+//   - the rename, by the INODE. A temp+rename replaces the file; an in-place
+//     write keeps it and truncates. So a sighting whose line CHANGES — the
+//     same repo, a different worktree, which is arm 3's own move — must leave
+//     a different inode behind, and os.Create cannot produce one. That is
+//     also the whole of what a concurrent reader is promised: it holds the
+//     old inode, whole, or opens the new one.
+//   - the name, off the constant the writer really hands os.CreateTemp. The
+//     pattern RENDERS names the reader's glob misses and hookSightingName
+//     renders names it matches, both asserted against ONE glob, the reader's
+//     own.
+func TestQAHookSightingReplacesTheRecordRatherThanRewritingItInPlace(t *testing.T) {
+	cache := t.TempDir()
+	t.Setenv("XDG_CACHE_HOME", cache)
+	repo := wtRepo(t)
+	linked := filepath.Join(gitTempDir(t), "wt")
+	mustGit(t, repo, "worktree", "add", "-q", "-b", "topic", linked)
+
+	recordHookSighting(repo)
+	paths := hsgRecordPaths(t, cache)
+	if len(paths) != 1 {
+		t.Fatalf("the first call left %d records, want 1", len(paths))
+	}
+	before, err := os.Stat(paths[0])
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The same REPO through a different working tree: one record, a new line.
+	recordHookSighting(linked)
+	hsgWantOneRecord(t, "after the linked worktree ran a hook", cache, linked)
+	after, err := os.Stat(paths[0])
+	if err != nil {
+		t.Fatalf("the record is gone after a content change: %v", err)
+	}
+	if os.SameFile(before, after) {
+		t.Errorf("a sighting whose line CHANGED kept the record's inode, so the body was written in place and not renamed over. A reader holding that file open sees a truncated record — the atomic temp+rename in the SAME directory is what promises it the old line or the new one and never half of either (hooksighting.go)")
+	}
+}
+
 func TestQAHookSightingTheTempNameIsInvisibleToTheReadersGlob(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
