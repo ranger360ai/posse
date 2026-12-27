@@ -110,8 +110,10 @@ func TestQALauncherTreeRootGrantIsRefusedByBothSeatRenders(t *testing.T) {
 // the run dir answers inside-root TRUE and the tree's own git dir, outside
 // the state dir entirely, answers both directions FALSE.
 //
-// MUTATION RUN 2026-12-27: moving the refuseLauncherTreeGrant call out of
-// bwrapRender and into BwrapArgs reds this and nothing else.
+// MUTATION RUN 2026-12-27: asking refuseLauncherTreeGrant of the judge's own
+// renderer as well — one line at the head of boxLandedCage, which is what
+// "every render comes through one gate" would mean here — reds this pin and
+// nothing else.
 func TestQALauncherTreeTheJudgesOwnRunDirIsStillGranted(t *testing.T) {
 	// No t.Parallel: the fixture sets HOME.
 	f := newLandedCageFixture(t)

@@ -1447,16 +1447,6 @@ func landedRecorded(r landedRule, repo string) (string, landVerdict) {
 	return "", landUnanswered
 }
 
-// landedCheckWorkDirEnsured is the work dir, made if it is not there. A
-// failure to make it is not reported here: MkdirTemp inside it fails next
-// with a sentence naming the path, and two sentences for one missing
-// directory is the same finding twice.
-func landedCheckWorkDirEnsured(a *App) string {
-	d := landedCheckWorkDir(a)
-	_ = os.MkdirAll(d, 0o755)
-	return d
-}
-
 // say and warn are the only two writers. Both go through the checker's own
 // writer, which the constructor's doc says must tolerate a write from this
 // goroutine.

@@ -100,8 +100,8 @@ type launcherTree struct {
 //
 // THE ROOT IS MADE IF IT IS NOT THERE and a failure to make it is not
 // reported: MkdirTemp inside it fails next with a sentence naming the path,
-// and two sentences for one missing directory is the same finding twice
-// (landedCheckWorkDirEnsured's own note, which this replaces).
+// and two sentences for one missing directory is the same finding twice —
+// which is the rule ADR 0088's own work dir kept, moved here with it.
 //
 // THE MARKER IS WRITTEN BEFORE THE WORKTREE EXISTS and a failure to write it
 // is the run's failure, not a warning: every pass that walks a repo's
