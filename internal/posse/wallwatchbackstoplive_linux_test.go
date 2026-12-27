@@ -125,6 +125,19 @@ func TestLiveWallWatchBackstopKillsASeatWhoseWatcherIsGone(t *testing.T) {
 	if len(recs) != 1 {
 		t.Fatalf("the watcher wrote %d records under %s, want 1", len(recs), state)
 	}
+	// READ and not only counted (ranger-base-c59mg): the settled wait below
+	// needs the seat leader's pid, its mount namespace and its start time,
+	// and the watcher's own record is where they are written. The sibling arm
+	// one function down has read it since ranger-base-5k7vf for the same
+	// reason. Reading the record here makes this the third site that
+	// identifies the seat from it, so it carries vd9w9's write-side
+	// assertion too, for that bead's own reason: every reader below falls
+	// back to the inode number alone when the watcher wrote no id.
+	r, rerr := readWallWatchRecord(recs[0])
+	if rerr != nil {
+		t.Fatal(rerr)
+	}
+	wwRecordNamesItsSeat(t, r)
 
 	// A tick over a healthy seat under a live watcher says nothing.
 	st := &fakeWallWatchStore{}
@@ -136,9 +149,54 @@ func TestLiveWallWatchBackstopKillsASeatWhoseWatcherIsGone(t *testing.T) {
 	// Kill the watcher. The seat's background child outlives it.
 	cmd.Process.Kill()
 	<-waited
-	time.Sleep(100 * time.Millisecond)
-	if syscall.Kill(bg, 0) != nil {
-		t.Fatal("the fixture's background child died with the watcher, so there is no unwatched seat to test")
+
+	// A SETTLED READING AND NOT A FIXED SLEEP (ranger-base-c59mg, finding 0
+	// of ranger-base-kk51b's verify). This was
+	// `time.Sleep(100 * time.Millisecond)`, and the line after it is a
+	// PREMISE read. The watcher's death starts a cascade — bwrap and its
+	// direct child go with it under --die-with-parent — and on a loaded box
+	// that cascade is still in flight at 100ms, so the read answered about a
+	// teardown in progress rather than about a finished one. The wait is for
+	// the seat LEADER to go, which is that cascade's own end, with the 2s cap
+	// the sibling arm uses for the same reason (ranger-base-5k7vf's leader
+	// wait, ranger-base-r3hkp). It costs nothing on a host whose leader is
+	// already gone.
+	for deadline := time.Now().Add(2 * time.Second); time.Now().Before(deadline); time.Sleep(20 * time.Millisecond) {
+		if !wallWatchLeaderLive(r.SeatPid, r.ns(), r.SeatStart) {
+			break
+		}
+	}
+
+	// THREE ANSWERS AND NOT TWO (ranger-base-r3hkp's rule, applied here by
+	// ranger-base-c59mg): is the seat's background child still there is
+	// yes / no / could-not-tell, and `!= nil` read the last two as the first
+	// one's negative. r3hkp gave the sibling arm's two reads of this errno
+	// three arms at lines 456-472 of this same file and did not census the
+	// file, so THIS line kept the shape that bead replaced — and it RED
+	// `make test` on main at ec6ec1df on 2026-12-27, with the other suite
+	// slot held, while reproducing 0/10 solo on the same tree.
+	//
+	//   - EPERM is an answer about PERMISSION: kill(2) spends it on a process
+	//     that IS there and may not be signalled from here, which is what a
+	//     pid outside a seat's own signal scope answers (ranger-base-e5un1).
+	//     That is an unwatched seat and this arm goes on.
+	//   - gone is the host having taken the whole seat down with its watcher
+	//     — bwrap's --die-with-parent reaching the backgrounded child, a
+	//     property of the BOX under load and not of the wall, which the
+	//     sibling arm's comment names out loud — or something outside this
+	//     test ending it, ADR 0097 D3's exit 3. Nothing here can tell those
+	//     two apart and neither is a reading about the wall: with the seat
+	//     gone there is no unwatched seat, so this arm measured NOTHING and a
+	//     Fatal would claim a verdict it does not have.
+	//
+	// There is no third case of the sibling's kind — a gone seat that a tick
+	// says it killed — because no tick has run yet: the premise is read
+	// before the rename and before the backstop tick that is the subject.
+	switch err := syscall.Kill(bg, 0); {
+	case err == nil || errors.Is(err, syscall.EPERM):
+	default:
+		bgSeatAbstainAccount(t, "the backgrounded job (pid "+strconv.Itoa(bg)+") of seat seat-d, which went with the seat's watcher, so there is no unwatched seat for the backstop to read",
+			bgSeatAccount(err, said()))
 	}
 
 	// Rename over the Deny bind on the host. Nobody is watching.
