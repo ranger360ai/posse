@@ -26,11 +26,22 @@ package posse
 // the output named.
 //
 // WHAT IS PINNED. Three arms over the resume line itself — it fires on a
-// resume, it does not fire on a create, and it declines honestly for a
-// record that carries no instant — and one over the record: `env_at` is
-// written at the create, round-trips, and is the field the line reads,
-// which `launched` is not (RelaunchAgent bumps `launched` while leaving the
-// env exactly as it was).
+// resume, it does not fire on a create, and it declines honestly, in BOTH of
+// the two ways the phrase declines, for a record that carries no instant and
+// for one this pass cannot read at all — and two over the record: `env_at` is
+// written at the create, round-trips, and is the field the line reads, which
+// `launched` is not (arm 4); and a real RelaunchAgent bumps `launched` and
+// leaves `env_at` exactly where the create put it (arm 5).
+//
+// ARM 5 AND ARM 3'S SECOND DECLINE ARE ranger-base-c59mg, findings 1 to 3 of
+// ranger-base-kk51b's verify of this close. Each was a surviving mutant: the
+// unreadable-record arm of envAtPhrase could return the other decline's
+// sentence OR render the zero time as a date with all four arms green, and
+// RelaunchAgent could bump `env_at` beside `launched` — the write the field's
+// docstring forbids — with all four arms green. MEASURED 2026-12-27 on this
+// box at main ec6ec1df; all five plants (including both one-term narrowings
+// of the `!ok || m.Unreadable` predicate) now red, and each reds the one arm
+// that holds it.
 //
 // NOT PINNED, and stated: posse cannot read a live pane's environment back,
 // so nothing here asserts that a resumed session's env IS stale. The line

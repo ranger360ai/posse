@@ -17,17 +17,18 @@ package posse
 // THREE LAYERS, because they fail differently. The rendered hooks run for real
 // against a built binary (arms 1 and 2: a hook run of each verb leaves exactly
 // one record naming its tree, and the push and the commit are otherwise
-// untouched); the writer is driven in-process (arms 3 to 5 and 7 to 9: one
+// untouched); the writer is driven in-process (arms 3 to 5 and 7 to 10: one
 // record per repo however many worktrees, nothing recorded outside a working
 // tree, no verdict moved when the store cannot be written at all, a record
 // written ahead of the push verb's earliest early return, no write at all when
-// the content would not change, and a temp name the reader's glob misses); and
-// each verb is run as the PROCESS a hook runs, over clean input, with its
-// stdout read as the verdict channel it is and its stderr read where the verb
-// has nothing of its own to say (arm 6).
+// the content would not change, a changed record RENAMED over rather than
+// rewritten in place, and a temp name the reader's glob misses); and each verb
+// is run as the PROCESS a hook runs, over clean input, with its stdout read as
+// the verdict channel it is and its stderr read where the verb has nothing of
+// its own to say (arm 6).
 //
-// ARMS 7 TO 9, AND ARM 6'S STDERR RULE, ARE ranger-base-c59mg — findings 4 to 7
-// of ranger-base-kk51b's verify of this close. All four hold properties
+// ARMS 7 TO 10, AND ARM 6'S STDERR RULE, ARE ranger-base-c59mg — findings 4 to
+// 7 of ranger-base-kk51b's verify of this close. All four hold properties
 // ranger-base-59sn2's `Build:` paragraph STATES and its `Pins:` paragraph did
 // not ask to be witnessed, so the escape was in the acceptance and not in the
 // work: the six arms asked for were all present, correct and graded. Each was a
@@ -62,6 +63,25 @@ package posse
 //     store that cannot exist — leaves every arm green, which is the point of
 //     arm 5 being a byte-for-byte comparison rather than a count of syscalls:
 //     what it defends is the verdict, and a doomed CreateTemp costs it nothing.
+//
+// RE-MEASURED WITH ARMS 7 TO 10 AND ARM 6'S STDERR RULE (ranger-base-c59mg,
+// 2026-12-27, this box, same command, one plant at a time from a clean tree
+// and `git restore --source=HEAD` between runs). Every one of the five was a
+// mutant that survived all six arms before; each now reds EXACTLY ONE, so no
+// arm is standing in for another:
+//
+//   - the recordHookSighting call moved below RunGatesPushScan's parsePushRefs
+//     error return reds arm 7 alone. Arms 1 and 6 do not see it: both push a
+//     well-formed ref list, which is the branch past the one that moved.
+//   - the read-and-compare early return deleted reds arm 8 alone.
+//   - os.Create(path) in place of os.CreateTemp + os.Rename reds arm 9 alone,
+//     and reds it on the INODE: `tmp` is then `path`, so the rename is onto
+//     itself and every arm that reads the record's line is green.
+//   - the temp pattern spelled `"*" + hookSightingSuffix` reds arm 10 alone.
+//   - os.Stderr.WriteString in the writer reds arm 6 alone, in its two
+//     vuln-private cases. Arm 1 cannot hold it (the hook discards the judge's
+//     stderr), and arm 6's push case must not (ranger-base-fejz6's ls-remote
+//     note is that verb's own legitimate line).
 
 import (
 	"bytes"
@@ -457,7 +477,7 @@ func TestQAHookSightingWritesNothingWhenTheContentWouldNotChange(t *testing.T) {
 	}
 }
 
-// 9. ATOMIC TEMP+RENAME, BOTH HALVES (ranger-base-c59mg, finding 6).
+// 9 AND 10. ATOMIC TEMP+RENAME, BOTH HALVES (ranger-base-c59mg, finding 6).
 //
 // The rename is what makes the swap atomic; the NAME is what makes the file
 // mid-rename invisible, and neither half was witnessed. Writing the body with
@@ -511,6 +531,9 @@ func TestQAHookSightingReplacesTheRecordRatherThanRewritingItInPlace(t *testing.
 	}
 }
 
+// 10. AND THE NAME, which is arm 9's second half and a unit test: no store, no
+// writer, no race. Kept a function of its own because it is the only arm in
+// this file that touches no record at all.
 func TestQAHookSightingTheTempNameIsInvisibleToTheReadersGlob(t *testing.T) {
 	t.Parallel()
 	dir := t.TempDir()
