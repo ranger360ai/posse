@@ -318,6 +318,18 @@ func TestHookWallSweepCleanLineNamesTheListItSwept(t *testing.T) {
 // The second is appended to the config the fixture wrote rather than declared
 // through it — hwsFixture installs this build's hooks into everything it
 // declares, and a plain directory takes none.
+//
+// AND THE KEY AS TYPED, ON EVERY BOX (ranger-base-r20gf). `plain` is declared
+// with a TRAILING SLASH, which is a thing an operator types and which
+// `filepath.Abs` — inside sweepHookWall's `absResolve(ExpandTilde(key))` —
+// cleans away, so HookWallRepo.Config and .Dir differ here with no symlink
+// anywhere. That is what hookWallSkipRows' own comment claims to be for, and
+// before this spelling nothing in either arm could tell the two fields apart:
+// the mutant that prints `r.Dir` was MEASURED green on 2026-12-26 and recorded
+// as a venue gap readable only on darwin, where `/var` is behind a symlink.
+// It is not a venue gap — it is this fixture's key spelling. MEASURED
+// 2026-12-27, this box (Linux 7.2.15-1-omarchy, go1.27.3): with the slash, the
+// `r.Dir` mutant reds here; without it, green.
 func TestHookWallSweepCleanLineAccountsForTheGapInItsDenominator(t *testing.T) {
 	a, dirs := hwsFixture(t, map[string]string{"priv": VisibilityPrivate, "gone": VisibilityPrivate}, "priv", "gone")
 	if err := os.RemoveAll(dirs["gone"]); err != nil {
@@ -331,7 +343,11 @@ func TestHookWallSweepCleanLineAccountsForTheGapInItsDenominator(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if err := os.WriteFile(a.ConfigPath, append(cfg, []byte("  "+plain+": "+VisibilityPrivate+"\n")...), 0o644); err != nil {
+	// The trailing slash is the whole of the discriminator: the key the
+	// config carries, and the directory absResolve makes of it, are now two
+	// different strings on any box.
+	typed := plain + "/"
+	if err := os.WriteFile(a.ConfigPath, append(cfg, []byte("  "+typed+": "+VisibilityPrivate+"\n")...), 0o644); err != nil {
 		t.Fatal(err)
 	}
 
@@ -358,8 +374,14 @@ func TestHookWallSweepCleanLineAccountsForTheGapInItsDenominator(t *testing.T) {
 	if !strings.Contains(out, dirs["gone"]+"\n    absent") {
 		t.Fatalf("the declared repo that is gone is not named with its reason:\n%s", out)
 	}
-	if !strings.Contains(out, plain+"\n    not a git repository") {
-		t.Fatalf("the declared path that is not a repo is not named with its reason:\n%s", out)
+	// The KEY, as the config carries it — not the directory absResolve made
+	// of it. A reader of this row is being sent to edit that file, so the
+	// string in the row has to be a string that is in it.
+	if !strings.Contains(out, typed+"\n    not a git repository") {
+		t.Fatalf("the declared path that is not a repo is not named with its reason, spelled as the config spells it:\n%s", out)
+	}
+	if strings.Contains(out, plain+"\n    not a git repository") {
+		t.Fatalf("the row prints the RESOLVED directory, so a reader sent to edit their config is handed a string that is not in it:\n%s", out)
 	}
 	// Not as a finding, and not as a repo that carries the wall: the counts
 	// the ratio is built from must not have moved to make the gap close.

@@ -96,7 +96,7 @@ The three pins are **A** = `TestHookWallSweepCleanLineAccountsForTheGapInItsDeno
 | M4 | count is `Declared - Measured`, folding Managed in | RED | B only |
 | M5 | row filter no longer excludes Managed | RED | B only |
 | M6 | the nothing-measured branch prints no rows | RED | C only |
-| M7 | rows print `r.Dir` instead of `r.Config` | GREEN | nothing — see below |
+| M7 | rows print `r.Dir` instead of `r.Config` | ~~GREEN~~ **RED** (corrected 2026-12-27, laurie) | A — see the correction below |
 
 `TestHookWallSweepCleanLineNamesTheListItSwept` — the pin ranger-base-9asz6
 landed, and the pin this defect escaped through — killed **none** of the seven
@@ -117,6 +117,46 @@ where the temp root is behind `/var → /private/var`, the same mutant is
 killed; `TestHookWallSweepSeparatesAbsentReposFromFindings` carries the same
 note about the same two fields, from the same measurement. ci.yml's macos legs
 are the venue that reads it.
+
+**CORRECTION, 2026-12-27, laurie (ranger-base-r20gf), verifying this close.**
+M7 is not a venue gap. It was a property of this fixture's KEY SPELLING, not
+of the box. `sweepHookWall` resolves a declared repo with
+`absResolve(ExpandTilde(key))`, and `absResolve` is `filepath.Abs` — which
+CLEANS — followed by `resolveExisting`; the symlink half is only one of the
+two ways the key and the directory can differ. Any key whose spelling is not
+already clean makes them differ on **every** box with no symlink anywhere. A
+trailing slash is the cheapest such spelling, and `~/…`, which `ExpandTilde`
+rewrites, is the one an operator actually types — and the operator's own
+`beads_visibility:` keys are exactly the audience the `r.Config` choice exists
+for.
+
+The repair is one line in A's fixture: `plain` is declared as `plain + "/"`,
+A asserts the row carries the key AS TYPED and asserts it does NOT carry the
+resolved directory. MEASURED 2026-12-27, this box (Linux 7.2.15-1-omarchy,
+go1.27.3, git 2.56.0), the whole eight-mutant battery re-run UN-COMBINED
+against a pristine `hookfresh.go` each time (A/B/C as above, filter
+`HookWall|Hookfresh|HookFresh|ManagedHooks` over both arms):
+
+| # | arm 2 | arm 1 |
+|---|---|---|
+| M0 control | SURVIVED | SURVIVED |
+| M1 | A | B |
+| M2 | A | B |
+| M3 | A | B |
+| M4 | — | B |
+| M5 | — | B |
+| M6 | C | — |
+| M7 | **A** | — |
+
+So M1-M6 reproduce exactly as recorded, and M7 is now held by the arm it was
+always a defect against. The darwin reading above was not wrong, only
+narrower than the claim it was offered for: the mutant was killable here all
+along, and "no assertion in either arm can tell them apart here" was a
+statement about the assertions, read as a statement about the venue. The
+`TestHookWallSweepSeparatesAbsentReposFromFindings` note this section points
+at carries the same over-reading about the same two fields, and is left
+standing: that arm's rows are not respelled, so for THAT arm the reading
+still holds.
 
 ## A reading, not a change
 

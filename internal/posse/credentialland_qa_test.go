@@ -53,6 +53,14 @@ package posse
 //     the three are credentialLog's argv, which the push-time gate shares
 //     (pushcredential.go, ranger-base-i4c9y), so pinning them here pins the
 //     reader for both gates; the range in 14 is credentialOnBranch's own.
+//   - THE LINE NUMBER (16, ranger-base-r20gf): `--unified=0` at the call
+//     site, the fourth load-bearing line of the same reader, which 1-15 all
+//     stayed green without. Every plant above is line 1 of a brand-new file
+//     and a new file's diff carries no context, so the NEW-line counter was
+//     never driven past 1 and a diff that carries context reports the hit
+//     short by the context count. Attribution only — the commit is still
+//     held and the shape is still named — and attribution is the whole
+//     product of a refusal that tells an operator to go and read a line.
 
 import (
 	"os"
@@ -657,5 +665,50 @@ func TestQACredentialLandNamesTheOldestCarrier(t *testing.T) {
 	}
 	if !strings.Contains(o.Reason, "at one.md:1") {
 		t.Errorf("the refusal must point at one.md:1, the oldest carrier's own file and line, got:\n%s", o.Reason)
+	}
+}
+
+// 16. THE REFUSAL'S LINE NUMBER IS THE NEW LINE NUMBER, IN A FILE THAT
+// ALREADY HAD SOME (ranger-base-r20gf). `--unified=0` at the call site is the
+// fourth load-bearing line of this reader and 1-15 all stayed green without
+// it: every plant above is line 1 of a brand-new file, and a new file's diff
+// carries no context at all, so nothing here ever drove the NEW-line counter
+// past 1. Drop `--unified=0` and git emits three context lines before the
+// hit; credShapesInDiff advances `n` on `+` lines only, so the refusal names
+// a line three short of the one that carries the shape — and the operator it
+// just told to rotate and rewrite opens prose, finds no credential, and has
+// been handed a reason to disbelieve the hold.
+//
+// Same class as ranger-base-p70ug, which is why memoryDiff carries
+// `--inter-hunk-context=0`: that flag only does anything UNDER `--unified=0`,
+// so this arm is also what keeps it from becoming decorative here.
+// MEASURED 2026-12-27, this box (Linux 7.2.15-1-omarchy, go1.27.3, git
+// 2.56.0): `at notes.md:8` on HEAD, `at notes.md:5` with `--unified=0`
+// dropped from credentialHitsInCommits' gitRaw call, and 142 tests over
+// Cred|PushScan|PrePush|Memory in arm 2 green under that mutant.
+func TestQACredentialLandNamesTheNewLineNumberInAFileThatAlreadyHadSome(t *testing.T) {
+	t.Parallel()
+	a, _, tr := credLandTree(t)
+	// Seven committed lines FIRST, so the carrying commit's diff has
+	// something to draw context from. One commit, so arm 9's subject — a
+	// line a later commit takes back out — is not what this is measuring.
+	const seven = "l1\nl2\nl3\nl4\nl5\nl6\nl7\n"
+	commitIn(t, tr.Path, "notes.md", seven, "s-1: seven ordinary lines")
+	commitIn(t, tr.Path, "notes.md", seven+credLandLine()+"\n", "s-1: and the line")
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Merged {
+		t.Fatalf("a branch carrying a credential shape landed: %+v", o)
+	}
+	if !strings.Contains(o.Reason, "at notes.md:8") {
+		t.Errorf("the refusal must name notes.md:8, the NEW line number of the line that carries the shape, got:\n%s", o.Reason)
+	}
+	// The wrong answer this arm exists for, named so a future reader of a
+	// red run knows which mutant they are looking at rather than guessing.
+	if strings.Contains(o.Reason, "at notes.md:5") {
+		t.Errorf("the refusal is short by the context line count, so the diff it read carried context: `--unified=0` is no longer reaching the log:\n%s", o.Reason)
 	}
 }
