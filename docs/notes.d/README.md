@@ -47,6 +47,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-8jxnl](ranger-base-8jxnl.md) — The 61s arm: a wait for a line that was never coming (ranger-base-8jxnl) — 2026-12-26
 - [ranger-base-6moz5](ranger-base-6moz5.md) — The one-hop freeze predicate and the dispatch gate (ranger-base-6moz5) — 2026-12-26
 - [ranger-base-3yitq](ranger-base-3yitq.md) — verify_skip: prose, as built (ranger-base-3yitq) — 2026-12-26
+- [ranger-base-2vqz7](ranger-base-2vqz7.md) — The third config arm: `tier_by_label:` (ranger-base-2vqz7) — 2026-12-26
 - [ranger-base-1na7y](ranger-base-1na7y.md) — The global-scope fixture sheds the seat's own git identity (ranger-base-1na7y) — 2026-12-26
 - [ranger-base-am87g](ranger-base-am87g.md) — ranger-base-am87g — the commits posse writes on its own behalf — 2026-12-16
 - [ranger-base-8cye8](ranger-base-8cye8.md) — ranger-base-8cye8 — the landing's replay does not commit as the operator — 2026-12-16

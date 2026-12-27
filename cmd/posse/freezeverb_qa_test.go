@@ -210,6 +210,13 @@ func TestFreezeRefusalsReachTheTerminalAndFreezeNothing(t *testing.T) {
 		{"a bead CLASS, not a lane", "debt", []string{"must not route", "bead CLASS", "beads.go"}},
 		{"what withholds a bead from a public rendering", "vuln-private", []string{"must not route", "withholds", "vulnprivate.go"}},
 		{"ci-watch's own dedupe", "ci-red", []string{"must not route", "ci-watch dedupe", "ciwatch.go"}},
+		// And the member the amendment itself missed, measured through this
+		// binary the same way (ADR 0103 Context, ranger-base-2vqz7): `adr`
+		// is a `tier_by_label:` key, and this home configures no such key,
+		// so the ADR default routes on it. The only PID here carries
+		// `[code, bug]`, which is the whole point — on an instance with no
+		// architect PID the roster walk says nothing and this exited 0.
+		{"a tier the shop hires at", "adr", []string{"must not route", "tier_by_label:", "BeadTier", "dispatch.go"}},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			code, out := runFreeze(t, bin, home, "", "freeze", tc.label, "a real reason")

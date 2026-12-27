@@ -419,9 +419,11 @@ func TestWriteFreezeRefusesALabelPosseItselfRoutesOrClassifiesOn(t *testing.T) {
 	}
 }
 
-// The two CONFIG arms are read LIVE, which is the property that keeps them
-// from needing a code change per instance — and it cuts both ways: a label
-// this instance does not configure is not refused for it.
+// Two of the three CONFIG arms — `launch_share_label:` and
+// `verify_labels:`; the third has its own test below — are read LIVE, which
+// is the property that keeps them from needing a code change per instance,
+// and it cuts both ways: a label this instance does not configure is not
+// refused for it.
 //
 // `project` and `infra` are nothing to a shop that configures neither key,
 // and freezing either there holds no class. The same two are refused by the
@@ -457,6 +459,94 @@ func TestFreezeConfigRoutingArmsAreReadFromTheInstanceAndNotCompiledIn(t *testin
 				if _, err := WriteFreeze(a, PauseOperator, label, "a real reason", freezeAt, os.Stderr); err != nil {
 					t.Errorf("WriteFreeze(%q) must be accepted: this instance routes nothing on it: %v", label, err)
 				}
+			}
+		})
+	}
+}
+
+// The THIRD config arm, `tier_by_label:`, and the reading that found it:
+// one day after the table landed, one reader comparing the table against
+// the code refused by it turned up one missed member (ADR 0103 Context,
+// ranger-base-2vqz7). BeadTier reads the key back off the bead's labels to
+// pick the tier the seat is hired at, which is a routing decision by D2's
+// own reason — and `adr` is on no shipped PID but the architect's, so on an
+// instance that renames that PID the roster walk says nothing and
+// `posse freeze adr` was accepted.
+//
+// The roster is EMPTY here for the reason the code-arm test above gives:
+// these have to be refused with no PID loaded at all. What the three rows
+// are for is tierByLabel()'s fallback, which this arm takes from that
+// function rather than re-reading its rule —
+//
+//   - no config: the ADR default routes, so its keys are refused.
+//   - tiers of its own: config REPLACES the default outright, so the
+//     instance's keys are refused and the default's are not. `typo-tier` is
+//     in the refuse column on purpose: its value is not a ValidTier, so
+//     BeadTier decides nothing on it today, and it is refused anyway (D4 —
+//     every label posse reads at all counts, and somebody fixing that typo
+//     would otherwise arm a freeze on a label that then started routing).
+//   - the key present but EMPTY: no keys, so nothing is refused for this
+//     arm, including the default's own keys. That row is the discriminator.
+//     A reading of the rule rather than the rule itself ("else the default")
+//     would fall back here and red on `adr`, and tierByLabel does not.
+//
+// The accept column carries the DEFAULT's own keys rather than some third
+// label, for the reason the test above uses `project` and `infra`: a pair of
+// compiled-in strings that happened to match the ADR default would red the
+// first row and nothing else.
+//
+// TWO of the eight default keys are NOT usable in either column, and that
+// is a reading of this table and not an accident: `architecture` is
+// landedHealthLabel and `security` is verifySkipSecurityLabel, both static
+// entries above, so both are refused whatever `tier_by_label:` says. (The
+// second is also the bare literal wallwatch.go spelled beside that constant
+// until this bead — ADR 0103's Context names it.) `doc`, `groom`, `triage`,
+// `scaffold`, `hygiene` and `adr` are the six this arm can be read through,
+// and the rows below use four of them.
+func TestWriteFreezeRefusesATierByLabelKeyWhateverTheRosterSays(t *testing.T) {
+	t.Parallel()
+	const ownTiers = "tier_by_label:\n  lane-of-its-own: strong\n  typo-tier: nonsense\n"
+	defaults := []string{"adr", "doc", "hygiene", "scaffold"}
+	own := []string{"lane-of-its-own", "typo-tier"}
+
+	for _, tc := range []struct {
+		name, config   string
+		refuse, accept []string
+	}{
+		{"the ADR default, with no config", "", defaults, own},
+		{"tiers of its own, which replace the default outright", ownTiers, own, defaults},
+		{"the key present but empty, which is tierByLabel's own rule", "tier_by_label:\n", nil, append(append([]string{}, defaults...), own...)},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			a := NewAppAt(t.TempDir())
+			if tc.config != "" {
+				os.WriteFile(a.ConfigPath, []byte(tc.config), 0o644)
+			}
+			for _, label := range tc.refuse {
+				_, err := WriteFreeze(a, PauseOperator, label, "a real reason", freezeAt, os.Stderr)
+				if err == nil {
+					t.Fatalf("WriteFreeze(%q) must refuse: BeadTier reads that key back off the bead and hires at the tier it names (D2's reason)", label)
+				}
+				// The refusal names the label, says it routes, and says
+				// WHERE — and here, with no PID to name, the site is all
+				// the reader gets.
+				for _, want := range []string{label, "must not route", "tier_by_label:", "BeadTier", "dispatch.go"} {
+					if !strings.Contains(err.Error(), want) {
+						t.Errorf("the refusal for %q must contain %q: %v", label, want, err)
+					}
+				}
+				if ReadFreeze(a, label).Present {
+					t.Errorf("WriteFreeze(%q) refused and still froze the label", label)
+				}
+				if ents, _ := os.ReadDir(FreezeDir(a)); len(ents) != 0 {
+					t.Errorf("a refused freeze left files behind: %v", ents)
+				}
+			}
+			for _, label := range tc.accept {
+				if _, err := WriteFreeze(a, PauseOperator, label, "a real reason", freezeAt, os.Stderr); err != nil {
+					t.Errorf("WriteFreeze(%q) must be accepted: this instance hires at no tier on it: %v", label, err)
+				}
+				ClearFreeze(a, label)
 			}
 		})
 	}

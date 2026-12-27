@@ -232,7 +232,15 @@ const (
 	// `security` has no constant of its own in this tree — it is a lane
 	// label personas type, read by name in dispatch.go's tier table and
 	// gates.go's where-hints — so it is spelled here beside the one that
-	// does.
+	// does, and the OTHER site that routes on it borrows this one:
+	// wall-watch files its findings under this label and lists the open
+	// beads carrying it to dedupe (wallwatch.go, four sites). It spelled
+	// `"security"` bare beside this constant for as long as both existed,
+	// which ADR 0103 names as its own Context — the registry it argues for
+	// is wanted because a bare string read never has to go through one.
+	// The two remaining bare spellings are not bead-label reads of this
+	// kind: dispatch.go's is a map KEY in a default table (and is now a
+	// routed-label arm of its own, freeze.go), gates.go's is a hint set.
 	verifySkipSecurityLabel = "security"
 
 	// DefaultVerifyAssignee is config `verify_assignee:` when unset: nobody.

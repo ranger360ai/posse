@@ -142,6 +142,13 @@ type freezeRoutedLabel struct{ label, where string }
 // as ranger-base-u376z, with the three denominators and why each was
 // rejected. Until it is paid, a reader who adds a label the shop decides on
 // adds it here.
+//
+// It is being paid by inversion rather than by a fourth census: ADR 0103
+// makes a routed label a `Route` built only by a registered arm, so getting
+// one registers the label and this list goes away (D2; the slice is
+// ranger-base-c9a6b). What proved the inversion was needed is the
+// `tier_by_label:` arm at the foot of this function — a member found one day
+// after the hand table landed, by one reading of it.
 func freezeRoutedLabels(a *App) []freezeRoutedLabel {
 	out := []freezeRoutedLabel{
 		// Carried by no PID in this shop — the five that escaped, plus
@@ -165,10 +172,11 @@ func freezeRoutedLabels(a *App) []freezeRoutedLabel {
 		{landedHealthLabel, "the landed-health handoff files under it and reads it back to dedupe (landedhealth.go)"},
 	}
 
-	// The two CONFIG arms, read live. `launch_share_label:` is the one the
-	// bead measured; `verify_labels:` is the same shape and was never
-	// probed. Both already refuse a label that is a §4 lane on their own
-	// (LaunchShareFor's dormant arm), which is this rule from the other end.
+	// The CONFIG arms, read live. There are three; these are the first two.
+	// `launch_share_label:` is the one the bead measured; `verify_labels:`
+	// is the same shape and was never probed. Both already refuse a label
+	// that is a §4 lane on their own (LaunchShareFor's dormant arm), which
+	// is this rule from the other end.
 	if l := strings.TrimSpace(YamlGet(a.ConfigPath, "launch_share_label")); l != "" {
 		out = append(out, freezeRoutedLabel{l, "it is `launch_share_label:` in config.yaml — a bead carrying it is the launch share's class (launchshare.go)"})
 	}
@@ -176,6 +184,47 @@ func freezeRoutedLabels(a *App) []freezeRoutedLabel {
 		if l = strings.TrimSpace(l); l != "" {
 			out = append(out, freezeRoutedLabel{l, "it is a `verify_labels:` label — a close carrying it is a close verify-after files a verify bead for, and it names that bead's lane (verifyafter.go)"})
 		}
+	}
+
+	// The THIRD config arm, and the proof of what the paragraph above says
+	// this table cannot see: `tier_by_label:` was missed, and it was found
+	// one day after the table landed, by one reading (ADR 0103 Context,
+	// ranger-base-2vqz7). BeadTier reads it back off the bead's labels to
+	// pick the tier a seat is hired at — a real routing decision, and on an
+	// instance that ships no PID carrying `adr` the roster walk above says
+	// nothing about it, so `posse freeze adr` was accepted.
+	//
+	// The membership comes from tierByLabel() itself rather than from a
+	// reading of its rule, so the fallback cannot drift: the configured keys
+	// when the key exists (even empty), else DefaultTierByLabel's. Two
+	// consequences a reader will look for —
+	//
+	//   - every KEY is here, including one whose value is not a valid tier.
+	//     BeadTier ignores such a value (ValidTier), so the label decides
+	//     nothing today; it is still refused, because D4's rule is that
+	//     every label posse reads at all counts and the safe error is to
+	//     refuse — and because a typo'd tier is a thing somebody fixes,
+	//     which would arm a freeze on a label that then started routing.
+	//   - a key that is ALSO a static entry above is matched by that entry
+	//     first and keeps its reason, which is the more specific of the
+	//     two. Two of the eight default keys are: `architecture` is
+	//     landedHealthLabel and `security` is verifySkipSecurityLabel, so
+	//     both were refused before this arm existed and are refused by it
+	//     whatever `tier_by_label:` says.
+	//
+	// Sorted because a map's range order is random and this slice is the
+	// table: nothing today reads it in order, and nothing should have to
+	// find out that it could not.
+	byTier := a.tierByLabel()
+	tierKeys := make([]string, 0, len(byTier))
+	for l := range byTier {
+		if l = strings.TrimSpace(l); l != "" {
+			tierKeys = append(tierKeys, l)
+		}
+	}
+	sort.Strings(tierKeys)
+	for _, l := range tierKeys {
+		out = append(out, freezeRoutedLabel{l, "it is a `tier_by_label:` key — BeadTier reads it back off the bead's labels to pick the model tier the seat is hired at (dispatch.go)"})
 	}
 	return out
 }

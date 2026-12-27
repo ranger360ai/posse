@@ -385,7 +385,7 @@ func fileWallWatchDetach(st wallWatchStore, d wallWatchDetach, now time.Time, lo
 			}
 		}
 	}
-	open, rerr := st.OpenLabeledAny(d.Dir, "security")
+	open, rerr := st.OpenLabeledAny(d.Dir, verifySkipSecurityLabel)
 	byBead := map[string][]WallWatchMount{}
 	var fresh []WallWatchMount
 	for _, m := range d.Missing {
@@ -426,7 +426,7 @@ func fileWallWatchDetach(st wallWatchStore, d wallWatchDetach, now time.Time, lo
 		id, cerr := st.Create(d.Dir, BdNew{
 			Title:       wallWatchTitle(d, fresh),
 			Description: wallWatchDescription(d, fresh),
-			Labels:      []string{"security"},
+			Labels:      []string{verifySkipSecurityLabel},
 			Priority:    "1",
 			Type:        "bug",
 			Actor:       VerifyActor,
@@ -916,7 +916,7 @@ func wallWatchBackstop(stateDir string, st wallWatchStore, lock string, now func
 			} else if id, cerr := st.Create(r.Dir, BdNew{
 				Title:       wallWatchOrphanKillTitle(r, d),
 				Description: wallWatchOrphanKillDescription(r, d, ppid),
-				Labels:      []string{"security"},
+				Labels:      []string{verifySkipSecurityLabel},
 				Priority:    "1",
 				Type:        "bug",
 				Actor:       VerifyActor,
@@ -944,7 +944,7 @@ func wallWatchBackstop(stateDir string, st wallWatchStore, lock string, now func
 		id, cerr := st.Create(r.Dir, BdNew{
 			Title:       wallWatchOrphanTitle(r),
 			Description: wallWatchOrphanDescription(r, pids, now()),
-			Labels:      []string{"security"},
+			Labels:      []string{verifySkipSecurityLabel},
 			Priority:    "1",
 			Type:        "bug",
 			Actor:       VerifyActor,
