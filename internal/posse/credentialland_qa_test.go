@@ -65,13 +65,18 @@ package posse
 //     the merge, so read in the repo it ran the repo's driver — executing
 //     its command in the launcher, and re-merging the driver's own line to
 //     itself so nothing read it. Both sources a driver is reached from.
-//   - WHAT IS OUTSIDE THE REPO (18-19): the dir 17 reads in drops what the
+//   - WHAT IS OUTSIDE THE REPO (18-20): the dir 17 reads in drops what the
 //     REPO configures, and the launcher's own environment reached the
 //     remerge anyway — through global and system config and the attribute
 //     files they name (18, ranger-base-kwzh4), and through an ambient
 //     GIT_COMMON_DIR, which hands git the repo's config and info/attributes
-//     back and so undoes the dir itself (19, ranger-base-stb4m). Neither can
-//     run in parallel: both drive the gate's environment with t.Setenv.
+//     back and so undoes the dir itself (19, ranger-base-stb4m). 18 and 19
+//     pin the doors their beads were filed about; 20 pins the SUPPLY, one
+//     subtest per variable in credentialReadEnv a test can drive, because
+//     every subtest of 18 turned out to be held by the call site's
+//     attributes pin rather than by the environment it sets
+//     (ranger-base-jgu5r). None of the three can run in parallel: all drive
+//     the gate's environment with t.Setenv.
 
 import (
 	"os"
@@ -850,6 +855,14 @@ func credLandDriverMergeIsRead(t *testing.T, plant func(repo, driver string)) {
 // removed (afeae305's call), driver reds on all three assertions and both
 // -diff subtests land the branch; with the supply kept and only the pin
 // removed, -diff/XDG default alone lands it.
+//
+// WHICH IS TO SAY: WHAT HOLDS ALL THREE IS THE `-c` FLAG, NOT THE
+// ENVIRONMENT (ranger-base-jgu5r). Both routes under test here arrive at
+// git's GLOBAL attributes file, and the call site pins that file to
+// /dev/null on the command line, so with GIT_CONFIG_GLOBAL dropped from
+// credentialReadEnv and everything else kept, nothing in this arm reds. This
+// arm is a pin on the attributes door and names the environment only as how
+// it reaches it; arm 20 is the pin on the environment.
 func TestQACredentialLandShutsOutTheLaunchersGlobalGitConfig(t *testing.T) {
 	t.Run("driver", func(t *testing.T) {
 		credLandDriverMergeIsRead(t, func(_, driver string) {
@@ -978,4 +991,145 @@ func TestQACredentialLandShutsOutAnAmbientGitCommonDir(t *testing.T) {
 func credLandCommonDir(t *testing.T, repo string) string {
 	t.Helper()
 	return strings.TrimSpace(mustGit(t, repo, "rev-parse", "--path-format=absolute", "--git-common-dir"))
+}
+
+// 20. EVERY GUARD IN credentialReadEnv HAS ITS OWN SUBTEST, AND EACH ONE
+// REDS ALONE (ranger-base-jgu5r, from verifying ranger-base-kwzh4's close).
+// Arms 18 and 19 pin the two doors their beads were filed about; they do not
+// pin the SUPPLY. Every subtest of 18 is held by the call site's `-c
+// core.attributesFile=/dev/null` and not by the environment it sets, so
+// `{"GIT_CONFIG_GLOBAL", os.DevNull}` could be deleted from credentialReadEnv
+// and nothing in this file reddened. MEASURED 2026-12-27, this box, that one
+// line removed and everything else kept: arms 17 and 18 run `ok` with all
+// five of their subtests green, while this arm's GIT_CONFIG_GLOBAL subtest
+// reds — a `[core] bigFileThreshold = 1` in the launcher user's global config
+// lands a credential-shaped line unread. A pin narrower than the fix is what
+// lets a later edit drop a guard under a green suite, which is the shape
+// ranger-base-kwzh4 was itself filed about one layer down.
+//
+// ONE PAYLOAD FOR ALL FIVE, and it is why they can be a table:
+// `core.bigFileThreshold = 1` makes git read note.md as `Binary files …
+// differ`, so the log spells out no added line and the gate sees nothing. It
+// needs no merge driver, no attributes file and no second config scope, so
+// each subtest drives exactly ONE ambient source and the guard under test is
+// the only thing between it and a landing. GIT_ATTR_SOURCE is the one
+// exception — an attribute source is a tree, so its payload is a tree holding
+// `note.md -diff`, which is the same `Binary files … differ` by the other
+// route.
+//
+// WHAT IS NOT HERE, and why each is not a gap:
+//
+//   - GIT_ATTR_NOSYSTEM is PROBE-ONLY. It shuts /etc/gitattributes, which a
+//     test cannot write, and git offers no environment override naming that
+//     file the way GIT_CONFIG_SYSTEM names the system config. Nothing can red
+//     when it is dropped, here or anywhere, and credentialReadEnv's comment
+//     says so where it lists what is pinned.
+//   - GIT_WORK_TREE is not load-bearing: the log does not consult the work
+//     tree's .gitattributes (MEASURED under ranger-base-kwzh4, 1 added line
+//     read with and without it). It is in the supply so the dir's own empty
+//     work tree is the only one git can name, and a pin would assert nothing.
+//   - GIT_OBJECT_DIRECTORY fails CLOSED. An ambient one replaces iso/objects,
+//     so credentialReadDir's alternates file is never read and the ids
+//     resolve to nothing: `fatal: bad object`, an error the gate returns.
+//     There is no green for a subtest to catch.
+//   - GIT_COMMON_DIR is arm 19's, with two subtests of its own.
+//
+// NOT PARALLEL, for arm 18's reason: t.Setenv panics under t.Parallel and an
+// environment variable is process-wide, so this runs in the sequential phase.
+//
+// MEASURED 2026-12-27, this box (Linux 7.2.15-1-omarchy, git 2.56.0), each
+// guard deleted from credentialReadEnv alone with the rest of the supply and
+// both `-c` flags kept: its own subtest reds — the branch landed and the
+// refusal named nothing — and the other four stay green. So a red here names
+// the line that went missing.
+func TestQACredentialLandShutsOutEveryAmbientSourceItsSupplyNames(t *testing.T) {
+	for _, g := range []struct {
+		guard string
+		plant func(t *testing.T, tr *SessionTree)
+	}{
+		{"GIT_CONFIG_NOSYSTEM", func(t *testing.T, _ *SessionTree) {
+			t.Setenv("GIT_CONFIG_SYSTEM", credLandBinaryConfig(t))
+		}},
+		{"GIT_CONFIG_GLOBAL", func(t *testing.T, _ *SessionTree) {
+			t.Setenv("GIT_CONFIG_GLOBAL", credLandBinaryConfig(t))
+		}},
+		{"GIT_CONFIG_COUNT", func(t *testing.T, _ *SessionTree) {
+			t.Setenv("GIT_CONFIG_COUNT", "1")
+			t.Setenv("GIT_CONFIG_KEY_0", credLandBinaryKey)
+			t.Setenv("GIT_CONFIG_VALUE_0", "1")
+		}},
+		{"GIT_CONFIG_PARAMETERS", func(t *testing.T, _ *SessionTree) {
+			t.Setenv("GIT_CONFIG_PARAMETERS", "'"+credLandBinaryKey+"'='1'")
+		}},
+		{"GIT_ATTR_SOURCE", func(t *testing.T, tr *SessionTree) {
+			t.Setenv("GIT_ATTR_SOURCE", credLandAttrTree(t, tr.Path, "note.md -diff\n"))
+		}},
+	} {
+		t.Run(g.guard, func(t *testing.T) {
+			a, _, tr := credLandTree(t)
+			g.plant(t, tr)
+			commitIn(t, tr.Path, "note.md", credLandLine()+"\n", "s-1: a note")
+			// The fixture first: the ambient source must really reach a
+			// git that has not been given the supply, or a green here is a
+			// payload that never applied.
+			if d := mustGit(t, tr.Path, "show", "--format=", "HEAD"); !strings.Contains(d, "Binary files") {
+				t.Fatalf("fixture: the source %s shuts must make note.md read as binary, got:\n%s", g.guard, d)
+			}
+
+			o, err := MergeSessionWork(a, tr)
+			if err != nil {
+				t.Fatal(err)
+			}
+			if o.Merged {
+				t.Errorf("a credential-shaped line hidden through the source %s shuts landed: %+v", g.guard, o)
+			}
+			if !strings.Contains(o.Reason, "at note.md:1") {
+				t.Errorf("the refusal must name note.md:1:\n%s", o.Reason)
+			}
+		})
+	}
+}
+
+// Arm 20's payload as a config key, in the two halves a config FILE needs
+// spelled apart: over a threshold of one byte every file in the fixture is a
+// big file, so git writes `Binary files … differ` for it and spells out no
+// added line. Chosen because it is reachable from a config scope ALONE — no
+// driver, no attributes file, no second scope — so a subtest that drives one
+// source drives nothing else.
+const (
+	credLandBinarySection = "core"
+	credLandBinaryName    = "bigFileThreshold"
+	credLandBinaryKey     = credLandBinarySection + "." + credLandBinaryName
+)
+
+// credLandBinaryConfig is a git config file carrying that key and nothing
+// else, and its path — what an ambient GIT_CONFIG_GLOBAL or GIT_CONFIG_SYSTEM
+// names.
+func credLandBinaryConfig(t *testing.T) string {
+	t.Helper()
+	cfg := filepath.Join(t.TempDir(), "config")
+	write(t, cfg, "["+credLandBinarySection+"]\n\t"+credLandBinaryName+" = 1\n")
+	return cfg
+}
+
+// credLandAttrTree is a tree object holding one `.gitattributes` with body —
+// what an ambient GIT_ATTR_SOURCE names — written into dir's own object
+// store, which credentialReadDir's alternates file hands the gate, so the
+// ambient value is one the gate's git can really resolve.
+//
+// Built with `write-tree` over the session tree's index and taken straight
+// back out of it, so the fixture commits nothing, adds no line of its own to
+// what the gate reads, and leaves the tree clean for the merge. The tree is
+// left unreferenced and that is fine: nothing runs `gc` in a fixture repo
+// that lives for one test, and the gate only has to be able to READ it.
+func credLandAttrTree(t *testing.T, dir, body string) string {
+	t.Helper()
+	write(t, filepath.Join(dir, ".gitattributes"), body)
+	mustGit(t, dir, "add", "--", ".gitattributes")
+	tree := strings.TrimSpace(mustGit(t, dir, "write-tree"))
+	mustGit(t, dir, "rm", "-q", "--cached", "--", ".gitattributes")
+	if err := os.Remove(filepath.Join(dir, ".gitattributes")); err != nil {
+		t.Fatal(err)
+	}
+	return tree
 }

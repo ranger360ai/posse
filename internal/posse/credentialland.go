@@ -380,6 +380,22 @@ func credentialReadDir(repo string, revs []string) (string, []string, error) {
 // line under both (the log does not consult it), and is pinned here anyway
 // so the dir's own empty work tree is the only one git can name.
 //
+// WHAT IS PINNED, variable by variable (ranger-base-jgu5r). Every line here
+// is load-bearing except GIT_WORK_TREE, and the five a test can drive from
+// its own environment each have a subtest of their own —
+// GIT_CONFIG_NOSYSTEM, GIT_CONFIG_GLOBAL, GIT_CONFIG_COUNT,
+// GIT_CONFIG_PARAMETERS and GIT_ATTR_SOURCE, in arm 20 of
+// credentialland_qa_test.go, where dropping one line of this function reds
+// one subtest and only that one. GIT_COMMON_DIR is arm 19's.
+// GIT_ATTR_NOSYSTEM is PROBE-ONLY and nothing reds when it goes: it shuts
+// /etc/gitattributes, which no test can write and which git gives no
+// environment override naming, the way GIT_CONFIG_SYSTEM names the system
+// config — so it was probed by hand and is pinned by nothing, and a reader
+// should not take its presence in a green suite as coverage.
+// GIT_OBJECT_DIRECTORY fails closed (`fatal: bad object`, below), so there is
+// no green for a test to catch, and GIT_WORK_TREE asserts nothing because the
+// log never consults it.
+//
 // Each variable is SET, never removed, because a supply list can only put a
 // value over the ambient one (gitSuppliedEnv). That is why GIT_ATTR_SOURCE is
 // the empty tree rather than unset: an empty value is fatal to git, and the
