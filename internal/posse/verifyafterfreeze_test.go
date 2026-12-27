@@ -365,11 +365,23 @@ func TestVerifyRoundGroupsPartitionsByRoundAndFrozenSet(t *testing.T) {
 		{ID: "p-0b", Labels: []string{"code"}},
 		{ID: "p-r1", Labels: []string{"code"}}, // one round deep, unfrozen
 		{ID: "p-r1a", Labels: []string{"code", "frz-a"}},
+		// PAST ROUND 9, where the key and the round DISAGREE: Key() renders
+		// the round as its leading characters, so "10 " sorts before "9 "
+		// and the lexical order alone would file the deeper round first.
+		// Rounds run 0..ChainMax-1 and verifyChainMaxBound is 50, so
+		// `verify_chain_max: 11` and up reaches this. Without these two rows
+		// the explicit round tiebreak in verifyRoundGroups is unreachable by
+		// evidence — deleting it left every arm of this file green
+		// (ranger-base-wp96x, from ranger-base-yc1p9).
+		{ID: "p-r9", Labels: []string{"code"}},
+		{ID: "p-r10", Labels: []string{"code"}},
 	}
-	pending := []int{0, 1, 2, 3, 4, 5, 6}
+	pending := []int{0, 1, 2, 3, 4, 5, 6, 7, 8}
 	chain := map[string][]verifyChainHop{
 		"p-r1":  {{Verify: "q-1", Source: "s-1", Sources: 1}},
 		"p-r1a": {{Verify: "q-2", Source: "s-2", Sources: 1}},
+		"p-r9":  vaHops(9),
+		"p-r10": vaHops(10),
 	}
 
 	// Round ascending first, then the key — so the unfrozen group of a round
@@ -385,6 +397,8 @@ func TestVerifyRoundGroupsPartitionsByRoundAndFrozenSet(t *testing.T) {
 		{0, "frz-a,frz-b", "p-ba p-ab"},
 		{1, "", "p-r1"},
 		{1, "frz-a", "p-r1a"},
+		{9, "", "p-r9"},
+		{10, "", "p-r10"}, // and not before round 9, which the key alone would do
 	}
 	got := verifyRoundGroups(cands, pending, chain, scope)
 	if len(got) != len(want) {
@@ -420,6 +434,21 @@ func TestVerifyRoundGroupsPartitionsByRoundAndFrozenSet(t *testing.T) {
 			t.Errorf("%s must give one unfrozen group of both closes, got %s", name, vaGroupDump(plain, gs))
 		}
 	}
+}
+
+// vaHops is a lineage n rounds deep. verifyRoundGroups reads the chain's
+// LENGTH and nothing else, so the hops only have to be distinct and n of
+// them.
+func vaHops(n int) []verifyChainHop {
+	hops := make([]verifyChainHop, 0, n)
+	for i := 0; i < n; i++ {
+		hops = append(hops, verifyChainHop{
+			Verify:  fmt.Sprintf("q-h%d", i),
+			Source:  fmt.Sprintf("s-h%d", i),
+			Sources: 1,
+		})
+	}
+	return hops
 }
 
 func vaGroupDump(cands []BdIssue, gs []verifyRoundGroup) string {
