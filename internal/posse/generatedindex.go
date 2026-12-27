@@ -390,7 +390,12 @@ func continuePastGeneratedIndex(t *SessionTree) bool {
 		if staged, err := git(t.Path, "diff", "--cached", "--name-only", "HEAD"); err == nil && strings.TrimSpace(staged) == "" {
 			verb = "--skip"
 		}
-		if _, err := git(t.Path, "-c", "core.editor=true", "rebase", verb); err != nil {
+		// AS THE LAUNCHER, like the rebase this is continuing
+		// (ranger-base-8cye8): `--continue` is what WRITES the replayed
+		// commit whose conflict was just resolved, so the committer is
+		// posse's and not the operator's. `--skip` writes nothing and is the
+		// same call either way.
+		if _, err := gitAsLauncher(t.Path, "-c", "core.editor=true", "rebase", verb); err != nil {
 			// Stopped again on the next commit is this loop's own business;
 			// anything else — a signalled child, a rebase that ended — is the
 			// caller's to report, and it reads the tree for itself.

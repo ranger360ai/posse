@@ -241,6 +241,34 @@ func TestTwoFragmentBranchesLandBackToBack(t *testing.T) {
 			if !second.Rebased {
 				t.Fatal("fixture: the second landing did not replay, so it never met the first one's index")
 			}
+			// WHO COMMITTED THE REPLAY (ranger-base-8cye8). Asserted here
+			// because the indexed arm above is the only fixture in the tree
+			// that reaches `rebase --continue` — the call that writes a
+			// replayed commit whose conflict the landing resolved. A
+			// committing replay verb run as the launching process puts that
+			// process's identity on a seat's work, which on the real box is
+			// the operator's, on a change they never saw. The clean arm
+			// reads the plain rebase, so one assertion holds both.
+			//
+			// Scoped to THIS branch's own commits by subject: the landing
+			// commit beside them (`landing: regenerate …`) is posse's own
+			// writing and its identity is not this bead's. Counted, because
+			// a subject that stopped matching would assert nothing and say
+			// nothing.
+			replayed := 0
+			for _, line := range strings.Split(mustGit(t, repo, "log", "--format=%s%x1f%cn", "main"), "\n") {
+				subject, committer, ok := strings.Cut(line, "\x1f")
+				if !ok || !strings.HasPrefix(subject, "ranger-base-dddd") {
+					continue
+				}
+				replayed++
+				if committer != "posse (launcher)" {
+					t.Errorf("the replayed commit %q is committed by %q, not the launcher — a replay must not commit as whoever ran the landing (ranger-base-8cye8)", subject, committer)
+				}
+			}
+			if replayed == 0 {
+				t.Error("fixture: no commit of the replayed branch is on main by subject, so the committer assertion read nothing")
+			}
 			landedIndexNames(t, repo, "ranger-base-aaaa", "ranger-base-cccc", "ranger-base-dddd")
 			if got := second.Regenerated; len(got) != 1 || got[0] != notesIndexPath {
 				t.Errorf("the second landing does not report reproducing the index: %v", got)

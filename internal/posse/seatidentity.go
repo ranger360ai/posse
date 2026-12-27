@@ -224,3 +224,89 @@ func SeatIdentityNames() []string {
 // for its keys. It is never launched, never written and never compared to a
 // real persona; it only has to satisfy seatIdentityPersona.
 const seatIdentityNamesProbe = "probe"
+
+// ─── and the LAUNCHER's own (ranger-base-8cye8) ──────────────────────────────
+//
+// WHAT WAS STILL THE OPERATOR'S after the render above landed. The seat env
+// works — MEASURED 2026-12-26, on the first seat commit made after the
+// install (posse 4ef08fab): the seat's own commit carried
+// `<persona> (posse)` as BOTH author and committer. Then the landing
+// REPLAYED that branch onto a base that had moved, 80 seconds later, and the
+// replay read back
+//
+//	author    = <persona> (posse)  15:01:17
+//	committer = <the operator>     15:02:37
+//
+// because a rebase is a git child of the LAUNCHER's process, and the
+// launcher's git identity is the operator's global config. ADR 0051 puts the
+// rebase share of landings at 36%, so the ruling — whose own subject is the
+// committer — was half delivered: a seat commit said the persona wrote it
+// and the operator committed it, over a change the operator never saw.
+//
+// POSSE'S OWN NAME, NOT THE SEAT'S, AND NOT PER COMMIT. The bead offered
+// both and asked for the simpler. Carrying each original's committer through
+// would need the replay to be per-commit: `git rebase` replays N commits in
+// ONE child, which has one environment, so the per-commit form is either an
+// `--exec` that amends every commit or a hand-rolled cherry-pick loop —
+// a second replay implementation beside the one dispatch.go already
+// documents for personas, to assert something that is not even true. The
+// launcher really did write these commit objects; it resolved the conflicts
+// git resolved and it chose the base. So the committer says so, the author
+// stays the persona's (a replay carries it through unchanged — MEASURED
+// below), and `git log`'s default one-liner, which prints the author alone,
+// still reads as the seat.
+//
+// THE ENVIRONMENT AND NOT `-c user.email`. git's `-c` is config scope, and
+// the environment outranks every config scope (the MEASUREMENT above, and
+// TestQASeatIdentityOutranksEveryGitConfigScope re-takes it) — so a `-c`
+// render is defeated by any `GIT_COMMITTER_*` the launcher's own process
+// happens to carry, which is exactly the case this instance has: a persona
+// may run `posse worktrees --land` from its own seat, and that seat's
+// environment carries the render above. MEASURED 2026-12-27, git 2.56.0,
+// from a seat that had it: a `git rebase` with nothing set wrote that SEAT's
+// own `<persona> (posse)` as committer, inherited straight through the child
+// — so the unset case is not "the operator" but "whoever the launching
+// process happens to be", and only a variable posse sets over it answers for
+// all of them.
+//
+// THE COMMITTER PAIR ALONE. MEASURED 2026-12-27, git 2.56.0: setting all
+// four variables on a `git rebase` child and setting the committer pair
+// alone produce byte-identical commits (same shas) — rebase re-supplies
+// GIT_AUTHOR_* per replayed commit from the original it is replaying, so the
+// author half is inert on this path. Rendering it anyway would be two
+// variables that look like they are doing something, on the one field the
+// landing's own pairing is keyed on (replayKey, worktree.go).
+//
+// THE ADDRESS IS ONE NO PERSONA CAN EVER RENDER, by construction and not by
+// convention: `posse+launcher` carries a `+`, which is legal in an e-mail
+// local part and is refused by seatIdentityPersona above, so no PID name —
+// including a persona actually called `launcher` or `posse` — renders this
+// address. The two identities share seatIdentityDomain because they share
+// the reason for it (RFC 2606: unregistrable, undeliverable), and the pin
+// holds the disjointness rather than trusting the spelling.
+const (
+	// launcherIdentityName is the operator's own spelling, from the bead:
+	// "posse (launcher)". It is the seat render's shape — a name, then a
+	// parenthesised whose-process-was-this — so the two read as one scheme
+	// in a `git log` that shows both.
+	launcherIdentityName = "posse (launcher)"
+
+	// launcherIdentityLocal is the local part, kept disjoint from every
+	// renderable persona name by the `+` (see above).
+	launcherIdentityLocal = "posse+launcher"
+)
+
+// launcherCommitterVars is the committer identity a commit posse's own
+// process writes is made under: the two variables, and only the two.
+//
+// Unconditional, with no decline arm beside SeatIdentityVars': there is no
+// input. The persona render can be handed a name git would refuse; this one
+// is a constant that was measured against git once and cannot vary per
+// launch, so a function that could return nothing would be a branch nothing
+// takes.
+func launcherCommitterVars() []EnvVar {
+	return []EnvVar{
+		{"GIT_COMMITTER_NAME", launcherIdentityName},
+		{"GIT_COMMITTER_EMAIL", launcherIdentityLocal + seatIdentityDomain},
+	}
+}

@@ -345,9 +345,24 @@ func bindGitDeadline(ctx context.Context, cmd *exec.Cmd) {
 // into the sentence a caller prints is the caller's, because git() and
 // gitRaw() word it differently.
 func gitCapture(limit time.Duration, dir string, args []string) ([]byte, string, error) {
+	return gitCaptureAs(limit, dir, args, nil)
+}
+
+// gitCaptureAs is gitCapture with variables posse SUPPLIES to the child put
+// over that environment — the identity a commit this child writes is made
+// under (ranger-base-8cye8), and nothing else needs it today.
+//
+// Kept as a second entry point rather than a wider gitCapture so the three
+// readers that need no identity read exactly as they did, and so the one
+// seam a reader asks "what environment does posse's git run in" of stays
+// one function.
+func gitCaptureAs(limit time.Duration, dir string, args []string, supply []EnvVar) ([]byte, string, error) {
 	ctx, cancel := context.WithTimeout(context.Background(), limit)
 	defer cancel()
 	cmd := protocolCmd(exec.CommandContext(ctx, "git", append([]string{"-C", dir}, args...)...))
+	if len(supply) > 0 {
+		cmd.Env = gitSuppliedEnv(cmd.Env, supply)
+	}
 	bindGitDeadline(ctx, cmd)
 	var out, errb bytes.Buffer
 	cmd.Stdout, cmd.Stderr = &out, &errb
@@ -357,4 +372,20 @@ func gitCapture(limit time.Duration, dir string, args []string) ([]byte, string,
 		return out.Bytes(), strings.TrimSpace(errb.String()), gitHang(dir, args, limit, time.Since(started))
 	}
 	return out.Bytes(), strings.TrimSpace(errb.String()), err
+}
+
+// gitSuppliedEnv is the environment above with posse's own variables put
+// over it: protocolEnv's answer first — ADR 0077 D3's gates-free PATH, which
+// is what makes this a BINDER and not an overwrite of one
+// (internal/treepins' protocolchildpath census derives the binders and reds
+// an `.Env` assignment that reaches none) — then one envPut per variable, so
+// a name the ambient environment already carried is replaced rather than
+// shadowed. A child's environment may hold a name twice, and which copy git
+// reads is not something to rest a commit's attribution on.
+func gitSuppliedEnv(env []string, supply []EnvVar) []string {
+	out := protocolEnv(env)
+	for _, v := range supply {
+		out = envPut(out, v.Key, v.Value)
+	}
+	return out
 }

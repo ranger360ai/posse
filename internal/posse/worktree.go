@@ -286,7 +286,39 @@ func (a *App) SessionTreePath(repo, session string) (string, error) {
 // from "git said nothing at all", and only the second leaves the repository
 // in a state nobody has read.
 func git(dir string, args ...string) (string, error) {
-	out, errb, err := gitCapture(gitDeadline(args), dir, args)
+	return gitAs(nil, dir, args...)
+}
+
+// gitAsLauncher is `git` for a child that WRITES A COMMIT ON POSSE'S OWN
+// BEHALF (ranger-base-8cye8): the committer is posse's launcher identity and
+// not whoever's git config the launching process happens to run under, which
+// on this box is the operator's — the ruling of 2026-12-16 is about exactly
+// that field. The author is untouched: on the replay arm git re-supplies it
+// per commit from the original, MEASURED in seatidentity.go's block.
+//
+// Spelled at the call site and not folded into `git` because the question it
+// answers is about ONE child and not about the helper: posse runs hundreds of
+// read-only git commands per pass, and a committer variable on all of them
+// would be a claim about every one of them.
+//
+// TWO CALL SITES, both on the landing's replay arm and both pinned by
+// BEHAVIOUR rather than by a census: the rebase itself
+// (TestQATheLandingReplayCommitsAsTheLauncher) and the `--continue` that
+// writes a replayed commit whose conflict the landing resolved
+// (TestTwoFragmentBranchesLandBackToBack's indexed arm). A third site added
+// through plain `git` is a STATED residual (docs/notes.d/ranger-base-8cye8.md)
+// — the census that would red it reads this package's sources, which is the
+// doored tree-wide class, and it is worth writing when the launcher's OTHER
+// commits move too, not for two call sites a reader can see from here.
+func gitAsLauncher(dir string, args ...string) (string, error) {
+	return gitAs(launcherCommitterVars(), dir, args...)
+}
+
+// gitAs is `git` with variables posse supplies to the child. One error
+// shaper for both, because a caller cannot tell the two apart from a
+// failure and should not have to.
+func gitAs(supply []EnvVar, dir string, args ...string) (string, error) {
+	out, errb, err := gitCaptureAs(gitDeadline(args), dir, args, supply)
 	trimmed := strings.TrimSpace(string(out))
 	if err != nil {
 		if IsGitHang(err) {
@@ -2177,7 +2209,12 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		// again, which is what every pass did before this existed — the old
 		// behaviour is the failure mode, so it owes nobody a sentence.
 		_ = recordProbedBase(t.Repo, t.Branch, wasAt)
-		if _, err := git(t.Path, "rebase", t.Base); err != nil {
+		// AS THE LAUNCHER (ranger-base-8cye8). This line rewrites a seat's
+		// commits, so it writes their committer — and the launching
+		// process's own identity is the operator's, who did not make them.
+		// Each replayed commit's AUTHOR is the persona's and stays so;
+		// gitAsLauncher has the ruling and the measurement.
+		if _, err := gitAsLauncher(t.Path, "rebase", t.Base); err != nil {
 			// A REPLAY POSSE STOPPED HEARING FROM is not a conflicted one
 			// and must not be worded as one (ranger-base-zfza8): the child
 			// was signalled part-way through rewriting the session's only
