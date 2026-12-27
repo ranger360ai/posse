@@ -2017,6 +2017,42 @@ func (a *App) SeatbeltCarveOut(ag *AgentFile, cwd, gatesDir string, writable []s
 		}
 	}
 	if a.StateDir != "" {
+		// THE STATE DIR WHOLE, and the two named members below it are kept
+		// all the same (ranger-base-2tc4f, finding ranger-base-lfkuk).
+		//
+		// `state/gates` and `state/hooks` were the whole of this block's
+		// answer, and the answer was a LIST where the grant is a SUBTREE: a
+		// session whose cwd CONTAINS posse's home is granted cwd whole, so
+		// every member of state/ this list does not name stays writable.
+		// MEASURED 2026-12-27 (ranger-base-lfkuk) over this package's own
+		// constitution fixture, at 5e8871f3, write-granted and not denied
+		// to that seat:
+		// `state/` itself, `launch`, `herdr`, `prompts`, `pause.yaml`,
+		// `dispatch-watch.pid`, `skills/<p>/claude`, `runtimes`,
+		// `cages/<p>`. seatbelt.go:1209's census says what each of those is
+		// and why none of it may be seat-writable — `launch/` holds the
+		// spilled launch lines a pane sources OUTSIDE every wall, `herdr/`
+		// the session records that carry a seat's `cage:`, `pause.yaml` and
+		// the freeze dir control dispatch. That is a full wall escape, so
+		// the deny is the subtree and not another name on the list.
+		//
+		// NOTHING A SEAT LEGITIMATELY WRITES IS LOST, and that is the same
+		// census rather than an argument: every writer of a StateDir member
+		// in this tree is the launcher or the dispatcher. What a seat writes
+		// under state is its own gates dir's two audit logs, and Keep
+		// re-allows those BELOW this deny at both mechanisms exactly as it
+		// already does below the `state/gates` one — SBPL resolves last
+		// match wins and SeatbeltProfile emits Keep after Deny; bwrap binds
+		// the denies shallowest-first (so this one lands under
+		// `state/gates`, not over it) and the Keep file binds after all of
+		// them.
+		//
+		// THE TWO LINES BELOW STAY. dedupeStrings keeps the overlap from
+		// growing the list, and each says something this one does not: a
+		// reader of `state/gates`' paragraph is told which escape that deny
+		// closes, and the pins that name them keep asserting the member and
+		// not the subtree that happens to contain it today.
+		add(&c.Deny, a.StateDir)
 		add(&c.Deny, filepath.Join(a.StateDir, "gates"))
 		// ADR 0052 D2's redirect dir, denied for exactly the reason
 		// `.git/hooks` is below: on a managed hooks path that is where L3

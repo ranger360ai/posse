@@ -167,8 +167,17 @@ func TestQACarveOutNamesTheConstitutionTheGatesAndTheHooks(t *testing.T) {
 			t.Errorf("%s is denied, over a grant nothing makes — at L3 that deny is a wall-watch entry a host write kills the seat over (ranger-base-kfrpv): %v", p, c.Deny)
 		}
 	}
-	// §5's exception and the session's own runtime data are NOT in it.
-	for _, p := range []string{f.ag.MemoryDir, f.a.StateDir, filepath.Join(f.a.StateDir, "skills"), filepath.Join(f.repo, "README"), filepath.Join(f.repo, ".git", "index")} {
+	// §5's exception and the session's own work are NOT in it.
+	//
+	// `state/` AND `state/skills` STOOD IN THIS LIST and are denied since
+	// ranger-base-2tc4f: "the session's own runtime data" was the reason, and
+	// the census at seatbelt.go:1209 measured that it is the LAUNCHER's
+	// runtime data — no seat writes a member of state but its own two audit
+	// logs, which Keep re-allows below the deny
+	// (TestQAStateDirIsDeniedWholeAndTheAuditLogsSurvive). Enumerating state
+	// at the artifact level is what left `launch/` and `herdr/` writable to a
+	// seat whose cwd contains the home.
+	for _, p := range []string{f.ag.MemoryDir, filepath.Join(f.repo, "README"), filepath.Join(f.repo, ".git", "index")} {
 		if sbDenied(c, p) {
 			t.Errorf("%s must stay writable — the deny is enumerated at the artifact level: %v", p, c.Deny)
 		}
@@ -633,5 +642,111 @@ func TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot(t *testing.T) {
 				t.Errorf("refused even with ranger-base-kfrpv's grant put back — the command or the fixture is what the two refusals above measured, not the wall\n%s", gdiag)
 			}
 		})
+	}
+}
+
+// ranger-base-2tc4f (finding ranger-base-lfkuk): the state dir is denied
+// WHOLE, and this pin is a RULE rather than the list it replaces.
+//
+// `state/gates` and `state/hooks` were the whole of the carve-out's answer
+// over state, and ranger-base-lfkuk MEASURED on 2026-12-27 at 5e8871f3 —
+// over this fixture, which is the live shape of "cwd contains posse's home"
+// — that
+// every other member stayed write-granted to the seat: `launch/`, whose
+// spilled launch lines a pane sources outside every wall; `herdr/`, whose
+// session records carry a seat's `cage:`; `pause.yaml` and the freeze dir,
+// which control dispatch; `prompts/`, `skills/<p>/claude`, `runtimes/`,
+// `cages/<p>`, and `state/` itself. A list of two against a grant that is a
+// subtree.
+//
+// THE PLANTED NAME IS WHAT MAKES IT A RULE. The census half can only ever
+// name the members this tree writes today, so a member added tomorrow would
+// pass a census-only pin by not being in it — which is exactly how the two
+// named members came to be the whole answer. The planted name is in no
+// census and in no producer, and it must be denied for the same reason
+// every member is: because the deny is the subtree.
+func TestQAStateDirIsDeniedWholeAndTheAuditLogsSurvive(t *testing.T) {
+	f := sbNewFixture(t)
+	w, c := f.writable(t), f.carve(t)
+	state := f.a.StateDir
+	// The premise, as TestQACwdGrantStillReachesTheConstitutionAndTheGates
+	// states it one directory over: without the cwd grant reaching state
+	// there is nothing here for a deny to take back, and this pin would go
+	// green over the hole.
+	if !writeGranted(w, state) {
+		t.Fatalf("premise gone: %s is no longer inside the allow block, so this pin asserts nothing:\n  %s", state, strings.Join(w, "\n  "))
+	}
+	// The deny names the subtree ITSELF, not a member that contains the
+	// rest by accident. Asserted by literal, because containment is what
+	// every other assertion here is made of.
+	if !sbHas(c.Deny, state) {
+		t.Errorf("the state dir is not denied whole; the carve-out names only members of it: %v", c.Deny)
+	}
+	// One name planted on disk that no census knows, and one that is not
+	// there at all — a seat inside the wall can CREATE a member, so a deny
+	// that only covers what exists is a deny with a window in it.
+	planted := filepath.Join(state, "no-census-names-this")
+	sbWrite(t, filepath.Join(planted, "payload"), "a member added tomorrow\n")
+	for _, p := range append(sbStateDirMembers(f), planted,
+		filepath.Join(planted, "payload"),
+		filepath.Join(state, "not-there-yet", "nor-this")) {
+		if !writeGranted(w, p) {
+			continue // the structural wall already holds; nothing to take back
+		}
+		if !sbDenied(c, p) {
+			t.Errorf("%s is write-granted to the seat and not denied — the launcher writes it and later trusts or runs it outside every wall (seatbelt.go's state-dir census): %v", p, c.Deny)
+		}
+	}
+	// ...and the one thing a seat DOES write under state survives, which is
+	// the whole of what this deny may not cost (the census: every other
+	// writer of a StateDir member is the launcher or the dispatcher).
+	// Inside the deny and re-allowed BELOW it, which is the only order that
+	// works at either mechanism.
+	for _, log := range []string{"refusals.log", "shell.log"} {
+		p := filepath.Join(f.gates, log)
+		if !sbDenied(c, p) {
+			t.Errorf("premise gone: %s is no longer inside the deny, so the Keep below it re-allows nothing: %v", p, c.Deny)
+		}
+		if !sbHas(c.Keep, p) {
+			t.Errorf("%s is the session's own audit trail and the deny closed it: %v", p, c.Keep)
+		}
+	}
+	prof := SeatbeltProfile("developer", w, nil, c)
+	denyAt := strings.Index(prof, "  (subpath "+sbQuote(absResolve(state))+")\n")
+	keepAt := strings.Index(prof, "  (literal "+sbQuote(absResolve(filepath.Join(f.gates, "refusals.log")))+")\n")
+	if denyAt < 0 {
+		t.Fatalf("the state dir's subpath deny is not in the profile:\n%s", prof)
+	}
+	if keepAt < 0 || keepAt < denyAt {
+		t.Errorf("the audit-log allow must come AFTER the state deny — SBPL is last-match-wins, so before it the deny has the last word and the seat cannot append its own refusals:\n%s", prof)
+	}
+}
+
+// sbStateDirMembers is the census half: every member of the state dir this
+// tree's own code composes, read off the `filepath.Join(a.StateDir, …)`
+// producers in cmd/ and internal/ (census 2026-12-27, the same sweep
+// seatbelt.go:1209 cites) plus the four named by a constant. Spelled out
+// here rather than derived, because a derivation over the producers would
+// be the producers' own list and could not disagree with them; what makes
+// the pin a rule is the planted name its caller adds, not this.
+func sbStateDirMembers(f sbFixture) []string {
+	j := func(parts ...string) string { return filepath.Join(append([]string{f.a.StateDir}, parts...)...) }
+	return []string{
+		f.a.StateDir,
+		j("gates"), j("gates", "developer"), j("gates", "devops"),
+		j("hooks"), j("hooks", "a-session"),
+		j("launch"), j("herdr"), j("prompts"),
+		j("pause.yaml"),
+		j("pulse.yaml"), j("pulse.feed"), j("pulse.wait.lock"),
+		j("dispatch-launch.lock"), j("dispatch-watch.lock"),
+		j("dispatch-watch.log"), j("dispatch-watch.pid"),
+		j("model-catalog.json"), j("model-catalog.log"),
+		j("seat-cadence.log"), j("uncounted.log"),
+		j("verify-box.yaml"), j("verify-box.log"), j("verify-after.claude"),
+		j("skills", "developer", "claude"),
+		j("runtimes", "claude"),
+		j("cages", "developer"), j("cages", "build"),
+		j(BackupDirName), j(FreezeDirName),
+		j(launcherTreeRootLanding), j(launcherTreeRootLandedCheck),
 	}
 }

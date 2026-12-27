@@ -1644,3 +1644,123 @@ func TestQABwrapMountReadersShareOneGrammar(t *testing.T) {
 		}
 	}
 }
+
+// ranger-base-2tc4f: the carve-out denies posse's state dir WHOLE, so this
+// mechanism now renders a deny that CONTAINS another deny, a write grant and
+// a Keep file. Three things about that shape, each of which the seatbelt
+// mechanism gets from last-match-wins and this one has to get from the mount
+// order:
+//
+//   - the outer deny is bound FIRST (shallowestFirst), so `state/gates`
+//     lands on top of it rather than under it;
+//   - the inner deny is still rendered. It is not `reopens`-skipped by the
+//     outer one — a ro-bind is not a tmpfs, so the outer mount is not "the
+//     stronger statement" its skip is about, and dropping the inner mount
+//     would leave the gates dir behind one wall where the design has two;
+//   - the Keep file is bound rw after BOTH, which is the one write a seat
+//     makes under state at all.
+//
+// The ordering is also what the state deny costs over the `state/gates` one
+// it joins: nothing. Asserted on the argv rather than argued, because a
+// reader cannot tell a mount order from a list order by looking at either.
+func TestBwrapArgsStateDirDenyNestsOverTheGatesDenyAndTheAuditLog(t *testing.T) {
+	t.Parallel()
+	_, bwAt := bwTree(t, []string{"proj", "state/gates/dev", "state/launch", "state/herdr"},
+		[]string{"state/gates/dev/refusals.log"})
+	state, gates, ownGates := bwAt("state"), bwAt("state", "gates"), bwAt("state", "gates", "dev")
+	log := bwAt("state", "gates", "dev", "refusals.log")
+	// The vulnerable shape in miniature: cwd's grant reaches the state dir,
+	// which is what SeatbeltCarveOut's own fixture measures and what a
+	// session whose cwd contains posse's home has.
+	writable := []string{bwAt("proj"), state, ownGates}
+	carve := SeatbeltCarveOut{Deny: []string{state, gates}, Keep: []string{log}}
+
+	argv, prep, watch, err := bwrapArgsWatched(bwAt("proj"), writable, carve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	line := bwJoin(argv)
+	outer, inner := strings.Index(line, "--ro-bind "+state+" "+state), strings.Index(line, "--ro-bind "+gates+" "+gates)
+	keep := strings.Index(line, "--bind "+log+" "+log)
+	if outer < 0 {
+		t.Fatalf("no read-only mount over the state dir — the deny renders nothing at this mechanism:\n%s", line)
+	}
+	if inner < 0 {
+		t.Fatalf("the state/gates deny is gone now that an outer deny covers it; a ro-bind is not a tmpfs, so the outer mount is not the stronger statement that `reopens` skips for:\n%s", line)
+	}
+	if outer > inner {
+		t.Errorf("the state deny is mounted after state/gates, so it lands ON TOP of it:\n%s", line)
+	}
+	if keep < 0 || keep < inner {
+		t.Errorf("the audit log is not bound rw after both denies, so the seat cannot append its own refusals behind a wall that reported success:\n%s", line)
+	}
+	// Watched as a deny, like every other wall mount: a host rename or
+	// unlink of the state dir detaches this mount in the seat's namespace
+	// too, and nothing inside the seat says so (wallwatch.go).
+	//
+	// WRITES UNDER IT DO NOT REACH THIS WATCH, which is the question the
+	// bead asks of a directory that churns as much as state does: the watch
+	// diffs MOUNT IDS at a point in /proc/<pid>/mountinfo
+	// (wallWatchBaseline / wallWatchDetached), and creating, replacing or
+	// removing a file inside a directory leaves that directory's own mount
+	// alone. Only the state dir ITSELF going away fires it, and nothing in
+	// this tree removes or renames it.
+	if !bwWatched(watch, WallWatchDeny, state) {
+		t.Errorf("the state dir's wall is not watched: %v", watch)
+	}
+	// Nothing to prepare: every path is there, and an existing deny inside a
+	// grant asks for neither the mkdir arm nor an anchor seed (the carve-out
+	// names no Anchor, which is claudeSweptConfigDir's list alone).
+	if len(prep) != 0 {
+		t.Errorf("the state deny asked the launcher for %v", bwPrep(prep))
+	}
+
+	// AND ON A SEAT WHERE NO GRANT REACHES STATE FROM ABOVE — every
+	// production launch since ranger-base-6akzw — the wall is rendered all
+	// the same, and this is where the state deny differs from `state/gates`
+	// in nothing but its depth. ranger-base-166va's skip is "outside every
+	// grant it renders nothing", and both arms of it are asked: the state
+	// dir CONTAINS the seat's own gates grant, which is the `grantInside`
+	// half, so the mount lands on top of that grant and closes it — the
+	// narrowing the carve-out means, with the audit log bound back after it.
+	own, ownPrep, _, err := bwrapArgsWatched(bwAt("proj"), []string{bwAt("proj"), ownGates}, carve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	ownLine := bwJoin(own)
+	if !strings.Contains(ownLine, "--ro-bind "+state+" "+state) {
+		t.Errorf("the state deny is rendered only where a grant reaches state from ABOVE; a deny that contains a grant must still be mounted, or the wall is wider than the carve-out says:\n%s", ownLine)
+	}
+	if i := strings.Index(ownLine, "--bind "+log+" "+log); i < 0 || i < strings.Index(ownLine, "--ro-bind "+state+" "+state) {
+		t.Errorf("the audit log is not bound back after the state deny that closed its directory:\n%s", ownLine)
+	}
+	if len(ownPrep) != 0 {
+		t.Errorf("the state deny asked the launcher for %v on a seat granted only its own gates dir", bwPrep(ownPrep))
+	}
+	// The other arm, stated so the one above cannot be read as "always":
+	// with NOTHING under state granted, the deny renders nothing, because
+	// the read-only base already refuses every write there and a mount over
+	// a NAME is one a host rename detaches (ranger-base-166va, measured on
+	// the shared repo's `<common>/config`). No production seat is in that
+	// shape — every one of them is granted its own gates dir — so this is
+	// what the deny costs a seat it cannot help, and the answer is nothing.
+	none, nonePrep, noneWatch, err := bwrapArgsWatched(bwAt("proj"), []string{bwAt("proj")}, carve)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(bwJoin(none), "--ro-bind "+state) {
+		t.Errorf("a deny outside every grant is mounted over its own name, which buys no wall and gives wall-watch a mount a host rename detaches:\n%s", bwJoin(none))
+	}
+	if len(nonePrep) != 0 || len(noneWatch) != 0 {
+		t.Errorf("a deny outside every grant asked for prep %v and watch %v", bwPrep(nonePrep), noneWatch)
+	}
+}
+
+func bwWatched(ms []WallWatchMount, kind, p string) bool {
+	for _, m := range ms {
+		if m.Kind == kind && m.Path == p {
+			return true
+		}
+	}
+	return false
+}
