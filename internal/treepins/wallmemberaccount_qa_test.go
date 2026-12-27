@@ -3404,6 +3404,23 @@ func TestQATheWallMemberRawPairRuleMatchesWhatItClaims(t *testing.T) {
 	}
 }`, nil, 1},
 
+		// THE ROW THAT WITNESSES THE ACCOUNT ESCAPE, and the only shape that
+		// can: a folded account AND the raw pair repeated behind the newline
+		// for a reader running the member himself. Arm 2 grades the account
+		// at argument 0 and the bead gets the whole of it on line 1, so this
+		// arm must say nothing. Everywhere else the two keys are mutually
+		// exclusive by construction — a folded account has the status INSIDE
+		// the fold, so there is no raw status argument for this one to find —
+		// which is why the escape needs a row rather than a member.
+		{"a folded account in front, and the raw pair repeated behind it", `func probe(t *testing.T) {
+	cmd := exec.Command("bwrap", "--version")
+	out, err := cmd.CombinedOutput()
+	acct := bgSeatAccount(err, string(out))
+	if err != nil {
+		t.Fatalf("bwrap: %s\nstatus %v, out %s", acct, err, out)
+	}
+}`, nil, 1},
+
 		{"both halves on the first line, the words quoted so they cannot break it", `func probe(t *testing.T) {
 	cmd := exec.Command("bwrap", "--version")
 	out, err := cmd.CombinedOutput()
