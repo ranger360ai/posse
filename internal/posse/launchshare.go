@@ -70,8 +70,17 @@ func (s LaunchShare) Armed() bool { return s.Configured && s.Dormant == "" }
 
 // In reports whether a bead is in the share's class. Every other bead is in
 // the remainder, which is what `-n` minus `launch_share` buys.
-func (s LaunchShare) In(labels []string) bool {
-	return s.Armed() && hasLabel(labels, s.Label)
+//
+// It asks through the Route registry's `launch_share_label:` arm (ADR 0103
+// D2, labelroute.go) — the arm ranger-base-r2l4r measured and the reason
+// `project` and the rest were each accepted by `posse freeze` before that
+// landed. The Route is built from the label THIS value resolved, not from a
+// fresh read of the key, because the whole point of resolving the two keys
+// once is that every surface of one pass reads one configuration; the arm is
+// still the only constructor, so the label is registered either way
+// (configArm.route says this from the other end).
+func (s LaunchShare) In(labels BeadLabels) bool {
+	return s.Armed() && labels.Has(launchShareLabelArm.route(s.Label))
 }
 
 // Line is the clause `LaunchCapLine` carries for the share: both allotments

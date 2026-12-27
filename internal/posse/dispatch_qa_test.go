@@ -1604,9 +1604,19 @@ func TestBeadTierResolution(t *testing.T) {
 	check("", is("code"), pid, TierStandard, "PID")
 	check("", is("code", "doc"), pid, TierFast, "tier_by_label doc")             // Dial B default map
 	check("", is("security", "code"), pid, TierStrong, "tier_by_label security") // first matching label
-	check("", is("doc", "tier:strong"), pid, TierStrong, "label tier:strong")    // Dial C beats the map
-	check("", is("tier:huge"), pid, TierStandard, "PID")                         // bad label value ignored
-	check(TierFast, is("tier:strong"), pid, TierFast, "--tier")                  // CLI beats everything
+	// ranger-base-grqp5: "first matching label in BEAD order", and these two
+	// are the cases that can tell it from the registry's. `tier_by_label:`
+	// reaches BeadTier as the Route registry's own arm now (ADR 0103 D2) and
+	// that arm answers SORTED, so a bead carrying two of its keys resolves
+	// one way on its own order and the other way on the arm's: of the Dial B
+	// defaults, `doc` sorts before `security` and tiers the other way.
+	// BeadLabels.First is what keeps ADR 0003 §2's wording true, and without
+	// it both of these read fast via doc.
+	check("", is("security", "doc"), pid, TierStrong, "tier_by_label security")
+	check("", is("doc", "security"), pid, TierFast, "tier_by_label doc")
+	check("", is("doc", "tier:strong"), pid, TierStrong, "label tier:strong") // Dial C beats the map
+	check("", is("tier:huge"), pid, TierStandard, "PID")                      // bad label value ignored
+	check(TierFast, is("tier:strong"), pid, TierFast, "--tier")               // CLI beats everything
 
 	os.WriteFile(a.ConfigPath, []byte("default_tier: fast\n"), 0o644)
 	check("", is("code"), nil, TierFast, "default_tier")
@@ -1618,6 +1628,20 @@ func TestBeadTierResolution(t *testing.T) {
 	// An empty map key disables the default map.
 	os.WriteFile(a.ConfigPath, []byte("tier_by_label:\n"), 0o644)
 	check("", is("doc"), pid, TierStandard, "PID")
+	// ranger-base-grqp5: a key whose VALUE is not a tier decides nothing,
+	// and the next bead label still does. The arm registers such a key all
+	// the same, so a freeze keyed on it stays refused (ADR 0103 D4) — which
+	// is why only the keys with a valid tier are offered to First, rather
+	// than the first key present winning and then resolving to nothing.
+	// `nonrouting` and not a real label on purpose: it must be refused
+	// BECAUSE this key names it, and `debt` or `code` would be refused by
+	// the static arm whatever this key said.
+	os.WriteFile(a.ConfigPath, []byte("tier_by_label:\n  nonrouting: nonsense\n  ops: fast\n"), 0o644)
+	check("", is("nonrouting", "ops"), pid, TierFast, "tier_by_label ops")
+	check("", is("nonrouting"), pid, TierStandard, "PID")
+	if freezeRoutes(a, "nonrouting") == "" {
+		t.Error("a tier_by_label key with an invalid tier must still be refused as a freeze label (ADR 0103 D4)")
+	}
 }
 
 // The resolved tier reaches the launch: session env/meta and the pass

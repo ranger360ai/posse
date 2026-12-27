@@ -1927,13 +1927,18 @@ func (d *Dispatcher) labelMatches(coord string, is RepoIssue) ([]routeMatch, str
 			continue
 		}
 		primary := ag.Labels[0]
+		lanesOf := strings.Join(ag.Labels, ", ")
 		var matched []string
 		for _, pl := range ag.Labels {
 			if lanes[pl] == nil {
 				lanes[pl] = map[string]bool{}
 			}
 			lanes[pl][primary] = true
-			if hasLabel(is.Labels, pl) {
+			// The roster arm of ADR 0103 D2's registry, which is this
+			// site's own reading typed: a PID's `labels:` is what makes
+			// its labels route, so §4's match is the thing every other
+			// arm's refusal is protecting (labelroute.go, rosterRoute).
+			if is.Labels.Has(rosterRoute(name, lanesOf, pl)) {
 				matched = append(matched, pl)
 			}
 		}
@@ -2476,18 +2481,30 @@ func (a *App) BeadTier(explicit string, is BdIssue, ag *AgentFile) (tier, why st
 	if explicit != "" {
 		return explicit, "--tier"
 	}
-	for _, l := range is.Labels {
-		if strings.HasPrefix(l, "tier:") {
-			if t := strings.TrimPrefix(l, "tier:"); ValidTier(t) {
-				return t, "label " + l
-			}
+	if t, l := is.Labels.TierOverride(); t != "" {
+		return t, "label " + l
+	}
+	// The `tier_by_label:` arm of the Route registry (ADR 0103 D2,
+	// labelroute.go) — this is the reader that arm was found by, and the
+	// member the hand-kept table had missed.
+	//
+	// Only the keys whose value is a VALID tier are offered to First, which
+	// is this step's rule and not a convenience: `tier_by_label: {infra:
+	// nonsense, ops: fast}` on a bead labelled [infra, ops] resolves to fast
+	// via ops, because a typo'd tier is no tier and the next label still
+	// decides. Handing First the unfiltered set would let the typo'd key win
+	// and then resolve to nothing. The arm registers that key all the same —
+	// D4 counts every label posse reads at all, and a typo is a thing
+	// somebody fixes — so a freeze keyed on it stays refused.
+	byLabel := a.tierByLabel()
+	var keyed []Route
+	for _, r := range tierByLabelArm.routes(a) {
+		if ValidTier(byLabel[r.String()]) {
+			keyed = append(keyed, r)
 		}
 	}
-	byLabel := a.tierByLabel()
-	for _, l := range is.Labels {
-		if t := byLabel[l]; ValidTier(t) {
-			return t, "tier_by_label " + l
-		}
+	if r, ok := is.Labels.First(keyed...); ok {
+		return byLabel[r.String()], "tier_by_label " + r.String()
 	}
 	if ag != nil && ag.Tier != "" {
 		return ag.Tier, "PID"
@@ -2515,8 +2532,14 @@ type PromptContext struct {
 	// `grok/default`. Named for what it holds so nothing downstream mistakes
 	// it for a resolution — the resolved tier is BeadTier's return, and the
 	// launch still uses that.
-	TierShown   string
-	Labels      []string
+	TierShown string
+	// Labels is the bead's own label set, carried as BeadLabels and not as a
+	// []string so the prompt head cannot become a reader of it: the only
+	// thing this surface does with them is PRINT them, which is Display
+	// (ADR 0103 D1, labelroute.go). A `[]string` here would be the hole D3's
+	// arm (a) is about — a copy of a bead's labels one assignment away from
+	// a routing decision nothing registered.
+	Labels      BeadLabels
 	From        []BdRef  // parents that are not blockers: discovered-from, parent-child, related
 	Unblockers  []BdRef  // blocking parents that closed — the work this builds on
 	Designs     []string // docs/adr paths found in the bead's and parents' text
@@ -2811,7 +2834,7 @@ func workPrompt(is RepoIssue, ctx PromptContext) string {
 		if head != "" {
 			head += "  ·  "
 		}
-		head += "labels: " + strings.Join(ctx.Labels, ", ")
+		head += "labels: " + ctx.Labels.Display()
 	}
 	if head != "" {
 		lines = append(lines, head)
@@ -5319,11 +5342,14 @@ func (d *Dispatcher) envAtPhrase(session string) string {
 // label posse reads back off somebody else's bead, which is the whole of
 // what D2's refusal and D6a's copy are about.
 //
-// TWO BEAD-LABEL CALLERS ARE STILL HERE and they are ranger-base-grqp5's
-// (slice 2): the roster match at the head of this file's queue walk, and
-// LaunchShare.In. The compiler does not force them — a named slice is still
-// assignable to a []string parameter — which is exactly why ADR 0103's own
-// Consequences cut the migration across two beads and land D3's pin last.
+// NO BEAD-LABEL CALLER IS LEFT, as of ranger-base-grqp5 (slice 2): the
+// roster match at the head of this file's queue walk asks through
+// rosterRoute and LaunchShare.In through launchShareLabelArm. The compiler
+// never forced either — a named slice is still assignable to a []string
+// parameter — which is exactly why ADR 0103's own Consequences cut the
+// migration across two beads and land D3's pin last. Until that pin lands,
+// this function is the one that would let a new reader back in, and the
+// paragraph above is all that says no.
 func hasLabel(labels []string, want string) bool {
 	for _, l := range labels {
 		if l == want {

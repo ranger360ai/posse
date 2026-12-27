@@ -119,9 +119,16 @@ func ValidFreezeLabel(label string) bool { return ValidName(label) }
 // about a label without a Route, and getting a Route registers the label
 // (labelroute.go). The table that was here went one day before one reading
 // of it found a member it had missed, which is what the inversion is for.
+//
+// THE ROSTER ARM IS A ROUTE CONSTRUCTOR TOO as of ranger-base-grqp5, and the
+// sentence this prints for it lives at rosterRoute rather than here: §4's
+// matcher asks a bead the same question about the same label
+// (dispatch.labelMatches), so one of the two sites would otherwise have
+// spelled the reason and the other — the one that gives the label its
+// meaning — nothing at all. The walk is still freezeRoutingPID's, below.
 func freezeRoutes(a *App, label string) string {
-	if pid, lanes := freezeRoutingPID(a, label); pid != "" {
-		return fmt.Sprintf("the %s PID carries it (labels: %s)", pid, lanes)
+	if r, ok := rosterRouteFor(a, label); ok {
+		return r.why
 	}
 	for _, r := range routedRoutes(a) {
 		if r.label == label {

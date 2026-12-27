@@ -13,6 +13,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-ussk1](ranger-base-ussk1.md) — ranger-base-ussk1 — the member-set abstention pin reads per path now — 2026-12-27
 - [ranger-base-pnclw](ranger-base-pnclw.md) — G20 — the pulse carries a row while the constitution is unratified (ranger-base-pnclw) — 2026-12-27
 - [ranger-base-nmcu9](ranger-base-nmcu9.md) — ranger-base-nmcu9 — the seat records which posse rendered it — 2026-12-27
+- [ranger-base-grqp5](ranger-base-grqp5.md) — Dispatch's label reads go through the type too (ranger-base-grqp5) — 2026-12-27
 - [ranger-base-fejz6](ranger-base-fejz6.md) — ranger-base-fejz6 — the push scan excludes what the destination advertises, and the regen operand is pinned — 2026-12-27
 - [ranger-base-c9a6b](ranger-base-c9a6b.md) — A routed label is a type now, not a table entry (ranger-base-c9a6b) — 2026-12-27
 - [ranger-base-by207](ranger-base-by207.md) — ranger-base-by207 — the next posse release: version, notes, cuts, landing page — 2026-12-27

@@ -31,19 +31,23 @@ package posse
 //
 // What is NOT here, by slice:
 //
-//   - dispatch's own label reads — the roster match, BeadTier, the two
-//     question refusals, LaunchShare.In and the prompt's label line —
-//     ranger-base-grqp5. TierOverride below is declared for that bead and
-//     has no caller yet; the compiler does not force the migration, because
-//     a named slice still ranges.
 //   - D3's pin, which is what makes the type a boundary rather than a
 //     convention — ranger-base-1kklf's dependency. Until it lands, a reader
 //     inside this package can still range a BeadLabels or build a Route
 //     literal; the pin is the thing that says no, and it lands last on
 //     purpose (ADR 0103 Consequences).
 //   - Scope's one consumer, D6a's copy set (ranger-base-1kklf).
+//
+// Every non-test reader of a bead's labels is through these methods as of
+// ranger-base-grqp5 (slice 2), dispatch's included: the §4 roster match
+// (labelMatches), BeadTier's two steps, the two `question` refusals,
+// LaunchShare.In and the prompt head's `labels:` line. `hasLabel` keeps only
+// the label lists that are NOT a bead's — a PID's `labels:` frontmatter, the
+// matcher's own matched set, and a list a filer is building for a bead it is
+// about to create — and dispatch.go says so at its declaration.
 
 import (
+	"fmt"
 	"sort"
 	"strings"
 )
@@ -93,6 +97,34 @@ func (bl BeadLabels) HasAny(rs ...Route) bool {
 		}
 	}
 	return false
+}
+
+// First is HasAny when the caller needs to know WHICH, and the order it
+// answers in is the BEAD's own and not the set's.
+//
+// That order is the whole reason it is a separate method rather than a loop
+// at the call site. ADR 0003 §2's third step is "tier_by_label, first
+// matching label in bead order", and a bead carrying two of that map's keys
+// must resolve to the tier it resolved to before this type existed. HasAny
+// cannot say which answered, and ranging the Routes answers in the
+// REGISTRY's order — which for the config arms is sorted, so a reader who
+// reached for HasAny plus a range would have silently reordered a decision
+// ADR 0003 fixes. Of the Dial B defaults, `doc` sorts before `security` and
+// tiers the other way, so [security, doc] is the case that tells the two
+// orders apart; TestBeadTierResolution pins both of its orders.
+//
+// Trimmed on the bead's side exactly as Has is, and for the same reason: one
+// answer to "does this bead carry `code`".
+func (bl BeadLabels) First(rs ...Route) (Route, bool) {
+	for _, l := range bl {
+		l = strings.TrimSpace(l)
+		for _, r := range rs {
+			if l == r.label {
+				return r, true
+			}
+		}
+	}
+	return Route{}, false
 }
 
 // TierOverride is the `tier:<x>` prefix rule — ADR 0003 §2's second step,
@@ -276,10 +308,27 @@ func (c configArm) routes(a *App) []Route {
 	var out []Route
 	for _, l := range c.read(a) {
 		if l = strings.TrimSpace(l); l != "" {
-			out = append(out, Route{label: l, why: "it is `" + c.key + ":` in this instance's config, and " + c.why})
+			out = append(out, c.route(l))
 		}
 	}
 	return out
+}
+
+// route is one of them, for a caller that has already read the value off
+// config and kept it — LaunchShare, whose whole job is to resolve the two
+// §5 keys ONCE per pass so every surface prints one reading of them
+// (launchshare.go). It is the same constructor `routes` uses, so the label
+// is registered by the same arm whichever way in a reader comes; what
+// differs is only who did the YamlGet, and asking the arm to re-read it here
+// would be a second reading of a value the caller is holding because it must
+// not move mid-pass.
+//
+// It does NOT trim or reject the empty string, because its callers have
+// their own answer for both: LaunchShare.In is false unless Armed, and an
+// unset `launch_share_label:` is one of the dormant arms, named as such on
+// the line the operator reads.
+func (c configArm) route(label string) Route {
+	return Route{label: label, why: "it is `" + c.key + ":` in this instance's config, and " + c.why}
 }
 
 // The three config arms. Each is a separate var so a reader can be had
@@ -351,6 +400,45 @@ func tierByLabelKeys(a *App) []string {
 	}
 	sort.Strings(out)
 	return out
+}
+
+// rosterRoute is the THIRD arm: one label out of one PID's `labels:`
+// frontmatter. It is the arm with no registry slice, and it needs none — the
+// roster IS the table, read live off disk by whoever walks it, the same way
+// the config arms read config.yaml live. `posse freeze <label>` walks it
+// through freezeRoutingPID (freeze.go) and dispatch's §4 matcher walks it
+// per candidate PID (labelMatches), and neither can hold a stale copy of a
+// file the operator edits between passes.
+//
+// It is a constructor and not a sentence, because the sentence is the whole
+// of what the refusal prints and it was written twice before this existed:
+// freezeRoutes composed it from freezeRoutingPID's two returns, and the §4
+// matcher — which is the site that gives the label its meaning — composed
+// nothing at all, because `hasLabel` took a bare string. One label with two
+// spellings of its reason is the drift ADR 0103 is about, one layer up from
+// the membership it already closed.
+//
+// `lanes` is the PID's whole label list, as rendered, because that is the
+// key an operator has to edit and it is useless to name the lane without it
+// (ADR 0102 D2's refusal has said so since it landed). A caller holding an
+// *AgentFile has both; rosterRouteFor is for the ones that do not.
+func rosterRoute(pid, lanes, label string) Route {
+	return Route{label: label, why: fmt.Sprintf("the %s PID carries it (labels: %s)", pid, lanes)}
+}
+
+// rosterRouteFor is the walk, for a caller that has a label and wants to
+// know whether the roster routes it — which is the freeze refusal's
+// question, and not dispatch's. ok is false when no PID carries it.
+//
+// THE COORDINATOR IS INCLUDED, and freezeRoutingPID's comment is where that
+// divergence from pidCarryingLabel is argued; this is that function with its
+// answer typed as the arm it has always been.
+func rosterRouteFor(a *App, label string) (Route, bool) {
+	pid, lanes := freezeRoutingPID(a, label)
+	if pid == "" {
+		return Route{}, false
+	}
+	return rosterRoute(pid, lanes, label), true
 }
 
 // freezeKeyRoute is the fourth arm, and the one arm the refusal does not
