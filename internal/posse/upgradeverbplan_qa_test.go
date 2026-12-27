@@ -4,7 +4,9 @@ package posse
 
 // Pins for ranger-base-6e5jm — the OTHER two lines in `cmdUpgrade` that put
 // a derived value on the plan the verb runs: ADR 0092 D4's persona roster and
-// D4 amendment 1's repo list.
+// D4 amendment 1's repo list. And since ranger-base-a1n52 the THIRD line of
+// that kind, `plan.Home = a.Home` (ADR 0092 D9): whose repos the one above it
+// named, which is the scope the hook-wall note prints.
 //
 // WHY THIS FILE EXISTS. Three beads in a row gave the same answer to "this
 // derivation is unreachable from a test": move it into a function, pin the
@@ -53,6 +55,23 @@ package posse
 // TestQATheUpgradeVerbSnapshotsEveryPersonaTheHomeDeclares and nothing else,
 // S2 reds TestQATheUpgradeVerbPrescribesTheReRenderOverTheReposConfigDeclares
 // and nothing else. docs/notes.d/ranger-base-6e5jm.md carries the readings.
+//
+// S3, the third line, measured the same way (MEASURED 2026-12-27, this box,
+// go1.27.3) but under ranger-base-a1n52's own filter
+// `^TestUpgrade|^TestQA(The)?Upgrade|^TestQATheHookWall`, which selects this
+// file's pins and the renderer's both:
+//
+//	S3  delete `plan.Home = a.Home`  → rc=1, 13.0s, reds
+//	      TestQATheUpgradeVerbSaysWhoseReposTheReRenderCovers and nothing else
+//
+// It is rc=1 where S1 and S2 were rc=0 because its pin was written in the
+// same landing as the line, which is the only difference: what S3 loses is
+// the hook-wall note's scope sentence falling back to "this home" over a
+// report whose subject — the pre-push render every repo on the box copies —
+// is box-wide, which is the reading an operator ask already made off a live
+// install report (ranger-base-c5zru). docs/notes.d/ranger-base-a1n52.md
+// carries that battery; the renderer's three arms are in
+// upgradehookwallscope_qa_test.go.
 
 import (
 	"bytes"
@@ -183,6 +202,71 @@ func TestQATheUpgradeVerbPrescribesTheReRenderOverTheReposConfigDeclares(t *test
 		t.Errorf("the re-render line names %s, a declared path with no checkout at it — a command prescribing a write into a repo posse cannot measure is the one instruction this line must never give (ADR 0052 D1):\n%s", unwanted, out)
 	}
 	// The install stood: amendment 1's line is a note and not a refusal.
+	if body, _ := os.ReadFile(f.target); !bytes.Equal(body, f.next.bytes()) {
+		t.Errorf("the new binary is not in place after a run whose only finding was the hook wall: %q", body)
+	}
+}
+
+// TestQATheUpgradeVerbSaysWhoseReposTheReRenderCovers is the CALL
+// `plan.Home = a.Home` — ADR 0092 D9's scope, the third derived value this
+// verb puts on the plan — over a run that reaches the hook-wall note.
+//
+// THE SUBJECT IS THE SENTENCE AND NOT THE FIELD, for the reason the two pins
+// above give: the renderer is pinned over the renderer
+// (upgradehookwallscope_qa_test.go) and `d4Fixture.run` assigns the plan's
+// fields outright, so a pin on either of those says nothing about whether the
+// verb ever derives this one. What is held here is that the home the NOTE
+// renders came from the App the verb ran as.
+//
+// THE NO-REPOS BRANCH, on purpose and not for convenience. It needs no git
+// and no declared checkout — a home with no `beads_visibility:` has no repos
+// to name — and it is the branch whose reader has least to go on: the
+// operator is handed `install-hooks <repo>…` over a subject that is box-wide,
+// so the scope sentence is the whole of what bounds it. Its own home is the
+// one thing the report can still say.
+//
+// THE FALLBACK IS ASSERTED ABSENT as well as the path present, because a plan
+// with no home renders "this home" — a readable sentence, and exactly what
+// this branch prints when the assignment is gone, so a pin that only looked
+// for the sentence would pass over the deletion.
+func TestQATheUpgradeVerbSaysWhoseReposTheReRenderCovers(t *testing.T) {
+	a := wtApp(t)
+	if a.Home == "" {
+		t.Fatal("this fixture's App has no home, so the claim cannot be stated")
+	}
+	want := AbbrevHome(a.Home)
+	if want == "" || want == "this home" {
+		t.Fatalf("this home renders as %q, which the fallback also renders — this pin cannot tell the App's home from no home at all", want)
+	}
+	// This home declares no `beads_visibility:` at all, which is the
+	// no-repos branch's own case: `upgradeHookWallRepos` has nothing to
+	// filter and the plan carries no repos.
+	f := newD4Fixture(t,
+		fakePosse{Stamp: "aaaaaaa"},
+		fakePosse{Conds: GovSet{
+			{ID: "G12", Class: GovLane, Key: "hook-wall:pre-push:~/src/x", Detail: "ours but stale"},
+			{ID: "G12", Class: GovLane, Key: "hook-wall:prepare-commit-msg:~/src/x", Detail: "ours but stale"},
+		}})
+
+	out, err := r1zdrVerbRun(t, f, a)
+	if err != nil {
+		t.Fatalf("the swap's own G12 rows rolled the install back — they are the designed state after every install that changes the render (ADR 0092 D4 amendment 1, D7): %v\n%s", err, out)
+	}
+	// The preconditions: the note printed, and it printed the branch this
+	// pin reads.
+	if !strings.Contains(out, "gained 2 G12 hook-wall row(s)") {
+		t.Fatalf("the report does not say the swap raised two hook-wall rows, so it never reached the note at all:\n%s", out)
+	}
+	if !strings.Contains(out, "install-hooks <repo>…") {
+		t.Fatalf("this home declares no checkouts and the report did not print the no-repos placeholder, so this pin is reading some other branch:\n%s", out)
+	}
+	if !strings.Contains(out, "this note's reach is "+want) {
+		t.Errorf("the hook-wall note does not name %s, the home this verb ran as — the plan the VERB ran carries no home, so a note whose subject is box-wide tells its reader nothing about whose repos it read, which is the reading ranger-base-c5zru made (ADR 0092 D9):\n%s", want, out)
+	}
+	if strings.Contains(out, "this note's reach is this home") {
+		t.Errorf("the note fell back to \"this home\" over a run that had one to name:\n%s", out)
+	}
+	// The install stood: D9 widens what the note says and not what it does.
 	if body, _ := os.ReadFile(f.target); !bytes.Equal(body, f.next.bytes()) {
 		t.Errorf("the new binary is not in place after a run whose only finding was the hook wall: %q", body)
 	}

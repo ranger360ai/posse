@@ -470,6 +470,21 @@ type upgradePlan struct {
 	// them (ADR 0092 D4 amendment 1) and this verb never runs it. A field
 	// of the plan for Personas' reason.
 	Repos []string
+	// Home is WHOSE home Repos came from: the delegate's own `*App` home,
+	// the instance whose `beads_visibility:` the sweep read and whose
+	// `posse status` raised the G12 rows the report counts. It is here for
+	// WatchImage.Home's reason one subject over (watchimage.go) — the
+	// reading's scope is narrower than its subject's, because the pre-push
+	// render the hooks copy is the BINARY's and the binary is box-wide, so
+	// every rendering of the hook-wall note has to say whose repos it named
+	// (ADR 0092 D9, hookWallScopeSentence). "" renders as "this home".
+	//
+	// IT IS THE APP'S AND NEVER THE BOX READING'S, which is the one thing a
+	// pin holds about it: Box above lifts homes out of /proc, those values
+	// are another process's text (ADR 0092 D8's residual), and D9 is
+	// explicit that no value lifted from another process is rendered into
+	// this line.
+	Home string
 	// Loop reads this home's dispatch --watch loop after the swap
 	// (ranger-base-rrgnc); nil prints nothing, which is every pin that does
 	// not ask. A field for Personas' reason.
@@ -1055,6 +1070,14 @@ func (a *App) cmdUpgrade(w io.Writer, o UpgradeOpts, reads upgradeReads) error {
 	// it — and this CALL, which is the filter's output reaching the report,
 	// is pinned beside the roster above (ranger-base-6e5jm).
 	plan.Repos = append(plan.Repos, upgradeHookWallRepos(a.SweepHookWallIdentity())...)
+	// And WHOSE repos those are (ADR 0092 D9). The home comes off the same
+	// `*App` the sweep above came from, which is the whole of the claim: the
+	// note's scope sentence names the instance whose declaration it read,
+	// and a home read from anywhere else would be a value this verb did not
+	// derive. Pinned beside the line above it (ranger-base-6e5jm) — without
+	// it the note renders "this home" over a report an operator reads as
+	// covering the box, which is the reading ranger-base-c5zru made.
+	plan.Home = a.Home
 	// The report's last two loop lines, installed through one function so
 	// that a pin can witness both of them being installed at all
 	// (ranger-base-r1zdr). Inline here, they were held by nothing.

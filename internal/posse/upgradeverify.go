@@ -1036,6 +1036,55 @@ func upgradeHookWallGained(before, after upgradeReading) int {
 	return n
 }
 
+// hookWallScopeSentence is what the hook-wall note says about its own reach
+// (ADR 0092 D9, ranger-base-2hjnr) — the hook-wall counterpart of
+// watchScopeSentence (watchimage.go), whose shape and whose reason it takes
+// whole. It lives here rather than beside that function because its only
+// caller is the line below it and the two must not be able to drift apart.
+//
+// THE ASYMMETRY, which is watchScopeSentence's exactly one subject over. An
+// install renames ONE file and that file is box-wide; `InstallPrePushHook`
+// takes no `*App`, so the pre-push copy is the binary's alone and is the same
+// render in every repo on the box. Both halves of the note above are read in
+// ONE home — the gain from that home's `posse status`, the repos from that
+// home's `beads_visibility:` — so the note's subject is box-wide and its
+// reading is one instance's.
+//
+// MEASURED 2026-12-26 on ranger-base-6a5to, the d7cbe23e..894982b6 install (a
+// pre-push render change, ranger-base-i4c9y): the line named the delegate's
+// four repos; a sibling instance's declared repo kept the old render, and
+// only that instance's own `posse status` showed the G12 row
+// (ranger-base-pk2fu). The operator ask filed off that report read the note
+// as covering every slot on this box (ranger-base-c5zru) — it says "each
+// repo's git hook is a COPY of this binary's render", which names a box-wide
+// subject and gave its reader no scope at all.
+//
+// WHAT IT DOES NOT DO. It does not widen the list, print a command per home,
+// or write a ledger of the repos install-hooks has touched; D9 prices all
+// three and refuses all three. The remedy for another home is that home's to
+// type, because `install-hooks` run in home A for a repo home B owns writes
+// the pre-push and REFUSES the commit wall (ADR 0081 D1/D4), so a box-wide
+// second half cannot be one command. So this sentence hands its reader the
+// one thing it honestly can: where to look next, and what nothing here can
+// see.
+//
+// THE HOME IS THE APP'S. `plan.Home` is set from the delegate's own `*App`
+// (cmdUpgrade) and never from `plan.Box`, whose homes are lifted out of other
+// processes' /proc entries — D9 is explicit that no value lifted from another
+// process is rendered into this line, and a pin holds it.
+func hookWallScopeSentence(home string) string {
+	where := "this home"
+	if home != "" {
+		where = AbbrevHome(home)
+	}
+	return "scope: this note's reach is " + where +
+		" — the repos it names are the ones that home declares in its own `beads_visibility:`, and the G12 gain above is that home's `posse status`; " +
+		"while the pre-push render those hooks copy is the BINARY's, and the binary is box-wide, so every OTHER home's copies went stale with these and nothing here read them. " +
+		"Each other home reads its own G12 rows in its own `posse status` and re-renders from itself, as `RHQ_HOME=<that home> posse gates install-hooks`: " +
+		"the homes on this report's `dispatch (box):` line are where to start, and a home that runs no loop is named nowhere in this report. " +
+		"A checkout no home declares is read by nobody (ADR 0092 D9, ranger-base-cwpn6)."
+}
+
 // upgradeHookWallLine is ADR 0092 D4 amendment 1's one duty to the operator
 // (ranger-base-qfhph): when the swap raised G12 rows, say so and print the
 // command that closes them.
@@ -1052,6 +1101,13 @@ func upgradeHookWallGained(before, after upgradeReading) int {
 // path posse may not write) raises no G12 row and must not appear in a
 // command prescribing a write there — ADR 0052 D1 is the one instruction
 // this line could give that would be worse than giving none.
+//
+// AND BOTH PRINTING BRANCHES SAY WHOSE REPOS THOSE ARE (ADR 0092 D9), through
+// hookWallScopeSentence above: with repos and without, because the branch that
+// names none is the one whose reader has least to go on. The trigger is
+// unchanged by it — the note still prints only on a G12 gain in THIS home, so
+// a render change this home cannot measure prints nothing here at all, which
+// D9 states as a residual rather than fencing.
 func upgradeHookWallLine(plan upgradePlan, before, after upgradeReading) string {
 	gained := upgradeHookWallGained(before, after)
 	if gained == 0 {
@@ -1061,6 +1117,7 @@ func upgradeHookWallLine(plan upgradePlan, before, after upgradeReading) string 
 	fmt.Fprintf(&b, "  note: `posse status` gained %d %s hook-wall row(s). Each repo's git hook is a COPY of this binary's render and this commit changed the render, so those rows say the install's second half has not happened — not that the new binary is wrong (ADR 0092 D4 as amended, D7).\n", gained, upgradeG12)
 	if len(plan.Repos) == 0 {
 		fmt.Fprintf(&b, "    re-render them with `posse gates install-hooks <repo>…` — the operator's, and this verb never runs it.\n")
+		fmt.Fprintf(&b, "    %s\n", hookWallScopeSentence(plan.Home))
 		return b.String()
 	}
 	repos := make([]string, 0, len(plan.Repos))
@@ -1068,6 +1125,7 @@ func upgradeHookWallLine(plan upgradePlan, before, after upgradeReading) string 
 		repos = append(repos, AbbrevHome(r))
 	}
 	fmt.Fprintf(&b, "    for the operator to type — this verb never runs it:\n      posse gates install-hooks %s\n", strings.Join(repos, " "))
+	fmt.Fprintf(&b, "    %s\n", hookWallScopeSentence(plan.Home))
 	return b.String()
 }
 
