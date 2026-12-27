@@ -181,6 +181,78 @@ func TestQAAResumeWithNoRecordedInstantDeclinesInsteadOfInventingOne(t *testing.
 			t.Errorf("a zero stamp was rendered as a date (%q):\n%s", no, out)
 		}
 	}
+
+	// THE SECOND DECLINE, which the docstring promised and nothing held
+	// (ranger-base-c59mg, findings 1 and 2 of ranger-base-kk51b's verify).
+	// envAtPhrase "declines TWICE rather than invent an instant" and only the
+	// zero-stamp decline above was pinned, so BOTH mutants of the other arm
+	// survived: returning the zero-stamp sentence from it, which is merely
+	// the wrong words, and returning `rendered <the zero time>` — which is
+	// the very defect the loop above exists to forbid, one branch over, so a
+	// resume over a record this pass cannot read would print
+	// `rendered 0001-01-01T…` as a date.
+	//
+	// OFF THE FUNCTION AND NOT THROUGH A RESUME, which is a reading and not a
+	// shortcut (MEASURED 2026-12-27, both fixtures tried). The arm is
+	// unreachable from LaunchBead: a workspace no meta CLAIMS is listed as
+	// foreign (listSessions), and launchSession's foreign backstop refuses
+	// the bead — `a-1 held by a foreign workspace … (no session meta)` — many
+	// lines above the resume line. That holds for both halves of the
+	// predicate, because both are a record that does not claim: with the file
+	// removed readMeta answers ok=false, and with its `name:` line gone it
+	// answers Unreadable, and listSessions withholds the name either way. So
+	// what this reads is the function, the way arm 4 reads it, and the
+	// unreachability is the reason rather than an omission.
+	//
+	// BOTH HALVES, because they are one return and two conditions. The file
+	// removed is `!ok`; the file there with no readable `name:` line is
+	// `m.Unreadable` — readMeta's own criterion, so every other key of the
+	// create's record is left exactly where it put it. A predicate narrowed
+	// to either term alone reds on the other.
+	full := readLines(b.metaPath(session))
+	var kept []string
+	for _, l := range full {
+		if !strings.HasPrefix(l, "name:") {
+			kept = append(kept, l)
+		}
+	}
+	if len(kept) != len(full)-1 {
+		t.Fatalf("the record carries %d `name:` line(s), want 1 — this fixture takes it away to model bytes that carry no record:\n%s", len(full)-len(kept), strings.Join(full, "\n"))
+	}
+	for _, c := range []struct {
+		what  string
+		plant func()
+	}{
+		{"no record at all (readMeta answers ok=false)", func() {
+			if err := os.Remove(b.metaPath(session)); err != nil {
+				t.Fatal(err)
+			}
+		}},
+		{"a file carrying no readable `name:` line (HerdrMeta.Unreadable)", func() {
+			if err := os.WriteFile(b.metaPath(session), []byte(strings.Join(kept, "\n")+"\n"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if m, ok := b.readMeta(session); !ok || !m.Unreadable {
+				t.Fatalf("the fixture did not produce an unreadable record: ok=%v meta=%+v", ok, m)
+			}
+		}},
+	} {
+		c.plant()
+		got := d.envAtPhrase(session)
+		if !strings.Contains(got, "could not read off the record") {
+			t.Errorf("over %s, envAtPhrase = %q, want the decline that says the record could not be READ", c.what, got)
+		}
+		if strings.Contains(got, "the record does not carry") {
+			t.Errorf("over %s, envAtPhrase said the record carries no instant (%q) — that is the OTHER decline, and the two say different things: one pass could not read the record, the other read it and found no env_at", c.what, got)
+		}
+		// The zero time, however it is spelled, must not reach this decline
+		// either — the loop above forbids it one branch over.
+		for _, no := range []string{"0001-01-01", "1970-01-01", "rendered 0001"} {
+			if strings.Contains(got, no) {
+				t.Errorf("over %s, envAtPhrase rendered a zero stamp as a date (%q): %q", c.what, no, got)
+			}
+		}
+	}
 }
 
 // Arm 4, the field: the line reads `env_at` and not `launched`. They are the
@@ -226,4 +298,83 @@ func TestQAEnvAtIsTheFieldTheResumeLineReadsAndItRoundTrips(t *testing.T) {
 	if strings.Contains(got, relaunch.Local().Format(time.RFC3339)) {
 		t.Errorf("envAtPhrase named `launched`, the instant a relaunch bumps without touching the env: %q", got)
 	}
+}
+
+// Arm 5, the write the field's docstring FORBIDS, driven through a real
+// producer (ranger-base-c59mg, finding 3 of ranger-base-kk51b's verify).
+//
+// `EnvAt` is "WRITTEN ONCE, at the create, and bumped by nothing, because a
+// write that moved it would be a record claiming a session got an env it
+// never got, which is the whole defect this field exists to make visible"
+// (HerdrMeta.EnvAt, herdrback.go). Arm 4 above sets the two fields apart BY
+// HAND through writeMeta and then asks which one the phrase reads — so it
+// grades the reader and says nothing about any writer. Adding
+// `m.EnvAt = time.Now()` beside RelaunchAgent's existing `m.Launched =
+// time.Now()` left all four arms green, and the resume line then reports the
+// relaunch as the environment's own instant: the 2026-12-26 defect again,
+// with the number coming from the record instead of from the ledger.
+//
+// ONE CALL SITE AND NOT A CLASS. Census on ranger-base-c59mg: of the nine
+// `writeMeta` call sites, seven are read-modify-write and preserve `EnvAt`
+// without saying so, one is keepRecipe (relaunch.go), which BLANKS it on
+// purpose — a recipe names no session, so there is no environment for it to
+// be the age of — and the ninth is the create that writes it. RelaunchAgent
+// is the only one that both re-types a persona line into a surviving
+// workspace and moves a stamp, which is what makes it the site where the two
+// questions come apart.
+func TestQAARelaunchBumpsLaunchedAndLeavesTheEnvInstantAlone(t *testing.T) {
+	t.Parallel()
+	b, fake := newTestBackend(t)
+	writePersona(t, b.App, "ranger", "[go]")
+	agentPerLaunch(t, fake)
+	repo := t.TempDir()
+	session, _ := envAtLiveSession(t, b, fake, repo)
+
+	m, ok := b.readMeta(session)
+	if !ok || m.EnvAt.IsZero() {
+		t.Fatalf("the create recorded no env_at: ok=%v meta=%+v", ok, m)
+	}
+	env := m.EnvAt
+
+	// The state RelaunchAgent is for: the workspace is alive, the launch is
+	// past its grace, and the CLI is gone.
+	stale := time.Now().Add(-time.Hour)
+	m.Launched = stale
+	if err := b.writeMeta(m); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Remove(filepath.Join(fake, "agents.json")); err != nil {
+		t.Fatal(err)
+	}
+
+	if ok, err := b.RelaunchAgent(session, time.Second); err != nil || !ok {
+		t.Fatalf("the premise: a session whose CLI died past its grace must re-type — ok=%v err=%v", ok, err)
+	}
+
+	back, ok := b.readMeta(session)
+	if !ok {
+		t.Fatalf("no record for %s after the relaunch", session)
+	}
+	// The relaunch happened, which is what makes the other assertion a
+	// reading: a relaunch that wrote nothing at all would preserve `env_at`
+	// too, and say nothing about whether this path leaves it alone.
+	if !back.Launched.After(stale) {
+		t.Fatalf("the relaunch did not bump `launched` (%s, still the backdated %s), so nothing here witnessed a write to this record at all", back.Launched.UTC(), stale.UTC())
+	}
+	if !back.EnvAt.Equal(env) {
+		t.Errorf("the relaunch moved `env_at` from %s to %s. It re-types the persona's line into the SURVIVING workspace and renders no environment, so a record that moved this stamp claims the session got an env it never got — which is the defect the field exists to make visible (HerdrMeta.EnvAt: written once, at the create, and bumped by nothing)", env.UTC(), back.EnvAt.UTC())
+	}
+	// And the line still names the create's instant and not the relaunch's.
+	if got := d0EnvAtPhrase(t, b, session); !strings.Contains(got, env.Local().Format(time.RFC3339)) {
+		t.Errorf("after the relaunch the resume line reads %q, want the create's instant %s", got, env.Local().Format(time.RFC3339))
+	}
+}
+
+// d0EnvAtPhrase: the resume line's phrase for a session, off a dispatcher
+// built on this backend. A local helper because arm 5's subject is the
+// BACKEND and it has no dispatcher of its own, and the phrase is what makes
+// the record's stamp a reader-visible claim rather than a field.
+func d0EnvAtPhrase(t *testing.T, b *HerdrBackend, session string) string {
+	t.Helper()
+	return newTestDispatcher(t, b).envAtPhrase(session)
 }
