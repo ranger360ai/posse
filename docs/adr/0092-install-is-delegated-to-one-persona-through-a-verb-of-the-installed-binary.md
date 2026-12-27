@@ -381,6 +381,34 @@ start precedes its own stamp by however long its preamble took, and on the
 record road (darwin, another pid namespace) the record is its own witness, so
 a pid no /proc can time is not held against it.
 
+*The SEAT says which posse rendered it (amended by ranger-base-nmcu9).* The
+remedy above is two steps and only the first of them has a reading. G18's row
+is about the loop and it clears the instant the loop restarts — while the
+seats that loop rendered are still up, still carrying the launch environment
+of the replaced binary, for as long as their beads stay open. So at the
+moment "then relaunch seats" becomes actionable, nothing on the box can still
+say WHICH seats. MEASURED 2026-12-27 over this instance's whole
+`state/dispatch-watch.log`: seven `+dispatch-image:` episodes, every one
+cleared by a loop restart — and 15 `creating session` lines inside them, 15
+seats created by a loop G18 had already flagged, each then unattributable.
+The seat's own record said when its environment was rendered (`env_at:`,
+ranger-base-7l0td) and never by what. The remedy is therefore that a create
+records its renderer — `env_by:`, `env_image:`, `env_exe:`, the same triple
+`dispatch-watch.pid` already carries for the loop, written once with
+`env_at:` and bumped by nothing — and that two surfaces read it: the create
+warns when the rendering process's own image is no longer the file at its
+path, and the resume line (ranger-base-7l0td) names the renderer beside the
+instant. The identity decides and the version is what a human reads, because
+a rebuild of the same commit carries the same version string and a different
+inode, which is exactly the install this is about. **It is deliberately not a
+governance row**: after any install every live seat is stale until it is
+reaped, so a per-seat row would stand almost permanently and with most of the
+shop in it, and ADR 0029 asks a row to be a fact somebody acts on — the
+operator-facing telling stays G18's, which already names both steps. Nothing
+here re-renders anything: re-rendering a live seat means killing and
+recreating a session under its bead's own live claim, and restarting a live
+dispatcher stays the operator's or the coordinator's (guardrail 3).
+
 **D7 — Guardrail 5 is the edge of the delegation.** Out of scope:
 `posse promote`, `posse refresh`, config and `install_delegate:` itself,
 `.claude/**` and the operator's settings, cage maps, `posse gates

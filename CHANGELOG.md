@@ -42,6 +42,44 @@ than inventing one.
 back, so the line never claims that environment is out of date — it says which
 launch it is, and leaves the comparison to you.
 
+**A session now records which posse rendered its environment, and a launch by
+a binary that has been replaced on disk says so.**
+
+*Three new keys in the session record — `env_by:`, `env_image:`, `env_exe:` —
+and one new line in the dispatch output, printed only while the launching
+binary is out of date. Nothing to set, and no change to what any launch does.*
+
+`posse upgrade` replaces the binary by renaming a new one over it, and a
+running process keeps the file it started from. `posse dispatch --watch` is
+such a process and it is what renders every launch, so after an install the
+loop keeps rendering seats from the binary it started with until somebody
+restarts it. That part was already reported: it is the `G18 /
+dispatch-image:…` condition, on the pulse, in `posse status` and in the
+cockpit, and its remedy has always been *restart the dispatch loop, then
+relaunch seats*.
+
+What was missing was the second half. G18 is about the loop and it clears the
+moment the loop restarts, while the seats that loop created are still up and
+still carrying the old environment — so at the moment you go to relaunch
+seats, nothing can tell you which ones. On this shop, over one day's dispatch
+log: seven episodes, and fifteen seats created inside them that nothing could
+name afterwards.
+
+Each session's record now carries the version, image identity and path of the
+posse that rendered it, written once at the create. Two places read it: a
+create by a binary that is no longer the file at its own path prints a line
+saying so, next to the seat it just gave the old environment to; and the
+resume line above names the renderer beside the instant, saying when that
+renderer is no longer installed.
+
+**What this does not do.** It is not a new governance row — after any install
+every live seat is stale until it is reaped, so a per-seat condition would
+stand almost permanently and tell you nothing you can act on. It also does not
+re-render anything: a live seat's environment can only be replaced by killing
+and recreating the session, and restarting a dispatcher stays yours. Sessions
+already up when you upgrade carry no renderer, and every reader says so rather
+than guessing.
+
 **A home that does not match its promoted manifest is a governance condition
 now, not just a line in the dispatch log.**
 

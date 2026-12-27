@@ -516,7 +516,11 @@ func (b *HerdrBackend) keepRecipe(m *HerdrMeta, held *LaunchLock) (kept string) 
 		// EnvAt goes with the workspace (ranger-base-7l0td): a recipe names
 		// no session, so there is no environment for it to be the age of,
 		// and a stamp left behind would outlive the only env it described.
+		// Its renderer goes with it (ranger-base-nmcu9), for the same
+		// reason and in the same breath: naming which posse rendered an
+		// environment that no longer exists is the same claim one step on.
 		r.Workspace, r.Pane, r.Launched, r.EnvAt = "", "", time.Time{}, time.Time{}
+		r.EnvBy, r.EnvImage, r.EnvExe = "", "", ""
 		_ = b.writeMeta(&r)
 		return nil
 	})

@@ -5266,7 +5266,8 @@ func (d *Dispatcher) effectiveTier(session, runtime, tier string) (string, strin
 }
 
 // envAtPhrase names WHEN the environment a resumed session is running in was
-// rendered, for the resume line in launchSession (ranger-base-7l0td).
+// rendered, and BY WHICH posse, for the resume line in launchSession
+// (ranger-base-7l0td; the renderer half is ranger-base-nmcu9).
 //
 // It is the record's `env_at` and never `launched`: Launched is bumped by a
 // RelaunchAgent that re-types the persona's line into the surviving
@@ -5280,15 +5281,30 @@ func (d *Dispatcher) effectiveTier(session, runtime, tier string) (string, strin
 // sentence still has to be sayable in both, because the half that matters —
 // that this pass delivered no environment — is true whether or not the
 // create's instant was recorded.
+//
+// THE RENDERER IS A THIRD CLAUSE AND DECLINES SEPARATELY (ranger-base-nmcu9,
+// this bead's stated residual 1). An instant alone leaves the reader to
+// reconstruct the install history to answer the question they actually have
+// — "did this seat get the render that landed at 14:27?" — so when the
+// record names which posse rendered the env, the line names it too, and says
+// when that posse is no longer the file at its own path. The two halves are
+// independent: a record can carry the instant and no renderer (every session
+// created between ranger-base-7l0td and this bead), so `seatRender.phrase`
+// returns "" for that and the sentence stays whole without it.
 func (d *Dispatcher) envAtPhrase(session string) string {
 	m, ok := d.HB.readMeta(session)
 	if !ok || m.Unreadable {
 		return "whose instant this pass could not read off the record"
 	}
-	if m.EnvAt.IsZero() {
-		return "rendered at an instant the record does not carry (no env_at: — a session created before posse recorded it)"
+	when := "at an instant the record does not carry (no env_at: — a session created before posse recorded it)"
+	if !m.EnvAt.IsZero() {
+		when = m.EnvAt.Local().Format(time.RFC3339)
 	}
-	return fmt.Sprintf("rendered %s", m.EnvAt.Local().Format(time.RFC3339))
+	by := seatRender{Version: m.EnvBy, Image: m.EnvImage, Exe: m.EnvExe}.phrase()
+	if by == "" {
+		return "rendered " + when
+	}
+	return "rendered " + when + " " + by
 }
 
 func hasLabel(labels []string, want string) bool {

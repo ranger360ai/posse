@@ -100,6 +100,26 @@ type HerdrBackend struct {
 	// and every test backend that sets only H — runs on herdr exactly as it
 	// did. Read it through Mux(), never directly.
 	Slot Mux
+	// renderSelf is who this backend says rendered a seat's environment
+	// (ranger-base-nmcu9). NIL is this process, read through selfImage, and
+	// that is the only value production ever has: the thing being recorded
+	// IS the process composing the launch variables, so there is nothing to
+	// inject.
+	//
+	// It is a field rather than a package var because the staleness it
+	// reports — the rendering image no longer being the file at its own
+	// path — cannot be produced by a test any other way (a test binary
+	// cannot be renamed under itself), and a package var swapped by one
+	// test would be swapped under every parallel test in this package.
+	renderSelf func() seatRender
+}
+
+// selfRender is the renderer this backend stamps into a seat's record.
+func (b *HerdrBackend) selfRender() seatRender {
+	if b.renderSelf != nil {
+		return b.renderSelf()
+	}
+	return selfSeatRender()
 }
 
 // Mux is the occupant of this backend's multiplexer slot: herdr over H
@@ -451,6 +471,38 @@ type HerdrMeta struct {
 	// time as a date would be the lie again. parseLaunched returns the zero
 	// time for a missing key and every reader says "unrecorded" for it.
 	EnvAt time.Time
+	// EnvBy, EnvImage and EnvExe are WHICH posse rendered that environment
+	// (ranger-base-nmcu9): its build stamp, the (dev, inode) of the image it
+	// ran, and the path it was executed from. The same triple
+	// `dispatch-watch.pid` records for the watch loop, recorded per seat,
+	// and written at the same instant EnvAt is.
+	//
+	// WHY THE SEAT CARRIES IT. `posse upgrade` renames the binary and a
+	// running loop stays on its old inode, so every seat that loop creates
+	// afterwards is rendered by a posse that is no longer installed. G18
+	// says that about the LOOP and clears the moment the loop restarts —
+	// while the seats it rendered are still up. MEASURED 2026-12-27 over
+	// this instance's whole dispatch log: 15 seats created inside the seven
+	// episodes G18 raised, and after each restart nothing could still name
+	// them. EnvAt answered when; these answer by what, which is the question
+	// "did this seat get the render that landed at 14:27?" actually is.
+	//
+	// EnvImage is what DECIDES — a rebuild of the same commit carries the
+	// same version string and a different inode, which is exactly the
+	// install this exists for — and EnvBy is what a reader reads. EnvExe is
+	// what EnvImage is compared against: the identity means nothing without
+	// the path it was supposed to still be at, and a seat created by a posse
+	// run from somewhere other than the installed path must be compared with
+	// THAT path.
+	//
+	// WRITTEN ONCE, with EnvAt, and bumped by nothing; blanked with it where
+	// the workspace is (keepRecipe, relaunch.go). EMPTY is "not recorded" —
+	// every session already up when this landed, and any process that cannot
+	// name its own image — and every reader abstains on it rather than
+	// reporting a renderer that is gone (seatrender.go).
+	EnvBy    string
+	EnvImage string
+	EnvExe   string
 	// Prompted is when a work prompt was last SENT to this session — the run
 	// record's half of PromptGrace (ADR 0011 §3). It was per-process memory
 	// (`Dispatcher.lastPrompt`) until this landed, so the cockpit's `d` and a
@@ -802,6 +854,9 @@ func (b *HerdrBackend) readMeta(name string) (*HerdrMeta, bool) {
 		Gen:          yamlGetLines(lines, "gen"),
 		Launched:     parseLaunched(yamlGetLines(lines, "launched")),
 		EnvAt:        parseLaunched(yamlGetLines(lines, "env_at")),
+		EnvBy:        yamlGetLines(lines, "env_by"),
+		EnvImage:     yamlGetLines(lines, "env_image"),
+		EnvExe:       yamlGetLines(lines, "env_exe"),
 		Prompted:     parseLaunched(yamlGetLines(lines, "prompted")),
 	}, true
 }
@@ -946,6 +1001,20 @@ func (b *HerdrBackend) writeMeta(m *HerdrMeta) error {
 	// date.
 	if !m.EnvAt.IsZero() {
 		fmt.Fprintf(&s, "env_at: %s\n", m.EnvAt.UTC().Format(time.RFC3339Nano))
+	}
+	// And by WHICH posse (ranger-base-nmcu9) — the build stamp, the image
+	// identity that decides, and the path that identity is compared against.
+	// Each written only when the create could name it, so a process that
+	// cannot read its own image leaves the key out and every reader reports
+	// "not recorded" instead of a renderer that is gone.
+	if m.EnvBy != "" {
+		fmt.Fprintf(&s, "env_by: %s\n", m.EnvBy)
+	}
+	if m.EnvImage != "" {
+		fmt.Fprintf(&s, "env_image: %s\n", m.EnvImage)
+	}
+	if m.EnvExe != "" {
+		fmt.Fprintf(&s, "env_exe: %s\n", m.EnvExe)
 	}
 	// When a work prompt was last sent (ADR 0011 §3). PromptGrace reads this
 	// rather than a per-process map, so a pass and the cockpit refuse each
@@ -3616,9 +3685,22 @@ func (b *HerdrBackend) startPlanned(o NewSessionOpts, p *launchPlan) (string, er
 	// were rendered, and a Create that blocks would otherwise stamp a
 	// session's env later than the posse that made it.
 	envAt := time.Now()
+	// And WHICH posse is doing the rendering (ranger-base-nmcu9), read
+	// before the handover for the same reason the instant is: this
+	// describes the process that composed p.Vars, and an install landing
+	// during a Create that blocks must not be able to rewrite that answer.
+	envBy := b.selfRender()
 	seat, err := mux.Create(b.App.WorkspaceLabel(o.Name), p.Dir, p.Vars)
 	if err != nil {
 		return "", err
+	}
+	// The seat-level half of G18, said where the seat is made rather than
+	// only in a row that clears before the seat does. Empty whenever this
+	// process is still the file at its own path, and empty on every
+	// abstention; after the Create, so a launch that never happened prints
+	// nothing about the environment it did not hand over.
+	if w := staleRenderWarning(o.Name, envBy); w != "" {
+		fmt.Fprintf(b.warnWriterFor(o.Warn), "posse: %s\n", w)
 	}
 	wsID, rootPane := seat.Session, seat.Pane
 	srv := mux.Server()
@@ -3643,6 +3725,11 @@ func (b *HerdrBackend) startPlanned(o NewSessionOpts, p *launchPlan) (string, er
 		// just gave it, and the question this answers is asked of every
 		// session a later pass resumes into.
 		EnvAt: envAt,
+		// AND BY WHICH POSSE (ranger-base-nmcu9). Written with the instant
+		// and bumped by nothing: a seat lives under the render of whatever
+		// created it, and after an install the loop that created it may be
+		// a binary nobody can still name any other way.
+		EnvBy: envBy.Version, EnvImage: envBy.Image, EnvExe: envBy.Exe,
 	}
 	if o.Agent == "" {
 		// A persona's line is re-rendered from the PID at every launch; a
