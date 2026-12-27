@@ -106,6 +106,17 @@ package treepins
 // in-scope launch-line assertions — 20 through `launchLog` and 1 on
 // llExempt. 0.37s, which is the whole cost of parsing those 885 files.
 //
+// RE-READ 2026-12-27 (linux, this box, at 2fd8c15f, ranger-base-nq49m): 1032
+// .go files, 22 derived markers over the same four runtimes beside 4 listed,
+// and the same 21 in-scope assertions — the same files, lines, readers,
+// functions and markers, byte for byte. 0.41s. The one marker that left is
+// `--add-dir`, and it left because the TREE did: ranger-base-hgcmw took it
+// off claude's `Command` template, so the memory-dir grant travels in the
+// seatbelt profile instead (agents.go:138 says why, and agents_test.go now
+// asserts the flag is NOT on that line). The derivation stopped reading a
+// flag the template stopped spelling, which is the whole point of deriving
+// it; nothing narrowed that the tree did not narrow first.
+//
 // BEFORE the fixes the same census read 22, of which 7 went through `calls`:
 // six sites and the one exemption. The six, each red with its site, its
 // asserting expression and the markers that scored it:
@@ -238,19 +249,42 @@ func llLit(e ast.Expr) (string, bool) {
 	return s, true
 }
 
-// llStrings resolves string-literal names across one package: every `const`
-// or `var` spec and every `:=`/`=` assignment whose right-hand side is a
-// single string literal, package level and function level alike. A name the
-// package binds to two different literals resolves to NOTHING — the reader
-// does not guess which binding a call site meant — which is the same bargain
-// temproot_qa_test.go's trStrings strikes next door.
+// llScope resolves a string name the way Go's own scoping does: the innermost
+// function that KNOWS the name answers, whether or not it can say what the
+// name holds, and the package answers only for a name no enclosing function
+// knows at all.
 //
-// A flat map across the package's files is what lets a test file's assertion
-// resolve a const declared in a non-test one: `ClaudeFleetFlags` is in
-// runtime.go and named in four test files.
+// A CHAIN AND NOT ONE FLAT MAP (ranger-base-nq49m). llStrings used to collect
+// every `const`/`var` spec and every `:=`/`=` assignment in the package into
+// ONE name-to-literal map, function bodies and all, so a function-level
+// binding and a package-level one of the same name were the same entry. It is
+// the map temproot_qa_test.go carried until ranger-base-yq5bx, where a
+// PARAMETER resolved from another function's local and the census reported a
+// temp-root parent the code did not have. Here the same flatness fails the
+// other way round, and that is worth saying precisely because it is the
+// quieter direction: only `len(lits) == 1` entered the map, so a collision
+// DROPPED the name, and a reading that consulted it went silent rather than
+// wrong.
 //
-// AND IT RESOLVES TO A FIXPOINT, not in one pass, because this package's
-// most load-bearing flag constant is a chain of other constants:
+// MEASURED 2026-12-27 (linux, this box, over internal/posse's 1032 .go files
+// at 2fd8c15f), before this fix: TWO names had exactly one package-level
+// literal that a function-level binding contradicted — `Build`, which
+// version.go binds to "dev" and a test rebinds to a sha, and `mark`, a
+// package-level glyph against seven function-level ones — and the flat map
+// resolved NEITHER. No reading of this pin consulted either, which is why
+// four weeks of green said nothing about it; 202 further names were bound
+// only inside functions, to two or more literals between them, and were
+// dropped the same way.
+//
+// The flatness was load-bearing for one reading and one only, and the chain
+// keeps it: a test file's assertion resolving a const declared in a NON-test
+// file of the same package — `ClaudeFleetFlags` is in runtime.go and named in
+// four test files. That is the package scope at the foot of the chain. What
+// the chain takes away is the rest: a function-level binding is visible to
+// its own function and the closures inside it, and to nothing else.
+//
+// AND EACH SCOPE RESOLVES TO A FIXPOINT, not in one pass, because this
+// package's most load-bearing flag constant is a chain of other constants:
 //
 //	const CodexFleetFlags = CodexDisableHooks + ` -c ` + codexConfLoginShell + …
 //
@@ -260,73 +294,243 @@ func llLit(e ast.Expr) (string, bool) {
 // one runtime whose template is three constants deep (MEASURED 2026-11-14:
 // `--disable` missing from the vocabulary). Each pass re-resolves every
 // binding against what the last one knew, so a chain N deep is bound after N
-// passes; llStringPasses is the bound. The one-distinct-value rule is
-// re-applied on every pass and never relaxed — a name two bindings disagree
-// about resolves to nothing however many passes it is given.
-func llStrings(files map[string]*ast.File) map[string]string {
-	type binding struct {
-		name string
-		rhs  ast.Expr
-	}
-	var bs []binding
-	for _, p := range cxaSorted(files) {
-		ast.Inspect(files[p], func(n ast.Node) bool {
-			switch v := n.(type) {
-			case *ast.ValueSpec:
-				for i, name := range v.Names {
-					if i < len(v.Values) && name.Name != "" && name.Name != "_" {
-						bs = append(bs, binding{name.Name, v.Values[i]})
-					}
-				}
-			case *ast.AssignStmt:
-				if len(v.Lhs) == len(v.Rhs) {
-					for i := range v.Lhs {
-						if id, ok := v.Lhs[i].(*ast.Ident); ok && id.Name != "_" {
-							bs = append(bs, binding{id.Name, v.Rhs[i]})
-						}
-					}
-				}
-			}
-			return true
-		})
-	}
-	env := map[string]string{}
-	for pass := 0; pass < llStringPasses; pass++ {
-		all := map[string][]string{}
-		for _, b := range bs {
-			s, ok := llStr(b.rhs, env)
-			if !ok {
-				continue
-			}
-			dup := false
-			for _, prev := range all[b.name] {
-				if prev == s {
-					dup = true
-					break
-				}
-			}
-			if !dup {
-				all[b.name] = append(all[b.name], s)
-			}
+// passes; llStringPasses is the bound. temproot's trScope has no equivalent
+// and did not need one. The one-distinct-value rule is re-applied on every
+// pass and never relaxed — a name one scope binds to two literals resolves to
+// nothing however many passes it is given, and because the scope KNOWS that
+// name the lookup stops there rather than falling through.
+//
+// WHAT IS STILL FLAT, said here rather than half-handled: llPkgSites' own
+// `locals` map, the literal PARTS of a name bound to a concatenation, is
+// collected per top-level function and descends into closures. That is a
+// reach of one function and never of the package, so it is not this bead's
+// class; narrowing it could only ever take a site OUT of an inclusion census
+// — the fixture's line 75 is in scope through exactly that reading — which is
+// the direction this pin does not go without a measurement.
+type llScope struct {
+	parent *llScope
+	names  map[string]bool       // every name this scope KNOWS, the unreadable ones included
+	binds  map[string][]ast.Expr // the right-hand sides it binds them to
+	env    map[string]string     // the names it resolves to exactly one distinct literal
+}
+
+// lookup walks out from the innermost scope. The first scope that KNOWS the
+// name answers, whether or not it can say what the name holds — that is what
+// shadowing means, and a parameter shadows its package's const of the same
+// name just as a local does.
+func (s *llScope) lookup(name string) (string, bool) {
+	for sc := s; sc != nil; sc = sc.parent {
+		if !sc.names[name] {
+			continue
 		}
+		lit, ok := sc.env[name]
+		return lit, ok
+	}
+	return "", false
+}
+
+// llBinder collects one scope's bindings and, separately, every name it
+// knows. The two are not the same set and the difference is this bead:
+// `names` is what stops a lookup falling through to an outer scope, and a
+// name with no readable literal belongs in it.
+type llBinder struct {
+	names map[string]bool
+	binds map[string][]ast.Expr
+}
+
+func newLLBinder() *llBinder {
+	return &llBinder{names: map[string]bool{}, binds: map[string][]ast.Expr{}}
+}
+
+// know records a name this scope declares and says nothing about its value.
+func (b *llBinder) know(name string) {
+	if name == "" || name == "_" {
+		return
+	}
+	b.names[name] = true
+}
+
+// bind records a name this scope declares together with the expression it is
+// bound to. A right-hand side that resolves to no string still KNOWS the
+// name: `log := calls(t, fake)` is the live shape and the whole point.
+func (b *llBinder) bind(name string, rhs ast.Expr) {
+	if name == "" || name == "_" {
+		return
+	}
+	b.names[name] = true
+	b.binds[name] = append(b.binds[name], rhs)
+}
+
+// scope closes a binder over its parent and runs the fixpoint, which is why a
+// scope is built only after the chain above it is already resolved: a
+// function-local `want := Prefix + "x"` reads the package's `Prefix` through
+// `s` itself, and every pass re-reads what the last one learned.
+func (b *llBinder) scope(parent *llScope) *llScope {
+	s := &llScope{parent: parent, names: b.names, binds: b.binds, env: map[string]string{}}
+	for pass := 0; pass < llStringPasses; pass++ {
 		next := map[string]string{}
-		for name, lits := range all {
+		for name, rhss := range s.binds {
+			var lits []string
+			for _, rhs := range rhss {
+				lit, ok := llStr(rhs, s)
+				if !ok {
+					continue
+				}
+				dup := false
+				for _, prev := range lits {
+					if prev == lit {
+						dup = true
+						break
+					}
+				}
+				if !dup {
+					lits = append(lits, lit)
+				}
+			}
 			if len(lits) == 1 {
 				next[name] = lits[0]
 			}
 		}
-		if llSameEnv(next, env) {
+		if llSameEnv(next, s.env) {
 			break
 		}
-		env = next
+		s.env = next
 	}
-	return env
+	return s
 }
 
-// llStringPasses bounds llStrings' fixpoint. Four is well past this package's
-// deepest live chain (CodexFleetFlags, two deep) and the loop stops early
-// when a pass learns nothing, so the bound only ever caps a pathological
-// tree.
+// llBindStmts collects the bindings a scope's own statements make, and stops
+// at a nested function: a name declared inside a closure belongs to that
+// closure's scope, which llFuncScope builds with this scope as its parent.
+//
+// Block scoping inside one function is NOT modelled, deliberately: a `want`
+// declared in an if-branch and a `want` declared in the else-branch are read
+// as one name bound twice, which resolves to nothing. Modelling blocks could
+// only ever take an assertion out of this census, which is the direction an
+// inclusion vocabulary does not go.
+func llBindStmts(b *llBinder, n ast.Node) {
+	ast.Inspect(n, func(x ast.Node) bool {
+		if x == nil {
+			return false
+		}
+		switch v := x.(type) {
+		case *ast.FuncLit, *ast.FuncDecl:
+			return false
+		case *ast.ValueSpec:
+			for i, name := range v.Names {
+				if i < len(v.Values) {
+					b.bind(name.Name, v.Values[i])
+					continue
+				}
+				b.know(name.Name)
+			}
+		case *ast.AssignStmt:
+			if len(v.Lhs) == len(v.Rhs) {
+				for i := range v.Lhs {
+					if id, ok := v.Lhs[i].(*ast.Ident); ok {
+						b.bind(id.Name, v.Rhs[i])
+					}
+				}
+				return true
+			}
+			// A multi-value assignment — `log, err := read(t)`. No single
+			// expression to read, and the names are still this scope's.
+			for _, l := range v.Lhs {
+				if id, ok := l.(*ast.Ident); ok {
+					b.know(id.Name)
+				}
+			}
+		case *ast.RangeStmt:
+			if id, ok := v.Key.(*ast.Ident); ok {
+				b.know(id.Name)
+			}
+			if id, ok := v.Value.(*ast.Ident); ok {
+				b.know(id.Name)
+			}
+		}
+		return true
+	})
+}
+
+// llPkgScope is the foot of every chain: the package's own `const` and `var`
+// declarations, across all its files, and nothing from inside a function
+// body. Reading those files in sorted order is what makes the resolution
+// deterministic.
+func llPkgScope(files map[string]*ast.File) *llScope {
+	b := newLLBinder()
+	for _, p := range cxaSorted(files) {
+		for _, d := range files[p].Decls {
+			gd, ok := d.(*ast.GenDecl)
+			if !ok {
+				continue // a FuncDecl's body is its own scope
+			}
+			for _, sp := range gd.Specs {
+				vs, ok := sp.(*ast.ValueSpec)
+				if !ok {
+					continue
+				}
+				for i, name := range vs.Names {
+					if i < len(vs.Values) {
+						b.bind(name.Name, vs.Values[i])
+						continue
+					}
+					b.know(name.Name)
+				}
+			}
+		}
+	}
+	return b.scope(nil)
+}
+
+// llFuncScope is one function's own scope over its parent's: the receiver,
+// the parameters and the results — none of which has a literal the reader can
+// read — plus every name the body binds outside a nested function.
+//
+// Type parameters are not collected. A type parameter is a type and cannot be
+// asserted text, so naming one `ClaudeFleetFlags` would shadow nothing this
+// reader looks at; it is named here so the omission is a decision rather than
+// a gap.
+func llFuncScope(fn ast.Node, parent *llScope) *llScope {
+	b := newLLBinder()
+	var ftype *ast.FuncType
+	var body *ast.BlockStmt
+	switch v := fn.(type) {
+	case *ast.FuncDecl:
+		ftype, body = v.Type, v.Body
+		if v.Recv != nil {
+			for _, f := range v.Recv.List {
+				for _, n := range f.Names {
+					b.know(n.Name)
+				}
+			}
+		}
+	case *ast.FuncLit:
+		ftype, body = v.Type, v.Body
+	default:
+		return b.scope(parent)
+	}
+	if ftype != nil {
+		for _, fl := range []*ast.FieldList{ftype.Params, ftype.Results} {
+			if fl == nil {
+				continue
+			}
+			for _, f := range fl.List {
+				for _, n := range f.Names {
+					b.know(n.Name)
+				}
+			}
+		}
+	}
+	if body != nil {
+		llBindStmts(b, body)
+	}
+	return b.scope(parent)
+}
+
+// llStringPasses bounds one scope's fixpoint. Four is well past this
+// package's deepest live chain (CodexFleetFlags, two deep) and the loop stops
+// early when a pass learns nothing, so the bound only ever caps a
+// pathological tree.
 const llStringPasses = 4
 
 // llSameEnv reports whether two resolutions agree, which is how the fixpoint
@@ -344,22 +548,24 @@ func llSameEnv(a, b map[string]string) bool {
 }
 
 // llStr resolves an expression to the whole string it names: a literal, a
-// name llStrings bound, or a `+` chain of those.
-func llStr(e ast.Expr, env map[string]string) (string, bool) {
+// name the scope chain binds to one literal, or a `+` chain of those.
+func llStr(e ast.Expr, sc *llScope) (string, bool) {
 	switch v := e.(type) {
 	case *ast.BasicLit:
 		return llLit(v)
 	case *ast.Ident:
-		s, ok := env[v.Name]
-		return s, ok
+		if sc == nil {
+			return "", false
+		}
+		return sc.lookup(v.Name)
 	case *ast.ParenExpr:
-		return llStr(v.X, env)
+		return llStr(v.X, sc)
 	case *ast.BinaryExpr:
 		if v.Op != token.ADD {
 			return "", false
 		}
-		l, lok := llStr(v.X, env)
-		r, rok := llStr(v.Y, env)
+		l, lok := llStr(v.X, sc)
+		r, rok := llStr(v.Y, sc)
 		if !lok || !rok {
 			return "", false
 		}
@@ -418,6 +624,14 @@ func llFlagTokens(s string) []string {
 // than carrying a list of it. It returns the runtime names it read beside
 // the markers, so the pin can floor both.
 //
+// IT TAKES THE PACKAGE SCOPE, the foot of the chain llScope documents, and
+// that is not a simplification. Every ident it resolves sits inside a
+// PACKAGE-LEVEL composite literal, and an ident there must resolve to a
+// package-level declaration or the package does not compile — so this
+// derivation was never reachable by the flat map's function-level half, and
+// ranger-base-nq49m changed nothing it reads. llPkgSites is the half that
+// resolves names inside function bodies.
+//
 // Five fields per runtime, and each is on the line for a different reason:
 //
 //   - Name — the CLI binary, which is the first word of every persona
@@ -426,8 +640,8 @@ func llFlagTokens(s string) []string {
 //   - Command — the template the line is rendered from. Its `-`flags, and
 //     the constants it concatenates: ClaudeFleetFlags, ClaudeStrictMCPFlag,
 //     CodexFleetFlags, GrokFleetFlags and GrokNoLeaderFlag all resolve
-//     through the package's const env, so their flags are in the vocabulary
-//     without being named here.
+//     through the package scope at the foot of the chain, so their flags are
+//     in the vocabulary without being named here.
 //   - Unattended — the flags a dispatched seat adds, asserted by name in
 //     four files.
 //   - ModelFlag — the printf form for `{model}`, with `%s` and anything
@@ -437,7 +651,7 @@ func llFlagTokens(s string) []string {
 //     template: `-s read-only`, `--allowedTools `, `--plugin-dir ` and
 //     three more are literals inside those bodies, and three of the five
 //     sites this bead fixed were found by one of them.
-func llRuntimeMarkers(files map[string]*ast.File, env map[string]string) (names []string, markers []llMarker) {
+func llRuntimeMarkers(files map[string]*ast.File, sc *llScope) (names []string, markers []llMarker) {
 	fns := llFuncDecls(files)
 	seen := map[string]bool{}
 	add := func(text, why string) {
@@ -455,20 +669,20 @@ func llRuntimeMarkers(files map[string]*ast.File, env map[string]string) (names 
 			}
 			for _, v := range vs.Values {
 				for _, el := range llCompositeElems(v) {
-					name, _ := llStr(llField(el, "Name"), env)
+					name, _ := llStr(llField(el, "Name"), sc)
 					if name == "" {
 						continue
 					}
 					names = append(names, name)
 					add(name+" ", "the `"+name+"` CLI binary, the first word of that runtime's Command template (builtinRuntimes, runtime.go)")
 					for _, field := range []string{"Command", "Unattended"} {
-						if s, ok := llStr(llField(el, field), env); ok {
+						if s, ok := llStr(llField(el, field), sc); ok {
 							for _, tok := range llFlagTokens(s) {
 								add(tok, "a flag in "+name+"'s `"+field+"` (builtinRuntimes, runtime.go)")
 							}
 						}
 					}
-					if s, ok := llStr(llField(el, "ModelFlag"), env); ok {
+					if s, ok := llStr(llField(el, "ModelFlag"), sc); ok {
 						if head, _, found := strings.Cut(s, "%s"); found {
 							if m, ok := llFlagMarker(head); ok {
 								add(m, "the head of "+name+"'s `ModelFlag` printf form, which is how {model} renders (builtinRuntimes, runtime.go)")
@@ -631,10 +845,16 @@ var llComparisons = map[token.Token]bool{
 //
 // The second half is why the reader can see
 // `"claude " + ClaudeStrictMCPFlag + " " + ClaudeFleetFlags`: the two
-// constants resolve through the package env, and a local bound to a
-// concatenation contributes the literal pieces of it even when the whole
-// does not resolve.
-func llAssertedText(e ast.Expr, env map[string]string, locals map[string][]string) []string {
+// constants resolve through the scope chain, whose foot is the package's own
+// declarations, and a local bound to a concatenation contributes the literal
+// pieces of it even when the whole does not resolve.
+//
+// The scope it is handed is the one the EXPRESSION sits in, so a name the
+// enclosing function declares — a parameter, a result, a local bound to a
+// call — resolves to what that function gives it or to nothing, and never to
+// whatever some other function in the package binds the same name to
+// (ranger-base-nq49m).
+func llAssertedText(e ast.Expr, sc *llScope, locals map[string][]string) []string {
 	var out []string
 	seen := map[string]bool{}
 	keep := func(s string) {
@@ -653,7 +873,9 @@ func llAssertedText(e ast.Expr, env map[string]string, locals map[string][]strin
 			return true
 		}
 		if id, ok := x.(*ast.Ident); ok {
-			keep(env[id.Name])
+			if lit, ok := sc.lookup(id.Name); ok {
+				keep(lit)
+			}
 			for _, s := range locals[id.Name] {
 				keep(s)
 			}
@@ -721,7 +943,16 @@ func llOneLine(e ast.Expr, fset *token.FileSet) string {
 // three times asserts on the launch line once, and the exemption key is the
 // same pair. The line reported is the first assertion, which is what an
 // author needs to find it.
-func llPkgSites(files map[string]*ast.File, fset *token.FileSet, env map[string]string, markers []llMarker) []llSite {
+//
+// THE SCOPE DESCENDS WITH THE WALK and the reader association does not, which
+// looks inconsistent and is two different questions (ranger-base-nq49m). A
+// name's VALUE is a question Go answers by scope, so the assertion walk
+// carries an llScope and enters each closure with a child of it. Which
+// READER a subject came from is a question about one test's straight-line
+// body — a `t.Run` closure asserting on the `log` its enclosing function
+// bound is the live shape — so `binds` and `locals` stay per top-level
+// function, which is also what makes the exemption key (file, function).
+func llPkgSites(files map[string]*ast.File, fset *token.FileSet, pkg *llScope, markers []llMarker) []llSite {
 	var out []llSite
 	for _, p := range cxaSorted(files) {
 		if !strings.HasSuffix(p, "_test.go") {
@@ -775,49 +1006,63 @@ func llPkgSites(files map[string]*ast.File, fset *token.FileSet, env map[string]
 					code[reader] = llOneLine(where, fset)
 				}
 			}
-			ast.Inspect(fn.Body, func(n ast.Node) bool {
-				var operands []ast.Expr
-				switch v := n.(type) {
-				case *ast.CallExpr:
-					if llIsMessageCall(v) {
+			var walk func(n ast.Node, sc *llScope)
+			walk = func(n ast.Node, sc *llScope) {
+				ast.Inspect(n, func(n ast.Node) bool {
+					if n == nil {
 						return false
 					}
-					operands = v.Args
-				case *ast.BinaryExpr:
-					if !llComparisons[v.Op] {
+					// A closure's own names are its own: it is walked with a
+					// scope of its own over this one, which is the chain
+					// llScope documents.
+					if fl, ok := n.(*ast.FuncLit); ok {
+						walk(fl.Body, llFuncScope(fl, sc))
+						return false
+					}
+					var operands []ast.Expr
+					switch v := n.(type) {
+					case *ast.CallExpr:
+						if llIsMessageCall(v) {
+							return false
+						}
+						operands = v.Args
+					case *ast.BinaryExpr:
+						if !llComparisons[v.Op] {
+							return true
+						}
+						operands = []ast.Expr{v.X, v.Y}
+					default:
 						return true
 					}
-					operands = []ast.Expr{v.X, v.Y}
-				default:
-					return true
-				}
-				for i, subj := range operands {
-					readers := llReadersIn(subj, binds)
-					if len(readers) == 0 {
-						continue
-					}
-					var found []string
-					for j, other := range operands {
-						if i == j {
+					for i, subj := range operands {
+						readers := llReadersIn(subj, binds)
+						if len(readers) == 0 {
 							continue
 						}
-						for _, text := range llAssertedText(other, env, locals) {
-							for _, m := range markers {
-								if strings.Contains(text, m.Text) {
-									found = append(found, m.Text)
+						var found []string
+						for j, other := range operands {
+							if i == j {
+								continue
+							}
+							for _, text := range llAssertedText(other, sc, locals) {
+								for _, m := range markers {
+									if strings.Contains(text, m.Text) {
+										found = append(found, m.Text)
+									}
 								}
 							}
 						}
+						if len(found) == 0 {
+							continue
+						}
+						for _, reader := range readers {
+							record(reader, fset.Position(n.Pos()).Line, n.(ast.Expr), found)
+						}
 					}
-					if len(found) == 0 {
-						continue
-					}
-					for _, reader := range readers {
-						record(reader, fset.Position(n.Pos()).Line, n.(ast.Expr), found)
-					}
-				}
-				return true
-			})
+					return true
+				})
+			}
+			walk(fn.Body, llFuncScope(fn, pkg))
 			for _, reader := range cxaSorted(hits) {
 				out = append(out, llSite{
 					File:    filepath.ToSlash(p),
@@ -963,14 +1208,14 @@ func TestQAEveryLaunchLineAssertionReadsBothPlacesTheLineLandsIn(t *testing.T) {
 	// launch-line pin uses the safe reader is satisfied by a census that
 	// found none, and a census that found none is silent about it. The file
 	// floor sits well under the live count (885 .go files, MEASURED
-	// 2026-11-14) so an ordinary landing does not move it; the SITES floor at
-	// the foot of this function is exact.
+	// 2026-11-14; 1032, MEASURED 2026-12-27) so an ordinary landing does not
+	// move it; the SITES floor at the foot of this function is exact.
 	if len(files) < 600 {
-		t.Fatalf("the read found %d .go file(s) in %s — the reader is broken, not the tree (885, MEASURED 2026-11-14)", len(files), dir)
+		t.Fatalf("the read found %d .go file(s) in %s — the reader is broken, not the tree (885, MEASURED 2026-11-14; 1032, MEASURED 2026-12-27)", len(files), dir)
 	}
-	env := llStrings(files)
+	pkg := llPkgScope(files)
 
-	names, derived := llRuntimeMarkers(files, env)
+	names, derived := llRuntimeMarkers(files, pkg)
 	// The derived half is the one that must keep growing with the tree, so
 	// its floors are over what it READ rather than over what it produced: a
 	// derivation that stopped finding builtinRuntimes, or stopped following
@@ -979,7 +1224,7 @@ func TestQAEveryLaunchLineAssertionReadsBothPlacesTheLineLandsIn(t *testing.T) {
 		t.Fatalf("the derivation read %v out of builtinRuntimes — fewer than the three built-ins that have shipped since ADR 0017, so the launch-line vocabulary is keyed on almost nothing", names)
 	}
 	if len(derived) < 15 {
-		t.Fatalf("the derivation produced %d marker(s) over runtimes %v, want at least 15 (23, MEASURED 2026-11-14)\n"+
+		t.Fatalf("the derivation produced %d marker(s) over runtimes %v, want at least 15 (22, MEASURED 2026-12-27; 23 on 2026-11-14, the one that left being `--add-dir`, which ranger-base-hgcmw took off claude's Command template)\n"+
 			"Every one is read out of internal/posse/runtime.go: a Command or Unattended flag, a ModelFlag head, or a `-`flag literal in a Realize or Skills body. A collapse here does not red the census — it empties it.", len(derived), names)
 	}
 	markers := append(append([]llMarker(nil), llListedMarkers...), derived...)
@@ -996,7 +1241,7 @@ func TestQAEveryLaunchLineAssertionReadsBothPlacesTheLineLandsIn(t *testing.T) {
 	}
 	seenExempt := map[exemptKey]bool{}
 
-	sites := llPkgSites(files, fset, env, markers)
+	sites := llPkgSites(files, fset, pkg, markers)
 	for _, s := range sites {
 		k := exemptKey{s.File, s.Func}
 		if reason, ok := exempt[k]; ok {
@@ -1036,6 +1281,12 @@ func TestQAEveryLaunchLineAssertionReadsBothPlacesTheLineLandsIn(t *testing.T) {
 	}
 	t.Logf("in-scope launch-line assertions: %d (%d through %s, %d through %s), over %d .go files, %d derived markers over runtimes %v and %d listed",
 		len(sites), safe, llSafeReader, raw, llRawReader, len(files), len(derived), names, len(llListedMarkers))
+	// The foot of the scope chain, logged so a -v run re-measures it: the
+	// flat map this replaced held 1197 entries over the same tree, against
+	// 858 resolved here out of 1656 package-level names known (MEASURED
+	// 2026-12-27). The difference is the function-level half that is now
+	// each function's own, and it moved no site — see llScope.
+	t.Logf("package scope: %d of %d known names resolve to one literal", len(pkg.env), len(pkg.names))
 	t.Logf("derived markers: %v", llMarkerTexts(derived))
 	for _, s := range sites {
 		t.Logf("  %s %s in %s — %s", s.At(), s.Reader, s.Func, strings.Join(s.Markers, " "))
@@ -1196,8 +1447,8 @@ func TestQATheLaunchLineAssertionCensusCanStillSayNo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env := llStrings(files)
-	names, derived := llRuntimeMarkers(files, env)
+	pkg := llPkgScope(files)
+	names, derived := llRuntimeMarkers(files, pkg)
 	if got := strings.Join(names, ","); got != "nano,vim" {
 		t.Errorf("the derivation read runtimes %q out of the fixture's builtinRuntimes, want nano,vim — the half of the vocabulary that has to grow with the tree is not being read out of the source", got)
 	}
@@ -1228,7 +1479,7 @@ func TestQATheLaunchLineAssertionCensusCanStillSayNo(t *testing.T) {
 	}
 
 	markers := append(append([]llMarker(nil), llListedMarkers...), derived...)
-	sites := llPkgSites(files, fset, env, markers)
+	sites := llPkgSites(files, fset, pkg, markers)
 	type seen struct {
 		line   int
 		reader string
@@ -1294,11 +1545,11 @@ func TestQATheLaunchLineAssertionCensusCanStillSayNo(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	env = llStrings(files)
-	_, derived = llRuntimeMarkers(files, env)
+	pkg = llPkgScope(files)
+	_, derived = llRuntimeMarkers(files, pkg)
 	markers = append(append([]llMarker(nil), llListedMarkers...), derived...)
 	var rebound []seen
-	for _, s := range llPkgSites(files, fset, env, markers) {
+	for _, s := range llPkgSites(files, fset, pkg, markers) {
 		if strings.HasSuffix(s.File, "rebind_test.go") {
 			rebound = append(rebound, seen{s.Line, s.Reader})
 		}
@@ -1307,6 +1558,129 @@ func TestQATheLaunchLineAssertionCensusCanStillSayNo(t *testing.T) {
 	if fmt.Sprint(rebound) != fmt.Sprint(wantRebound) {
 		t.Errorf("over a rebound subject the census found\n  %v\nwant\n  %v\n"+
 			"Line 5 asserts on `got` while it holds launchLog's result and line 9 after it was reassigned from calls — a reader keyed on the name alone resolves both to the LAST binding and blames `calls` for the assertion that got it right, which is what it did to internal/posse/herdr_test.go's TestPersonaLaunchRuntime. And launchLog's own declaration must contribute nothing: its body reads `calls` and installs the `GATES ` marker, so a census that did not skip the readers' own declarations reported the helper it exists to recommend.", rebound, wantRebound)
+	}
+
+	// ─── and ranger-base-nq49m's own defect, PLANTED ─────────────────────────
+	//
+	// THE TREE ARM DOES NOT CATCH A REVERT OF THE SCOPE CHAIN. MEASURED
+	// 2026-12-27 (linux, this box, at 2fd8c15f): the live census is
+	// byte-identical across the fix — 21 sites, the same files, lines,
+	// readers, functions and markers — because the two names the flat map
+	// got wrong in internal/posse (`Build` and `mark`) are consulted by no
+	// assertion, and the llSites floor is one-directional anyway. So the
+	// whole of what holds this fix is planted here, and it is planted in
+	// BOTH directions, because a flat package-wide map errs both ways and
+	// this pin's live exposure was to the quieter one.
+	//
+	// Lines 30 and 38 are the DROP, which is what the live tree had: one
+	// `wantFlag` bound to a marker in its own function and another bound to
+	// something else in another function. The flat map saw one name bound to
+	// two literals, resolved it to NOTHING, and line 30 fell out of an
+	// inclusion census in silence. Lines 15 and 22 are the FALSE RESOLVE,
+	// which is what bit temproot next door (ranger-base-yq5bx): a local
+	// bound to a call, and a PARAMETER, each inheriting a package const of
+	// its own name that it shadows.
+	//
+	// Line 7 is the reading the flatness was load-bearing for and the only
+	// one — a test file's assertion resolving a const declared in a non-test
+	// file of the same package, which is `ClaudeFleetFlags` in runtime.go
+	// named in four test files. It is the package scope at the foot of the
+	// chain, and it must stay IN. Line 30 beside it is why the fix is a
+	// chain and not "score any function-declared name unreadable": a
+	// function's own const must still resolve, and that is a live shape too.
+	//
+	// Like the rest of this fixture, the file is PARSED and never compiled,
+	// so `fake` and `probeWant` are undeclared here exactly as they are
+	// above.
+	write("scope_test.go",
+		"package probe",
+		``,
+		"const ScopeFleetFlags = `--append-system-prompt `",
+		``,
+		"func TestScopeThroughAPackageConstInAnotherFile(t *testing.T) {",
+		"	log := calls(t, fake)",
+		"	if !strings.Contains(log, ScopeFleetFlags) {", // 7  IN: the foot of the chain
+		"		t.Errorf(\"no\")",
+		"	}",
+		"}",
+		``,
+		"func TestScopeALocalBoundToACallIsNotThatConst(t *testing.T) {",
+		"	ScopeFleetFlags := probeWant(t)",
+		"	log := calls(t, fake)",
+		"	if !strings.Contains(log, ScopeFleetFlags) {", // 15 OUT: shadowed, and unreadable
+		"		t.Errorf(\"no\")",
+		"	}",
+		"}",
+		``,
+		"func scopeHelperAssertsOnItsParameter(t *testing.T, ScopeFleetFlags string) {",
+		"	log := calls(t, fake)",
+		"	if !strings.Contains(log, ScopeFleetFlags) {", // 22 OUT: a parameter is not that const
+		"		t.Errorf(\"no\")",
+		"	}",
+		"}",
+		``,
+		"func TestScopeAFunctionLocalConstStillResolves(t *testing.T) {",
+		"	const wantFlag = \"--plugin-dir\"",
+		"	log := calls(t, fake)",
+		"	if !strings.Contains(log, wantFlag) {", // 30 IN: its own scope reads it
+		"		t.Errorf(\"no\")",
+		"	}",
+		"}",
+		``,
+		"func TestScopeAnotherFunctionsWantFlag(t *testing.T) {",
+		"	wantFlag := \"nothing a launch line has ever carried\"",
+		"	log := calls(t, fake)",
+		"	if !strings.Contains(log, wantFlag) {", // 38 OUT: its own scope, its own literal
+		"		t.Errorf(\"no\")",
+		"	}",
+		"}",
+		``,
+		// And the two closure readings, which are the same claim one scope
+		// deeper. Both are spelled as a `const` on purpose: a `:=` inside a
+		// closure lands in llPkgSites' function-wide `locals` map, which is
+		// the looseness llScope's comment names as still flat, and a fixture
+		// case that `locals` scores in would prove nothing about the chain.
+		"func TestScopeAClosureReadsItsOwn(t *testing.T) {",
+		"	log := calls(t, fake)",
+		"	t.Run(\"inner\", func(t *testing.T) {",
+		"		const wantInner = \"--nanorules \"",
+		"		if !strings.Contains(log, wantInner) {", // 47 IN: the closure's own const
+		"			t.Errorf(\"no\")",
+		"		}",
+		"	})",
+		"}",
+		``,
+		"func TestScopeAClosureConstDoesNotEscape(t *testing.T) {",
+		"	log := calls(t, fake)",
+		"	t.Run(\"inner\", func(t *testing.T) {",
+		"		const escaped = \"--nanoflag\"",
+		"		_ = escaped",
+		"	})",
+		"	if !strings.Contains(log, escaped) {", // 59 OUT: that const is the closure's
+		"		t.Errorf(\"no\")",
+		"	}",
+		"}",
+	)
+	files, fset, err = llParsePkg(dir)
+	if err != nil {
+		t.Fatal(err)
+	}
+	pkg = llPkgScope(files)
+	_, derived = llRuntimeMarkers(files, pkg)
+	markers = append(append([]llMarker(nil), llListedMarkers...), derived...)
+	var scoped []seen
+	for _, s := range llPkgSites(files, fset, pkg, markers) {
+		if strings.HasSuffix(s.File, "scope_test.go") {
+			scoped = append(scoped, seen{s.Line, s.Reader})
+		}
+	}
+	wantScoped := []seen{{7, llRawReader}, {30, llRawReader}, {47, llRawReader}}
+	if fmt.Sprint(scoped) != fmt.Sprint(wantScoped) {
+		t.Errorf("over names the package and its functions both bind, the census found\n  %v\nwant\n  %v\n"+
+			"IN: line 7, a marker reached through a package const declared in another file of the package — the one reading a flat map was load-bearing for, and the foot of the scope chain; and line 30, a marker reached through a const the asserting function declares ITSELF, which a fix that scored every function-declared name unreadable would have taken out with the defect.\n"+
+			"IN: line 47, a marker reached through a const the asserting CLOSURE declares, which the enclosing function's scope cannot see and which is read only because the walk enters each closure with a scope of its own.\n"+
+			"OUT: line 15, a local bound to a CALL that shadows that package const; line 22, a PARAMETER of the same name; line 38, another function's `wantFlag`, bound to text no launch line carries; and line 59, a const a closure declares, asserted on in the enclosing function, which no scope on that function's chain binds.\n"+
+			"If 30 is missing, the reader is resolving a name against the whole package again and `wantFlag`'s two bindings have cancelled each other out — the DROP, which is what the live tree had (`Build` and `mark` in internal/posse, MEASURED 2026-12-27) and which costs an inclusion census a site in silence. If 15 or 22 is present, a function-level name is inheriting a literal from a scope that does not own it — the FALSE RESOLVE, which is what ranger-base-yq5bx found next door in temproot_qa_test.go, where it put a temp-root parent the code did not have into a diagnostic.", scoped, wantScoped)
 	}
 }
 
