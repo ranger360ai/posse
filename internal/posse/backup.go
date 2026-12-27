@@ -625,11 +625,18 @@ func (a *App) stageBackup(out io.Writer, stage, queue, store string, at time.Tim
 	// backup: the db and the projections are still the store of record, and
 	// a freshly cut queue is exactly the state an operator most wants a
 	// first archive of. Said out loud, never silent.
+	//
+	// MEMORY-BOUNDED since ranger-base-gmovs: unbounded, the same call hit
+	// 7.8 GB RSS on this instance and starved the box it was backing up.
+	// gitArchivePackBounds (githang.go) is why, what the pair is sized off,
+	// and why it is `-c` on this child rather than config in a repo posse
+	// does not own.
 	if head, err := git(queue, "rev-parse", "HEAD"); err != nil {
 		fmt.Fprintf(out, "  no commits in %s yet — the archive carries the store without a journal\n", AbbrevHome(queue))
 	} else {
 		man.QueueHead = strings.TrimSpace(head)
-		if _, err := git(queue, "bundle", "create", filepath.Join(qstage, "queue.bundle"), "--all"); err != nil {
+		bundle := append(gitArchivePackBounds(), "bundle", "create", filepath.Join(qstage, "queue.bundle"), "--all")
+		if _, err := git(queue, bundle...); err != nil {
 			return man, err
 		}
 	}

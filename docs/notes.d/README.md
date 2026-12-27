@@ -21,6 +21,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-kwzh4](ranger-base-kwzh4.md) — The credential gate's isolated read still took the launcher's own git config — 2026-12-27
 - [ranger-base-i9fwr](ranger-base-i9fwr.md) — The cage image's bd was the fleet pin's fifth spelling, and the bump missed it — 2026-12-27
 - [ranger-base-grqp5](ranger-base-grqp5.md) — Dispatch's label reads go through the type too (ranger-base-grqp5) — 2026-12-27
+- [ranger-base-gmovs](ranger-base-gmovs.md) — ranger-base-gmovs — the archive verb's memory, and why auto-gc never fired — 2026-12-27
 - [ranger-base-fejz6](ranger-base-fejz6.md) — ranger-base-fejz6 — the push scan excludes what the destination advertises, and the regen operand is pinned — 2026-12-27
 - [ranger-base-ckfau](ranger-base-ckfau.md) — The credential gate's merge read ran the repo's merge drivers — 2026-12-27
 - [ranger-base-c9a6b](ranger-base-c9a6b.md) — A routed label is a type now, not a table entry (ranger-base-c9a6b) — 2026-12-27

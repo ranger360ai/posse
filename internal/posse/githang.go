@@ -124,6 +124,102 @@ const GitHookTimeout = BdTimeout + 2*time.Minute
 // caller.
 const GitArchiveTimeout = 30 * time.Minute
 
+// ─── the archive verb's MEMORY (ranger-base-gmovs) ───────────────────────────
+//
+// GitArchiveTimeout bounds how long `git bundle` may take. Nothing bounded
+// how much MEMORY it took, and on this instance that is what actually stopped
+// the box: MEASURED 2026-12-27 17:30Z, the dispatch loop's daily backup ran
+// `bundle create --all` over the queue repo and its pack-objects child
+// reached 7.8 GB RSS. Beside two crew suites at ~6.5 GB each, available
+// memory fell to 0.3-0.7 GB of 27, zram took 12 GB of swap, and the runtime
+// reaped background shells for memory pressure twice that day. The deadline
+// was never blown — the bundle SUCCEEDED, and the cost landed on every other
+// process on the box.
+//
+// WHY THE DEFAULTS DO THAT, and why it is the same property GitArchiveTimeout
+// is written about. pack-objects deltifies inside a sliding window: it takes
+// `pack.window` objects at a time (default 10), holds each one INFLATED while
+// it tries deltas, and runs `pack.threads` of those windows at once —
+// defaulting to one per core, which is 16 here. `pack.windowMemory` is what
+// caps a window, and its default is 0, meaning no cap at all. So the ceiling
+// is set by the objects themselves: the queue repo's store of record is a
+// ~40 MB JSONL rewritten whole on every snapshot commit, and 16 x 10 x a
+// ~17 MB loose blob is the 7.8 GB, with pack-objects' own overhead on top.
+// A repo whose objects are source files never shows this; a repo whose
+// objects are one large file's successive versions shows it on the first
+// backup after the store gets big, which is exactly the growth
+// GitArchiveTimeout's own comment says this verb scales with.
+//
+// MEASURED 2026-12-27, this box (linux 7.2.15, git 2.56.0, 16 cores, 27 GB),
+// over that same object graph — 2,979 loose objects, 12.5 GB, 2,240 commits:
+// `pack.windowMemory=256m pack.threads=2` repacked the whole of it in 88s at
+// a peak of 790 MB RSS across the process tree, to a 141 MB pack. So the
+// bound costs a factor of 10 in memory against the default and buys back
+// nothing a backup cares about — the bundle it writes is byte-for-byte a
+// bundle, just built in a window that fits beside other work.
+//
+// AND THE HONEST READING OF WHAT THIS BOUND IS FOR, measured the same day
+// over the repacked store: bounded and unbounded came back IDENTICAL — 121 MB
+// peak RSS, under a second, and `cmp` says the two bundles are the same
+// bytes. Against a store that is already packed, pack-objects reuses the
+// deltas it finds and never opens a window at all, so neither value is
+// reached. The 7.8 GB was not the bundle being expensive; it was the bundle
+// meeting 12.5 GB of undeltified blobs. KEEPING THE STORE PACKED IS THE FIX
+// AND THIS IS THE INSURANCE — it costs nothing on a healthy store and caps
+// the damage on a store that has drifted, which is every fresh instance
+// before its first gc, and this instance for the seven weeks nobody noticed.
+//
+// THE TWO VALUES ARE ONE BUDGET AND HAVE TO BE READ AS ONE. windowMemory
+// alone is a PER-THREAD cap, so 256m against the default thread count is
+// still 4 GB on this box and would be 32 GB on a 128-core one — the bound
+// that looks sufficient is the one that scales with the machine. Capping
+// threads alone leaves each window unbounded and sized by the blob. The pair
+// is a ceiling of roughly 512 MB of window plus overhead on ANY host, which
+// is the whole point: posse runs its backup beside seats it does not want to
+// starve, and a ceiling that moves with the core count is not a ceiling.
+//
+// Threads at 2 and not 1 because the measurement above is of 2 and 88s is
+// already slower than the 150.8s/12.5 GB this verb was last priced at; a
+// serial window would make the archive tier's deadline the next thing to
+// re-measure, which is the trap GitArchiveTimeout's comment names.
+//
+// This is a bound on posse's OWN child and nothing else, and the other half
+// is not posse's to install. Keeping the store packed is the repo's
+// `gc.auto`, and on a store of few, huge objects the stock value never fires:
+// MEASURED 2026-12-27 in scratch repos on this box, git 2.56.0, the decision
+// is `count(.git/objects/17) > ceil(gc.auto/256)` with no byte term in it
+// anywhere — 10 entries against a threshold of 27 DECLINED, 10 against 1 RAN,
+// and a positive control of 45 against 27 RAN. The queue repo sat at 13
+// entries against 27 for seven weeks and git was right every time. So an
+// operator's queue repo wants `gc.auto` lowered as well, which is a key in a
+// config file posse does not own; ranger-base-gmovs carries what was set on
+// this instance and why.
+const (
+	gitArchiveWindowMemory = "256m"
+	gitArchivePackThreads  = "2"
+)
+
+// gitArchivePackBounds is the pair above as git global options, fresh each
+// call so no caller can scribble on another's.
+//
+// They are `-c` options on the one child and not repo config, because posse
+// does not own `queue_repo:`'s `.git/config` — an operator does, the repo is
+// named by config and may be shared, and a tool that writes another repo's
+// config to protect itself has changed something it was not asked about. As
+// `-c` the bound travels with posse: it holds on a queue repo configured by
+// nobody, which is every fresh instance.
+//
+// gitVerbPair already walks past `-c` and its value (gitGlobalValueOpts), so
+// prefixing these keeps the verb resolving to `bundle` and keeps the call on
+// the archive deadline tier. githang_qa_test.go reads that pairing rather
+// than trusting this sentence.
+func gitArchivePackBounds() []string {
+	return []string{
+		"-c", "pack.windowMemory=" + gitArchiveWindowMemory,
+		"-c", "pack.threads=" + gitArchivePackThreads,
+	}
+}
+
 // gitKillGrace is how long a TERMed git has to exit before it is killed, and
 // how long os/exec keeps waiting on pipes a descendant still holds.
 //

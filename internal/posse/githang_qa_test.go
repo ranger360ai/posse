@@ -200,6 +200,13 @@ func TestQAGitDeadlineIsSizedByTheCall(t *testing.T) {
 		{[]string{"-c", "commit.gpgsign=false", "rev-parse", "HEAD"}, GitTimeout, "and the value is not read as a verb even when it looks like one"},
 		{[]string{"-C", "worktree", "rev-parse", "HEAD"}, GitTimeout, "nor is it read as the hooked verb it spells"},
 		{[]string{"-c", "x=y", "worktree", "add", "/p"}, GitHookTimeout, "and the SECOND word survives the option walk as well"},
+		// ranger-base-gmovs: the memory bound is two `-c` pairs PREFIXED to
+		// the bundle argv, so the option walk is now load-bearing for the
+		// one verb whose deadline is measured in minutes. If it ever read
+		// `pack.windowMemory=256m` as the verb, the daily backup would drop
+		// from the 30m tier to the 2m one and a bundle doing its job would
+		// be reported as a hung git on a repo nobody had read.
+		{append(gitArchivePackBounds(), "bundle", "create", "/tmp/x", "--all"), GitArchiveTimeout, "the archive verb keeps its tier through its own memory bound"},
 	} {
 		if got := gitDeadline(c.args); got != c.want {
 			t.Errorf("git %s got %s, want %s — %s", strings.Join(c.args, " "), got, c.want, c.why)
