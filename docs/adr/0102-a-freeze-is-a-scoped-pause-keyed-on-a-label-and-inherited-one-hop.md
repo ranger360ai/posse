@@ -2,9 +2,10 @@
 
 *Status: accepted 2026-12-26 (ranger-base-3ye0z) · owner: architect · extends
 ADR 0029 §3 (PAUSE) with a scoped form; D1-D2 landed 2026-12-26
-(ranger-base-miei8) and D3 with D5's gate the same day (ranger-base-6moz5), so
-a freeze is a stop. D4 and D5's governance half are the beads named under
-Lineage*
+(ranger-base-miei8), D3 with D5's gate the same day (ranger-base-6moz5), so a
+freeze is a stop, and D4 the same day (ranger-base-wpiwa), so the chain the
+incident ran through is covered end to end. D5's governance half is the bead
+named under Lineage*
 
 ## Context
 
@@ -145,6 +146,50 @@ frozen source, then the verify bead posse files, then the finding a seat
 files. verify-after still files the verify bead. Filing is not spend, and a
 thaw releases verification that was held, not verification that was lost.
 
+*Realized 2026-12-26 (ranger-base-wpiwa), `internal/posse/verifyafter.go` —
+`verifyRoundGroups` partitioning on (round, frozen set) and `fileVerifyBead`
+appending the set, with `FreezeScope.FrozenLabels` as the one reading.* Three
+things the paragraph implies and does not say, all settled here.
+
+The key is the SET and not a label. Two freezes in force make three scopes out
+of two labels — A, B, and both — and a close under both shares a bead only
+with another close under both, because a bead labelled A and B is held by a
+thaw of neither until both are lifted. The set is rendered in `ReadFreezes`'
+order rather than the bead's, for D3's own reason one level up: a group is a
+rendering, and two renderings of one shop must not disagree about which group
+a close is in.
+
+It reads the close's OWN labels and not D3's predicate, which is what "a close
+that carries a frozen label" says and also what the chain needs. A verify bead
+filed from a frozen close is ALREADY frozen by one hop; what it is not is
+labelled, and the next hop is where that costs — the verifier's finding is
+filed `discovered-from:<verify bead>`, so without D4 it sits two hops from the
+labelled close and D3 is one hop, never transitive. D4 is therefore not
+belt-and-braces over D3: it is the link, and the grouping exists because a
+batch mixing a frozen close with an unfrozen one could carry the label no way
+round — labelling it freezes the unfrozen close's verification, not labelling
+it breaks the chain. Reading `FrozenBy` here instead would also put a `bd list
+--all --json` inside the launcher lock verify-after holds, which D5 prices for
+the fire loop and not for this.
+
+**The residual is one generation further down, and it is accepted here rather
+than left to be found.** A FINDING is frozen by inheritance and carries no
+label of its own, so when a seat that was already running closes it,
+verify-after sees a close with no frozen label and the verify bead for THAT
+close is neither labelled nor frozen. It is the Consequences section's "seats
+already running keep running" read one hop later, and the cost is one more hop
+before a human sees the stop, not a seat hired — the finding's own fix was
+already frozen when it was filed. The gentler half of D5 applies: nothing
+latches, and a label added by hand to any bead in that chain restores it for
+every bead below.
+
+Two surfaces say so where they already said something, and neither says
+anything on a pass that froze nothing: the held-partial-batch line names the
+freeze, because each group holds its own tail and two groups would otherwise
+print one repo's line twice, and the filed line carries a clause naming the
+stop the new bead was born under. `docs/notes.d/ranger-base-wpiwa.md` has the
+mutation check.
+
 **D5 — The gate stands where PAUSE's does, and the shop still sees what it
 holds.** The predicate is checked in `Dispatcher.Run`'s fire loop beside the
 question skip, and in `LaunchBead`. Each frozen label prints one summary line
@@ -283,8 +328,11 @@ a member the hand table had missed, the `tier_by_label:` config arm.
 - **Not caught (residuals, accepted):** a bead in frozen scope filed from
   scratch, with no label and no frozen parent. A finding whose
   `discovered-from` edge bd dropped (ADR 0073). A verify bead filed before the
-  freeze that mixes scope, which is left to the arming judgment. Each of these
-  is smaller than what the hand sweep has to catch today.
+  freeze that mixes scope, which is left to the arming judgment. And, since
+  D4 landed, the verify bead for a close that was frozen only by INHERITANCE
+  — a finding carries no label of its own, so when a seat already running
+  closes it, verify-after has no label to copy (D4's Realized note). Each of
+  these is smaller than what the hand sweep has to catch today.
 
 ## Exit hatches
 
@@ -330,5 +378,6 @@ gate. The labels it leaves are ordinary labels. It holds no state hostage.
 | 2026-12-26 | ranger-base-3ye0z | written; implementation beads cut as listed in that bead's closing comment |
 | 2026-12-26 | ranger-base-miei8 | D1-D2 implemented (`internal/posse/freeze.go`, `posse freeze` / `posse thaw`, `stopClause` factored out of `PauseClause`), with D1's open-bead count deferred to ranger-base-6moz5 and D2's "any agent" read to include the coordinator — see both Realized notes; docs/notes.d/ranger-base-miei8.md has the mutation check |
 | 2026-12-26 | ranger-base-6moz5 | D3 and D5's GATE implemented (`internal/posse/freezegate.go`, `Bd.Lineage`, the fire loop above §5's class deferral, `LaunchBead`'s refusal), D1's deferred count landed with it, and D3's "a parent cannot be read" realized as the three unresolved readings — see both Realized notes; docs/notes.d/ranger-base-6moz5.md has the mutation check |
+| 2026-12-26 | ranger-base-wpiwa | D4 implemented (`verifyRoundGroups` partitions on the frozen SET beside the round, `fileVerifyBead` appends it, `FreezeScope.FrozenLabels` is the one reading) — see the Realized note for why it reads the close's own labels and not D3's predicate, and for the one-generation residual it accepts; docs/notes.d/ranger-base-wpiwa.md has the mutation check |
 | 2026-12-26 | ranger-base-73hl5 | D6 added on the operator's repo-label ruling: the label's spelling and its `-repo` exception, scope labels as D2's predicate run the other way round (D6a), verify-after grouping by scope set (D6b, which generalises D4), and the work prompt rendering scope labels into each `bd create` it teaches (D6c); the AGENTS.md filing rule landed with it |
 | 2026-12-26 | ranger-base-u376z | D2/D6a membership residual decided by ADR 0103 (labels read back are `Route` values built only by registered arms; the pin makes `BeadLabels` the boundary); the hand table was found missing the `tier_by_label:` arm |
