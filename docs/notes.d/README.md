@@ -11,6 +11,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-yq5bx](ranger-base-yq5bx.md) — ranger-base-yq5bx — the temp-root census reads a name in its own scope — 2026-12-27
 - [ranger-base-x6t0h](ranger-base-x6t0h.md) — ranger-base-x6t0h — the replay arm's re-read names the commits this pass made — 2026-12-27
 - [ranger-base-x15fs](ranger-base-x15fs.md) — The twelfth delegated `posse upgrade`: the first range whose judge could not name one of its rows, and the pre-flight that settled it in four seconds (ranger-base-x15fs) — 2026-12-27
+- [ranger-base-vf2kc](ranger-base-vf2kc.md) — ranger-base-vf2kc — the integrity check a hand-run gc dropped, and the hour the store can go unpacked — 2026-12-27
 - [ranger-base-vd9w9](ranger-base-vd9w9.md) — ranger-base-vd9w9 — the seat census keyed on a number the kernel hands back — 2026-12-27
 - [ranger-base-ussk1](ranger-base-ussk1.md) — ranger-base-ussk1 — the member-set abstention pin reads per path now — 2026-12-27
 - [ranger-base-ty6di](ranger-base-ty6di.md) — ranger-base-ty6di — the replay is handed the commit it replays — 2026-12-27
