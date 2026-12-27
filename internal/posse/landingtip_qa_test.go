@@ -53,6 +53,12 @@ package posse
 //     compare that refuses it — the distance-worded refusals keep their
 //     fixture in mergeBlockedCases, which asserts the sentence and not which
 //     operand failed.
+//   - arms 8 and 9 are that same pair on the REPLAY arm (ranger-base-x6t0h,
+//     hpinu's residual), where the re-read has two commits it may be at —
+//     the reproduction's, or the tip the rebase left when there was nothing
+//     to reproduce — and until that bead it was checked against neither. Arm
+//     5 cannot stand in for them: it asserts the merge takes a local sha and
+//     cannot see what that sha was checked against.
 
 import (
 	"go/ast"
@@ -379,5 +385,81 @@ func TestQALandingTipRefusesAnotherCommitTheSameDistancePastTheReadTip(t *testin
 		if !strings.Contains(why, want) {
 			t.Errorf("the refusal does not name %s, so a reader cannot tell which commit the branch is at and which one this pass made: %s", want, why)
 		}
+	}
+}
+
+// 8. THE REPLAY ARM'S ACCEPT (ranger-base-x6t0h). The re-read there has two
+// commits it may be at and never both, so both have to be taken or ordinary
+// landings stop: a replay that reproduced nothing must be taken at the tip the
+// rebase left, and one that reproduced an index must be taken at the commit
+// that reproduction made. The refusal arm is below; the sentence is driven by
+// mergeBlockedCases.
+func TestQALandingTipTakesTheReplaysOwnTipAndItsReproduction(t *testing.T) {
+	t.Parallel()
+	_, repo, tr := wtTreeWithWork(t)
+	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+	made := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "landing: regenerate the index")
+
+	// Nothing reproduced: the tip the rebase left is the one this pass made.
+	if why := replayTipRefusal(tr, tip, tip, ""); why != "" {
+		t.Errorf("a branch standing where the replay left it, with nothing reproduced, is this pass's own tip and must be taken: %s", why)
+	}
+	// Reproduced: the branch is at that commit, which is one past the
+	// replay's tip, and taking it is what keeps main's index current.
+	if why := replayTipRefusal(tr, made, tip, made); why != "" {
+		t.Errorf("a branch standing at the commit the reproduction made is this pass's own commit and must be taken: %s", why)
+	}
+}
+
+// 9. THE REPLAY ARM'S REFUSE (ranger-base-x6t0h), and the arm 5 above cannot
+// stand in for: that pin reads the source and asserts the fast-forward takes a
+// local sha rather than the branch NAME, which is true of a sha read from a ref
+// nobody checked. Until this bead the replay arm's re-read was exactly that —
+// `replayed := refSHA(...)`, compared to nothing — so a seat that can write its
+// own refs/heads/<branch> and points it at its own commit between the rebase
+// and that read has the fast-forward take a commit no gate in this pass read.
+// There is no distance operand to satisfy here, which is why the old re-read
+// needed nothing at all: any sha that resolved was taken.
+//
+// Both directions, because the arm has two expected tips. A seat's own commit
+// where the replay left its tip is the credential-and-constitution shape; the
+// replay's own tip where the reproduction committed is the OTHER one, and the
+// reason `made` takes precedence — that branch has had the reproduction taken
+// off it, so landing it puts a stale index on main with o.Regenerated claiming
+// otherwise (ranger-base-7h8k4's defect with a report over it).
+func TestQALandingTipRefusesACommitTheReplayDidNotMake(t *testing.T) {
+	t.Parallel()
+	_, repo, tr := wtTreeWithWork(t)
+	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+
+	// The seat's own child of the replayed tip, written straight onto the
+	// branch — `commit-tree` and `update-ref`, the whole of what a shim or
+	// degraded seat needs. Its tree is the replay's, so nothing but the sha
+	// tells it from a landing that would be fine.
+	theirs := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "a seat's own child of the replayed tip")
+	mustGit(t, repo, "update-ref", "refs/heads/"+tr.Branch, theirs)
+	if got := refSHA(repo, tr.Branch); got != theirs {
+		t.Fatalf("fixture: the re-read reads %s and not the seat's commit %s, so this arm would refuse something else", got, theirs)
+	}
+
+	why := replayTipRefusal(tr, theirs, tip, "")
+	if why == "" {
+		t.Fatalf("the re-read took %s, which is a seat's commit and not the %s this pass replayed — a fast-forward would land a commit no gate in this pass read", theirs, tip)
+	}
+	for _, want := range []string{abbrevSHA(theirs), abbrevSHA(tip)} {
+		if !strings.Contains(why, want) {
+			t.Errorf("the refusal does not name %s, so a reader cannot tell which commit the branch is at and which one this pass made: %s", want, why)
+		}
+	}
+
+	// The other direction: this pass reproduced an index and the branch is
+	// back at the tip the rebase left, which is the reproduction removed.
+	made := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "landing: regenerate the index")
+	stale := replayTipRefusal(tr, tip, tip, made)
+	if stale == "" {
+		t.Fatalf("the re-read took the replay's tip %s after this pass committed %s onto it — a fast-forward would put a stale index on the base and report it as reproduced", tip, made)
+	}
+	if !strings.Contains(stale, abbrevSHA(made)) {
+		t.Errorf("the refusal does not name the commit this pass made (%s): %s", abbrevSHA(made), stale)
 	}
 }

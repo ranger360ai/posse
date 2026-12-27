@@ -2237,6 +2237,14 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 			}
 		}
 		o.Rebased = true
+		// THE TIP THE REPLAY LEFT, read straight after the rebase that wrote
+		// it (ranger-base-x6t0h). It is one of the two commits the re-read
+		// below is allowed to be at, and this is the only place it can be
+		// taken: `git rebase` prints no sha, the resolution above commits too,
+		// and every line from here down is a chance for something else to move
+		// the ref. `pre` is not it — that is the tip the SEAT left, which the
+		// rebase has just rewritten.
+		rebased := refSHA(t.Repo, t.Branch)
 		// The rebase is the slow half, and the operator can switch branches
 		// during it. Ask again rather than trust the answer from before it.
 		if why := notOnBase(t); why != "" {
@@ -2248,18 +2256,43 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		// commit that adds a fragment without touching the index leaves the
 		// rebased tip stale all the same. This is the site that answers for the
 		// tip the fast-forward below actually takes.
-		// The sha it made is dropped on THIS arm. The unreplayed arm's re-read
-		// above takes the commit this call made and nothing else
-		// (ranger-base-hpinu); giving this arm the same treatment needs more
-		// than the one operand this call has to hand, so it is a bead and not
-		// a line here. That bead:
 		//
-		// ranger-base-x6t0h
-		if regen, _, why := refreshGeneratedIndex(t); why != "" {
+		// THE SHA IT MADE IS THE OTHER OPERAND, and this arm keeps it now
+		// (ranger-base-x6t0h). It used to be dropped here, because a re-read
+		// on this arm cannot be checked against that one sha alone: this call
+		// commits nothing on most landings, and the tip to expect then is the
+		// one the rebase left. Two operands, one of them "" at a time, so the
+		// expected tip is always exactly one commit — see replayTipRefusal.
+		regen, made, why := refreshGeneratedIndex(t)
+		if why != "" {
 			o.Reason = why
 			return o, nil
 		} else if len(regen) > 0 {
 			o.Regenerated, o.Commits = addPath(o.Regenerated, regen...), o.Commits+len(regen)
+		}
+		// THE TIP THIS SWAP TAKES, read at the last moment before the gate
+		// below (ranger-base-jkbol). That gate judges the session TREE, which
+		// attachForReplay has put on this branch, so the branch ref and what is
+		// judged are one commit HERE and need not be one by the time git is
+		// asked to merge. Reading it now and landing the sha is what makes "what
+		// is judged and what lands are the same bytes" a property of the code
+		// rather than of the window. "" is the branch going mid-replay, which is
+		// landed()'s sentence and not this arm's.
+		//
+		// AND THE READ IS CHECKED, which is the half ranger-base-x6t0h added:
+		// a bare re-read says what the ref IS and never who moved it, so the
+		// sha it returns is taken only when it is the commit this pass made —
+		// the reproduction's, or the one the rebase left when there was nothing
+		// to reproduce. Asked BEFORE the land check, which is the expensive
+		// call on this path and has nothing to say about a branch standing at a
+		// commit this pass did not write.
+		replayed := refSHA(t.Repo, t.Branch)
+		if replayed == "" {
+			return landed(o, t), nil
+		}
+		if why := replayTipRefusal(t, replayed, rebased, made); why != "" {
+			o.Reason = why
+			return o, nil
 		}
 		// NOTHING COMPILED THE COMMIT THE REPLAY JUST CREATED, and until ADR
 		// 0087 nothing ever had: git refuses textual conflicts only, so a
@@ -2272,18 +2305,6 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		//
 		// It blocks on one case and one only: the replay is red where the base
 		// is green. Everything else lands, and the ⚠ is how it says so.
-		// THE TIP THIS SWAP TAKES, read at that same last moment
-		// (ranger-base-jkbol). The gate below judges the session TREE, which
-		// attachForReplay has put on this branch, so the branch ref and what is
-		// judged are one commit HERE and need not be one by the time git is
-		// asked to merge. Reading it now and landing the sha is what makes "what
-		// is judged and what lands are the same bytes" a property of the code
-		// rather than of the window. "" is the branch going mid-replay, which is
-		// landed()'s sentence and not this arm's.
-		replayed := refSHA(t.Repo, t.Branch)
-		if replayed == "" {
-			return landed(o, t), nil
-		}
 		blocked, said, landWarn := landCheckGate(t, pre, wasAt)
 		o.LandCheckWarning = landWarn
 		if blocked {
@@ -3899,6 +3920,73 @@ func regenTip(t *SessionTree, tip, want string, n int) (string, string) {
 	}
 	return "", fmt.Sprintf("%s was reproduced on %s and the branch is no longer the commit this pass read (%s), so a fast-forward would take commits no gate in this pass has read — nothing was landed, and the next pass reads the branch again",
 		notesIndexPath, t.Branch, said)
+}
+
+// replayTipRefusal is regenTip's question on the REPLAY arm, where the answer
+// needs two operands instead of one (ranger-base-x6t0h, the residual
+// ranger-base-hpinu left): the sentence to refuse the re-read with, or "" to
+// take it.
+//
+// `moved` is the branch as the re-read found it. What it is checked against is
+// the commit THIS PASS made, which on this arm is one of two and never both:
+// `made` when the second refreshGeneratedIndex committed a reproduced index,
+// and the tip the rebase left (`rebased`) when it committed nothing, which is
+// every landing in a repo that ships no generator and most of the rest. So the
+// expected tip is exactly one sha here too — `made` takes precedence precisely
+// because a branch sitting at `rebased` AFTER that commit was made is a branch
+// the commit has been taken off, which is the stale index regenTip refuses to
+// land on the other arm.
+//
+// It exists for the same reason regenTip does and closes the same hole one
+// call site over: this arm re-reads the ref because the rebase and the
+// reproduction both move it after every content gate has read, and a bare
+// re-read is a read of whatever is there. The population is the one
+// ranger-base-jkbol names — a seat that can write its own refs/heads/<branch>
+// and is alive at landing — and the window is the milliseconds between the
+// rebase and this read, in which such a seat can point the branch at its own
+// commit and have the fast-forward take a credential literal, a constitution
+// edit or a beadless commit that no gate in this pass read. landCheckGate runs
+// after the re-read and judges the session TREE, which still holds the
+// replayed files, so it reads one commit while the merge takes another: the
+// gate cannot stand in for this compare. Found by reading, like hpinu, and
+// fixed for the same price — one string compare is cheaper than the argument
+// about whether a millisecond is short enough.
+//
+// NO DISTANCE CROSS-CHECK, which regenTip does carry: there, the launcher's
+// own commit is `n` past a tip the gates read and both numbers are known. Here
+// the rebase REWROTE the range, so nothing on this path knows how many commits
+// the replay produced, and a count computed from the thing being checked is
+// not a check. The sha compare is the whole of it.
+//
+// A REFUSAL AND NOT A RESET. resetReplay puts the branch back at `pre` when
+// the land check blocks, and doing that here would discard whatever commit the
+// branch is now at — a commit this pass cannot attribute, which is the one
+// thing the launcher must never throw away. Nothing lands, the branch is left
+// as it is for a human to read, and the next pass resolves a fresh tip and
+// runs every gate over it.
+//
+// One sentence for both refusing arms — the wrong sha, and a tip that could
+// not be read at all — by regenTip's rule: they differ in what the
+// parenthetical SAYS and not in what was decided, and every merge refusal
+// needs a case in mergeBlockedCases that a fixture can actually drive.
+func replayTipRefusal(t *SessionTree, moved, rebased, made string) string {
+	want, verb := made, "reproduced the generated index as"
+	if want == "" {
+		want, verb = rebased, "replayed the branch as"
+	}
+	said := ""
+	switch {
+	case want == "":
+		// The one operand this call cannot do without was never read: the
+		// rebase reported success and the ref did not resolve afterwards.
+		said = "the tip the replay left could not be read at all"
+	case moved == want:
+		return ""
+	default:
+		said = fmt.Sprintf("it is at %s and this pass %s %s", abbrevSHA(moved), verb, abbrevSHA(want))
+	}
+	return fmt.Sprintf("%s was replayed onto %s and the branch is at a commit this pass did not make (%s), so a fast-forward would take commits no gate in this pass has read — nothing was landed, and the next pass reads the branch again",
+		t.Branch, t.Base, said)
 }
 
 // reaches is the fast-forward precondition, asked of git rather than assumed

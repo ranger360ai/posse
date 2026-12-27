@@ -846,6 +846,38 @@ func mergeBlockedCases() []mergeBlockedCase {
 			},
 		},
 		{
+			// The same question on the REPLAY arm (ranger-base-x6t0h,
+			// worktree.go's replayTipRefusal). The rebase and the reproduction
+			// behind it both move the ref after every content gate has read,
+			// so that tip is re-read too — and taken only when it is the
+			// commit this pass made: the reproduction's, or the one the rebase
+			// left when there was nothing to reproduce.
+			//
+			// Called directly, for the reason the row above gives: reaching it
+			// through MergeSessionWork means moving the branch between two
+			// consecutive git calls in one goroutine, inside the launcher lock,
+			// which is a fixture that pins a race's timing rather than this
+			// sentence. The operands are what it reads — the branch as the
+			// re-read found it, the tip the rebase left, and the sha the
+			// reproduction committed — so handing it a branch tip, that same
+			// tip as the replay's, and a DIFFERENT commit as the
+			// reproduction's is the state exactly: the pass committed an index
+			// and the branch is not at it. landingtip_qa_test.go's arms 8 and 9
+			// drive the decision over real objects.
+			name: "the branch moved while the replay was judged",
+			arm:  "at a commit this pass did not make",
+			reason: func(t *testing.T) string {
+				_, repo, tr := wtTreeWithWork(t)
+				base := mustGit(t, repo, "rev-parse", "main")
+				tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+				why := replayTipRefusal(tr, tip, tip, base)
+				if why == "" {
+					t.Fatalf("fixture: the re-read accepted %s, so this arm was not reached", tip)
+				}
+				return why
+			},
+		},
+		{
 			// ADR 0087's ratchet (ranger-base-ej47m, landcheck.go): the replay
 			// fails the repo's own check where the base passes it, so the
 			// replay is reset and the landing refused. The fixture is in
