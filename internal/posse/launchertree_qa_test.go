@@ -52,10 +52,15 @@ func ltqaRoots(t *testing.T, a *App) (state string, roots []string) {
 // grant inside one hands it the bytes a check is reading. The second is the
 // arm that cannot be asked of every render (pin 2 below).
 //
-// MUTATION RUN 2026-12-27: dropping either arm of refuseLauncherTreeGrant
-// reds the rows that arm covers and leaves the others green; dropping the
-// call from bwrapRender reds the bwrap rows only, and from
-// renderSeatbeltInto the seatbelt rows only.
+// MUTATION RUN 2026-12-27, eight mutants, no survivors. Dropping the
+// at-or-above arm of refuseLauncherTreeGrant reds the state-dir row at both
+// mechanisms and nothing else; dropping the inside arm reds the three inside
+// rows at both mechanisms, and also the control of the judge pin below,
+// which is that same arm measured from the other side. Dropping the call in
+// bwrapRender reds every bwrap row and no seatbelt row; dropping the one in
+// renderSeatbeltInto reds every seatbelt row and no bwrap row. Making
+// launcherTreeRootGranted answer false reds the stand-down control at the
+// foot of this pin and nothing above it.
 func TestQALauncherTreeRootGrantIsRefusedByBothSeatRenders(t *testing.T) {
 	// No t.Parallel: the fixture sets HOME and the CLI home variables.
 	f := weFixtureIn(t, wallUngrantedDir(t))
@@ -100,6 +105,39 @@ func TestQALauncherTreeRootGrantIsRefusedByBothSeatRenders(t *testing.T) {
 	}
 }
 
+// Pin: THE ROOT IS COMPARED AS COMPOSED AND THE GRANT AS RESOLVED, which is
+// ADR 0100 D2(a)'s rule for the wall root over this second class of
+// directory, and the two sides are not interchangeable. A root resolved
+// would follow a link planted at its own name and judge the link's TARGET:
+// a grant that contains the name — the one a process would unlink and
+// replace, so that the launcher's own `worktree add` lands where it was
+// pointed — would then read as containing nothing.
+//
+// MUTATION RUN 2026-12-27: resolving the composed root in launcherTreeRoots
+// (absResolve around each Join) reds this and nothing else in the file; the
+// other arms all render a real directory at that name, where the two
+// spellings agree.
+func TestQALauncherTreeRootIsComparedAsComposedNotResolved(t *testing.T) {
+	// No t.Parallel: the fixture sets HOME and the CLI home variables.
+	root := wallUngrantedDir(t)
+	f := weFixtureIn(t, root)
+	state, roots := ltqaRoots(t, f.a)
+	elsewhere := filepath.Join(root, "elsewhere")
+	if err := os.MkdirAll(elsewhere, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(elsewhere, roots[0]); err != nil {
+		t.Fatal(err)
+	}
+	f.ag.Writable = []string{state}
+	if _, err := f.a.bwrapRender(f.ag, f.rt, f.dir, f.gates); err == nil || !strings.Contains(err.Error(), roots[0]) {
+		t.Errorf("bwrap: a grant of %s rendered (err %v) while %s is a link to %s — the grant holds the NAME the launcher composes its run dirs under, not where that name happens to point today", state, err, roots[0], elsewhere)
+	}
+	if _, err := f.a.RenderSeatbelt(f.ag, f.dir); err == nil || !strings.Contains(err.Error(), roots[0]) {
+		t.Errorf("seatbelt: a grant of %s rendered (err %v) while %s is a link to %s", state, err, roots[0], elsewhere)
+	}
+}
+
 // Pin (2): the landed-check judge and the wall venue are NOT refused by that
 // rule, and this is the pin that holds the one place it differs from ADR
 // 0100 D2(a)'s. Those two renders come through BwrapArgs like the seat's,
@@ -112,8 +150,8 @@ func TestQALauncherTreeRootGrantIsRefusedByBothSeatRenders(t *testing.T) {
 //
 // MUTATION RUN 2026-12-27: asking refuseLauncherTreeGrant of the judge's own
 // renderer as well — one line at the head of boxLandedCage, which is what
-// "every render comes through one gate" would mean here — reds this pin and
-// nothing else.
+// "every render comes through one gate" would mean here — reds this pin,
+// both kinds, and nothing else in the file.
 func TestQALauncherTreeTheJudgesOwnRunDirIsStillGranted(t *testing.T) {
 	// No t.Parallel: the fixture sets HOME.
 	f := newLandedCageFixture(t)
@@ -204,7 +242,10 @@ func TestQALauncherTreeIsNotListedAsASessionTree(t *testing.T) {
 	if strings.Contains(out.String(), lt.Path) {
 		t.Errorf("`posse worktrees` names the launcher tree:\n%s", out.String())
 	}
-	// The mutant, kept: remove the marker and the claim comes back.
+	// The mutant, kept: remove the marker and the claim comes back. MUTATION
+	// RUN 2026-12-27, both halves: making isLauncherTree answer false, and
+	// dropping newLauncherRun's marker write, each red this pin and the
+	// substrate pin at the foot of the file, and nothing else.
 	if err := os.Remove(launcherTreeMarker(lt.Run)); err != nil {
 		t.Fatal(err)
 	}

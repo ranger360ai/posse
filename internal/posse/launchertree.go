@@ -62,22 +62,45 @@ const launcherTreeMarkerName = "launcher-tree"
 // beside it.
 const launcherTreeMarkerBody = "a posse launcher tree: a detached worktree the launcher made to judge or replay a commit, removed when that step returns (ADR 0088)\n"
 
+// launcherTreeRootLandedCheck and launcherTreeRootLanding are the two roots'
+// names under the state dir: ADR 0088's judged tree, and the landing's. One
+// name each, read by the namer below and by the refusal, because the two
+// have to agree about a directory for the refusal to be about the directory
+// the launcher uses.
+const (
+	launcherTreeRootLandedCheck = "landed-check"
+	launcherTreeRootLanding     = "landing"
+)
+
 // landingWorkDir is where the landing arm's launcher trees go. Named here
 // beside the landed check's own root because the two are one class and both
 // are refused as a seat's write grant (refuseLauncherTreeGrant): the root
 // has to be namable before the pass that cuts trees under it exists, or the
 // refusal arrives one slice after the directory does.
-func landingWorkDir(a *App) string { return filepath.Join(a.StateDir, "landing") }
+func landingWorkDir(a *App) string { return filepath.Join(a.StateDir, launcherTreeRootLanding) }
 
-// launcherTreeRoots is every root a launcher tree is cut under, resolved.
-// nil for an App with no state dir — a relative root would be read against
-// whatever cwd the process happens to have, which is the one answer worse
-// than none (newApp's own refusal, ranger-base-a3t1).
+// launcherTreeRoots is every root a launcher tree is cut under. nil for an
+// App with no state dir — a relative root would be read against whatever cwd
+// the process happens to have, which is the one answer worse than none
+// (newApp's own refusal, ranger-base-a3t1).
+//
+// COMPOSED FROM THE RESOLVED STATE DIR AND NOT RESOLVED ITSELF, which is
+// exactly ADR 0100 D2(a)'s rule for the wall root and its reason in the same
+// words: a resolution of the ROOT follows whatever is planted at the end of
+// it, so it would judge the plant's target instead of the plant, and a grant
+// that contains the NAME — the one a process would unlink and replace —
+// would then read as containing nothing. The grant side IS resolved (in the
+// refusal), because only the resolved spelling says where a bind would land,
+// and that is what catches an extra spelled as a link INTO a root.
 func launcherTreeRoots(a *App) []string {
 	if a == nil || a.StateDir == "" {
 		return nil
 	}
-	return []string{absResolve(landedCheckWorkDir(a)), absResolve(landingWorkDir(a))}
+	state := absResolve(a.StateDir)
+	return []string{
+		filepath.Join(state, launcherTreeRootLandedCheck),
+		filepath.Join(state, launcherTreeRootLanding),
+	}
 }
 
 // launcherTree is one launcher-owned worktree: the run dir it lives in, the

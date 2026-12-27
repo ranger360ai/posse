@@ -170,7 +170,13 @@ func landedCheckWall(d time.Duration) string { return fmt.Sprintf("%.1fs", d.Sec
 // /tmp, because every one of them has to be inside the cage's write grant
 // and the host's /tmp is the one directory every uncaged process on this box
 // also writes (ranger-base-7wdb7's reason, one tier down).
-func landedCheckWorkDir(a *App) string { return filepath.Join(a.StateDir, "landed-check") }
+//
+// The name comes from launchertree.go, where the refusal that keeps this
+// directory out of every seat's write set reads it too: a second spelling
+// here would be a refusal about a directory nothing uses.
+func landedCheckWorkDir(a *App) string {
+	return filepath.Join(a.StateDir, launcherTreeRootLandedCheck)
+}
 
 // ─── D3: THE CAGE ───────────────────────────────────────────────────────────
 
