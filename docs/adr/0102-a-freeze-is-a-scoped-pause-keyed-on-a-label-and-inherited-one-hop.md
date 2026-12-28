@@ -6,10 +6,10 @@ ADR 0029 §3 (PAUSE) with a scoped form; D1-D2 landed 2026-12-26
 freeze is a stop, D2's key rule amended the same day (ranger-base-r2l4r), and
 D4 the same day (ranger-base-wpiwa), so the chain the incident ran through is
 covered end to end. D6 added 2026-12-26 (ranger-base-73hl5) and implemented
-2026-12-28: D6a over the ten non-verify filers (ranger-base-1kklf) and D6b
-over the eleventh (ranger-base-ela93), so the chain is covered before a freeze
-is armed and not only after. D5's governance half is the bead named under
-Lineage, and D6c is ranger-base-egech*
+2026-12-28: D6a over the ten non-verify filers (ranger-base-1kklf), D6b over
+the eleventh (ranger-base-ela93) and D6c over the twelfth filer, a persona
+(ranger-base-egech), so the chain is covered before a freeze is armed and not
+only after. D5's governance half is the bead named under Lineage*
 
 ## Context
 
@@ -391,6 +391,44 @@ internal/posse (eleven, in eight files) stamps only its own class label.
   rather than something it has to remember. If the bead carries no scope
   label, the prompt renders nothing extra.
 
+  *Realized 2026-12-28 (ranger-base-egech), `internal/posse/dispatch.go` —
+  `scopeFlags` rendering the flags, `EscalationLadder` taking the scope
+  beside the id, operator and class, and `PromptContext.Scope` carrying
+  `BeadLabels.Scope`'s answer from `promptContext`, which is the one layer
+  with the `*App` the roster and config arms read.* Three things the
+  paragraph implies and does not say.
+
+  The flags go IMMEDIATELY AFTER the last `-l` each rung already spells, not
+  at the end of the command: `-l <runner's lane> -l posse`,
+  `-l question -l posse -a opuser`,
+  `-l <their label> -l posse --deps discovered-from:<id>`. That is
+  `labelsWith`'s own "scope last" rule — the ordinary filing's label list
+  unchanged byte for byte in front of the scope — read one layer out, where
+  the argv is typed by a persona rather than built by posse. ASK's `-a`
+  follows the flags because an assignee is not a label, and HANDOFF's
+  `--deps` stays last because the Provenance caveat below the ladder is
+  about the end of that line.
+
+  It renders `Scope` and NOT `ScopeSet`. A rung files one bead, which is the
+  venue Scope is declared for: there is no group whose two orderings could
+  disagree, and the prompt head printed `labels:` in the bead's own order a
+  few lines above, so a sorted flag list would read as a second and
+  different set of the same bead's labels. What it does borrow from the
+  filing side is the DEDUPE — `scopeFlags` normalizes through `labelsWith`
+  with a nil base — so "what a filer's label list may hold" is one rule for
+  posse's filers and for a persona's argv alike, and a bead carrying one
+  label twice is not taught as `-l posse -l posse`.
+
+  The three rungs that file NOTHING stay flagless, and that is pinned rather
+  than left to the code's shape: NOTE, ASSUME and REFUSE name no `bd create`
+  at all, so a scope flag on one of them would be teaching a command that
+  does not exist. The existing argv pins were UPDATED rather than loosened —
+  `TestEscalationLadderClassFlagsSpikeAndAsk` renders both forms of all four
+  classes and `TestEscalationLadderHandoffFilesToTheLane` both forms of the
+  lane's — because a `Contains` that knows only the unscoped form passes on a
+  rung that renders the flag in the wrong place, which is mutation 3 of the
+  seven in `docs/notes.d/ranger-base-egech.md`.
+
 Residual: D6a inherits the gap in ranger-base-u376z. A routing label that
 posse code adds tomorrow, and that nobody puts in D2's table, would pass as
 a scope label, so a filer would copy it and move the copied bead to another
@@ -482,3 +520,4 @@ gate. The labels it leaves are ordinary labels. It holds no state hostage.
 | 2026-12-26 | ranger-base-u376z | D2/D6a membership residual decided by ADR 0103 (labels read back are `Route` values built only by registered arms; the pin makes `BeadLabels` the boundary); the hand table was found missing the `tier_by_label:` arm |
 | 2026-12-28 | ranger-base-1kklf | D6a implemented over the ten non-verify `bd.Create` sites: `RepoLabel` and `labelsWith` beside `BeadLabels.Scope` in `internal/posse/labelroute.go` (not `freeze.go` — ADR 0103 moved the predicate to the registry's own file), the four source-bead filers copying `Scope` and the four repo filers stamping `RepoLabel`. Three things worth naming. `RepoLabel` resolves the directory to its REPO first (`repoRootOfTree`), because D6a's "the directory's base name" is the seat and not the repository for wall-watch, whose dir is a session worktree. It answers `""` rather than a label it cannot stand behind — a base that is no label token, and a base whose `-repo` form routes as well — and a filer that gets `""` files what it filed before. And wall-watch's label is resolved by the LAUNCH and passed on the sidecar's argv (`--repo-label`, carried into the per-seat record for the dispatch backstop), because that process reads no config and `RepoLabel` needs an `*App`. The eleventh site is the verify bead, which is D6b's (ranger-base-ela93); the residual that a filer added tomorrow is held to none of this is ranger-base-d86f7. docs/notes.d/ranger-base-1kklf.md has the seven mutations |
 | 2026-12-28 | ranger-base-ela93 | D6b implemented, and with it the eleventh `bd.Create` site: `verifyRoundGroups` partitions on (round, scope SET, frozen set) and `fileVerifyBead` puts the group's labels on the bead through `labelsWith`, with `BeadLabels.ScopeSet` — `Scope` sorted and deduped — as the one reading. See the Realized note for why the set is sorted where D4's came pre-sorted from `ReadFreezes`, why the frozen set is still half the key (a freeze armed past D2's refusal is a frozen label `Scope` drops), and why the held-batch line names the scope but the filed line does not. The residual it found is ranger-base-as7x8: `tier:<x>` is read back by a PREFIX rule and a `Route` is a label equality, so `ScopeSet` copies one and all five of D6a's filers do — 1 bead of 4,808 carries such a label. docs/notes.d/ranger-base-ela93.md has the twelve mutations |
+| 2026-12-28 | ranger-base-egech | D6c implemented, which is the twelfth filer and the first that is a person: `scopeFlags` in `internal/posse/dispatch.go` renders `BeadLabels.Scope`'s answer as the `-l` flags the SPIKE, ASK and HANDOFF rungs teach, carried from `promptContext` on `PromptContext.Scope`. See the Realized note for why the flags land after the last `-l` each rung already spells rather than at the end of the line, why it is `Scope` and not `ScopeSet` where D6b took the sort, and why the dedupe comes from `labelsWith` with a nil base. It inherits ranger-base-as7x8 as a sixth consumer — a bead carrying `tier:<x>` has that prefix taught as a flag too — and the prompt is the one copy of the rule a seat in another repository can read at all, since those seats read their own AGENTS.md and never posse's. docs/notes.d/ranger-base-egech.md has the seven mutations |

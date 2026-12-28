@@ -14,6 +14,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-fntws](ranger-base-fntws.md) — A pin graded against itself: the mutant that aims at the code the pin was written against (ranger-base-fntws) — 2026-12-28
 - [ranger-base-f3upg](ranger-base-f3upg.md) — The thirteenth delegated `posse upgrade`: a replay fix driven through the binary, with the kept binary as its control (ranger-base-f3upg) — 2026-12-28
 - [ranger-base-ela93](ranger-base-ela93.md) — verify-after groups by scope set, and the verify bead always carries it (ranger-base-ela93) — 2026-12-28
+- [ranger-base-egech](ranger-base-egech.md) — The work prompt teaches the bead's repo label, because a seat elsewhere reads no AGENTS.md of ours (ranger-base-egech) — 2026-12-28
 - [ranger-base-ds3m9](ranger-base-ds3m9.md) — ranger-base-ds3m9 — the clone scan's nested-root row said "already walked", and the fourth hand-written clause is the last one — 2026-12-28
 - [ranger-base-as7x8](ranger-base-as7x8.md) — ranger-base-as7x8 — a label posse reads by PREFIX is ADR 0103 D2's fifth arm — 2026-12-28
 - [ranger-base-1kklf](ranger-base-1kklf.md) — posse's own filers carry a repo label: the complement predicate reaches the ten non-verify Create sites (ranger-base-1kklf) — 2026-12-28

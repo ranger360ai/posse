@@ -2552,7 +2552,23 @@ type PromptContext struct {
 	// (ADR 0103 D1, labelroute.go). A `[]string` here would be the hole D3's
 	// arm (a) is about — a copy of a bead's labels one assignment away from
 	// a routing decision nothing registered.
-	Labels      BeadLabels
+	Labels BeadLabels
+	// Scope is this bead's scope labels — `Labels.Scope`'s answer, the
+	// labels no registered arm names (ADR 0102 D6a / ADR 0103 D2) — rendered
+	// by the ladder as the `-l` flags its three filing rungs teach
+	// (ADR 0102 D6c, scopeFlags). Empty for a bead carrying routing labels
+	// only, and then the ladder is byte-identical to its pre-D6c text.
+	//
+	// A `[]string` here and not a BeadLabels, deliberately and in the one
+	// direction D3's arm (a) allows: Scope RETURNS a `[]string`, because what
+	// it answers is no longer a bead's label set but a list a filer carries
+	// onto another bead. The field holds that answer as the same type the
+	// four D6a filers hold it as (closeddirty.go, settleopen.go,
+	// verifyafter.go), so the one thing this surface can do with it is what
+	// they do: render it onto a filing. It is assembled here rather than
+	// derived in the ladder because the derivation needs the *App the roster
+	// and config arms read, and the ladder is fixed text with no instance.
+	Scope       []string
 	From        []BdRef  // parents that are not blockers: discovered-from, parent-child, related
 	Unblockers  []BdRef  // blocking parents that closed — the work this builds on
 	Designs     []string // docs/adr paths found in the bead's and parents' text
@@ -2593,7 +2609,7 @@ var adrPathRe = regexp.MustCompile(`docs/adr/[A-Za-z0-9._-]+\.md`)
 // tier, and the pass's own ADR 0011 §5 launch share). Every bd call is best
 // effort: a missing piece is an absent line, never a failed launch.
 func (a *App) promptContext(bd Bd, is RepoIssue, runtime, tier, session string, ag *AgentFile, sh LaunchShare) PromptContext {
-	ctx := PromptContext{Dir: is.Dir, Runtime: runtime, TierShown: a.DisplayTier(runtime, tier), Labels: is.Labels, Operator: a.CfgGet("operator", "")}
+	ctx := PromptContext{Dir: is.Dir, Runtime: runtime, TierShown: a.DisplayTier(runtime, tier), Labels: is.Labels, Scope: is.Labels.Scope(a), Operator: a.CfgGet("operator", "")}
 	// ADR 0011 §5: armed, and carrying the label — `In` asks both, so a
 	// dormant share and a remainder bead leave this empty and the prompt
 	// says nothing about a share (launchshare.go, shareFilingLine).
@@ -2748,6 +2764,24 @@ func (a *App) promptContext(bd Bd, is RepoIssue, runtime, tier, session string, 
 // harness already applies to itself — verify-after files the edge, dedupes
 // on a marker it wrote in the same breath as the issue, and treats the
 // comment as the provenance of record (fileVerifyBead).
+//
+// The three rungs that FILE a bead — SPIKE, ASK and HANDOFF — also render
+// this bead's own SCOPE labels as literal `-l <x>` flags (ADR 0102 D6c,
+// scopeFlags). D6's rule is that every bead carries one label naming the
+// repository it is about, so that `posse freeze <repo>` cannot leak; D6a put
+// that on posse's own filers, and this is the half a PERSONA types. It is the
+// only place the rule reaches a seat at all: a seat working another
+// repository reads that repository's AGENTS.md and never this one's, and the
+// ladder is the one text every seat holds on every bead.
+//
+// `scope` is `BeadLabels.Scope`'s answer and deliberately not `ScopeSet`'s.
+// A rung files ONE bead, which is the venue Scope is declared for — there is
+// no group whose two orderings could disagree, and the prompt head's
+// `labels:` line prints the bead's own order a few lines above, so a sorted
+// flag list would read as a second, different set. An EMPTY scope renders
+// nothing at all and every rung is byte-identical to its pre-D6c text, which
+// is what keeps the ladder's existing pins exact rather than loosened.
+//
 // classFlag renders the bd create flag(s) a SPIKE or ASK inherits from its
 // parent's class (ADR 0006 §1, amended 2026-09-02): -t wins the argv the way
 // it wins BeadClass, so debt still needs its own -l alongside the bare -t
@@ -2765,18 +2799,48 @@ func classFlag(class string) string {
 	}
 }
 
-func EscalationLadder(id, operator, class string) string {
+// scopeFlags renders D6c's `-l` flags for one rung: the bead's scope labels,
+// each spelled as a flag the persona copies into the `bd create` the rung
+// teaches. It returns "" for an empty scope — including the leading space —
+// so a rung concatenating it renders exactly what it rendered before D6c.
+//
+// It normalizes through labelsWith, which is the one filing-side composition
+// of D6a's two halves (labelroute.go), rather than ranging `scope` directly.
+// Scope already trims and drops the empty label, so what that buys is the
+// DEDUPE: a bead carrying one label twice would otherwise be taught as
+// `-l posse -l posse`, and the rule for what a filer's label list may hold is
+// decided in one place for posse's own filers and for a persona's argv alike.
+// Passing a nil base is the whole of the difference — the class labels a rung
+// spells (`-l question`, `-l <their label>`) are literal prompt text, not a
+// list being built, and D2 keeps every one of them out of Scope's answer
+// anyway, because each is a registered Route.
+func scopeFlags(scope []string) string {
+	var b strings.Builder
+	for _, l := range labelsWith(nil, scope...) {
+		b.WriteString(" -l " + l)
+	}
+	return b.String()
+}
+
+func EscalationLadder(id, operator, class string, scope []string) string {
 	ask := ""
 	if operator != "" {
 		ask = " -a " + operator
 	}
 	flag := classFlag(class)
+	// One rendering, used by all three filing rungs: the flags go immediately
+	// after the last `-l` each rung already spells, so the label list stays
+	// contiguous and the rung's existing prefix is unchanged in front of them
+	// (labelsWith's own "SCOPE LAST" rule, applied to an argv a persona types
+	// instead of one posse builds). ASK's `-a` follows them for the same
+	// reason: it is not a label.
+	sl := scopeFlags(scope)
 	return "Escalation (pick the lowest rung that is honest)\n" +
 		"- NOTE — a decision or finding worth keeping: `bd comments add " + id + " <note>`; continue.\n" +
 		"- ASSUME — a gap you can bridge without changing the deliverable's shape: comment `ASSUMED: <x> — <why>`; do the rest in full; continue.\n" +
-		"- SPIKE — the gap is knowledge, not permission: you are about to invent a mechanism or coin a name for one, this is the third attempt at one invariant, the choice is expensive to reverse, or the design rests on a number nobody measured. Read the skills and references you carry first; if they do not answer it, research it in THIS bead when the question is bounded — findings on the bead and in a committed ADR section or notes artifact, numbers labelled MEASURED or ASSUMED with their date and environment — and comment `SPIKE: <question> → <finding>`. A separate bead is for a distinct dependency or deliverable — work another lane must do, an experiment needing its own venue, findings that need their own handoff — never as proof that research happened: `bd create \"spike: <question>\" " + flag + " -l <runner's lane>` — no `--deps`, because the block below is the point and a spike that already reaches " + id + " loses it — carrying its time box (normally one session), question and stopping condition; then `bd dep add " + id + " <sid>` so deciding waits on reading, `bd comments add <sid> \"discovered-from: " + id + "\"` for the provenance, and `bd dep list " + id + "` to confirm the block landed; comment `SPIKE: <question> → <sid>`; continue with whatever the answer cannot change, else stop.\n" +
-		"- ASK — a gap only the operator can fill and the bead is useless if you guess: `bd create \"<question>\" " + flag + " -l question" + ask + "`, then `bd dep add " + id + " <qid>` so this bead leaves bd ready until answered; comment `BLOCKED: <need> → <qid>`; stop.\n" +
-		"- HANDOFF — part of the work belongs to another lane: `bd create \"<title>\" -l <their label> --deps discovered-from:" + id + "`, carrying its class: -t feature, -t bug, or -l debt — the class of what you found, not of this bead; no `-a` unless the work needs that person (ADR 0006 §1 lists the five cases) and the first line of the description says which; comment it; continue with your part, and if nothing is left, close yours.\n" +
+		"- SPIKE — the gap is knowledge, not permission: you are about to invent a mechanism or coin a name for one, this is the third attempt at one invariant, the choice is expensive to reverse, or the design rests on a number nobody measured. Read the skills and references you carry first; if they do not answer it, research it in THIS bead when the question is bounded — findings on the bead and in a committed ADR section or notes artifact, numbers labelled MEASURED or ASSUMED with their date and environment — and comment `SPIKE: <question> → <finding>`. A separate bead is for a distinct dependency or deliverable — work another lane must do, an experiment needing its own venue, findings that need their own handoff — never as proof that research happened: `bd create \"spike: <question>\" " + flag + " -l <runner's lane>" + sl + "` — no `--deps`, because the block below is the point and a spike that already reaches " + id + " loses it — carrying its time box (normally one session), question and stopping condition; then `bd dep add " + id + " <sid>` so deciding waits on reading, `bd comments add <sid> \"discovered-from: " + id + "\"` for the provenance, and `bd dep list " + id + "` to confirm the block landed; comment `SPIKE: <question> → <sid>`; continue with whatever the answer cannot change, else stop.\n" +
+		"- ASK — a gap only the operator can fill and the bead is useless if you guess: `bd create \"<question>\" " + flag + " -l question" + sl + ask + "`, then `bd dep add " + id + " <qid>` so this bead leaves bd ready until answered; comment `BLOCKED: <need> → <qid>`; stop.\n" +
+		"- HANDOFF — part of the work belongs to another lane: `bd create \"<title>\" -l <their label>" + sl + " --deps discovered-from:" + id + "`, carrying its class: -t feature, -t bug, or -l debt — the class of what you found, not of this bead; no `-a` unless the work needs that person (ADR 0006 §1 lists the five cases) and the first line of the description says which; comment it; continue with your part, and if nothing is left, close yours.\n" +
 		"- REFUSE — a hard risk line (money · publishing · deployed systems · visibility) or a gate you cannot realize: comment `REFUSED: <line> — <what would be needed>`; if a decision would unblock it, ASK with `-l risk`; stop.\n" +
 		"Provenance: only HANDOFF files `--deps discovered-from:`, and it is two writes, not one — bd can commit the bead and lose the edge (30s timeout, exit 1, no id printed). After a HANDOFF create, confirm it with `bd dep list <new-id>`; if no id was printed find the bead by title in `bd list`, and never re-run a create that failed. If the edge is missing, `bd comments add <new-id> \"discovered-from: " + id + "\"` and note it on " + id + " — the comment is the provenance that survives. When SPIKE files a separate spike it files no edge either, deliberately: bd will not carry a `discovered-from` edge and a block between the same pair, so a spike carrying one makes `bd dep add " + id + " <sid>` a cycle in either order — refused outright by some stores and silently accepted by others, which leaves " + id + " in `bd ready` and dispatched anyway, so never read a zero exit as the stop. Check `bd dep list " + id + "` names <sid> (reading <sid> back shows the wrong edge and looks fine), and let the comment carry the provenance.\n"
 }
@@ -2902,7 +2966,7 @@ func workPrompt(is RepoIssue, ctx PromptContext) string {
 	for _, l := range lines {
 		b.WriteString("- " + l + "\n")
 	}
-	b.WriteString(EscalationLadder(is.ID, ctx.Operator, BeadClass(is.BdIssue)))
+	b.WriteString(EscalationLadder(is.ID, ctx.Operator, BeadClass(is.BdIssue), ctx.Scope))
 	b.WriteString(readBackRule + "\n")
 	fmt.Fprintf(&b, "Done: `bd comments add %s <what you did, paths, ids>` then `bd close %s`.\n", is.ID, is.ID)
 	if h := strings.TrimSpace(ctx.Hook); h != "" {

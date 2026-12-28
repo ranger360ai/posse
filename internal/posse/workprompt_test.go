@@ -329,7 +329,7 @@ func TestBodySectionAndOptionalHeading(t *testing.T) {
 // ASK and SPIKE dep-add onto the bead they just created (ranger-base-rs8j).
 func TestEscalationLadderProvenanceCaveat(t *testing.T) {
 	t.Parallel()
-	l := EscalationLadder("b-1", "", "")
+	l := EscalationLadder("b-1", "", "", nil)
 
 	// It is a caveat, not a seventh rung: ADR 0005 §2 is six rungs, and the
 	// ladder's own header says "pick the lowest rung that is honest".
@@ -379,7 +379,7 @@ func TestEscalationLadderProvenanceCaveat(t *testing.T) {
 	if strings.Contains(prov, "<id>") {
 		t.Errorf("caveat must interpolate the bead id, not print a placeholder:\n%s", prov)
 	}
-	if o := EscalationLadder("other-9", "opuser", ""); !strings.Contains(o, "discovered-from: other-9\"`") || !strings.Contains(o, "note it on other-9 —") {
+	if o := EscalationLadder("other-9", "opuser", "", nil); !strings.Contains(o, "discovered-from: other-9\"`") || !strings.Contains(o, "note it on other-9 —") {
 		t.Errorf("caveat must follow the id it was rendered for:\n%s", o)
 	}
 
@@ -411,7 +411,7 @@ func TestEscalationLadderProvenanceCaveat(t *testing.T) {
 // HANDOFF's, which is legitimate and must stay.
 func TestEscalationLadderSpikeFilesNoProvenanceEdge(t *testing.T) {
 	t.Parallel()
-	ladder := EscalationLadder("b-1", "", "")
+	ladder := EscalationLadder("b-1", "", "", nil)
 	spike, handoff, ask, prov := "", "", "", ""
 	for _, ln := range strings.Split(ladder, "\n") {
 		switch {
@@ -506,7 +506,7 @@ func TestEscalationLadderSpikeFilesNoProvenanceEdge(t *testing.T) {
 	}
 
 	// The ids are the bead's wherever they appear, comment included.
-	o := EscalationLadder("other-9", "opuser", "")
+	o := EscalationLadder("other-9", "opuser", "", nil)
 	if !strings.Contains(o, "`bd comments add <sid> \"discovered-from: other-9\"`") || !strings.Contains(o, "`bd dep add other-9 <sid>`") {
 		t.Errorf("SPIKE must interpolate the bead id:\n%s", o)
 	}
@@ -532,13 +532,13 @@ func TestEscalationLadderSpikeFilesNoProvenanceEdge(t *testing.T) {
 func TestEscalationLadderSpikeResearchesInTheDecidingBead(t *testing.T) {
 	t.Parallel()
 	spike := ""
-	for _, ln := range strings.Split(EscalationLadder("b-1", "", ""), "\n") {
+	for _, ln := range strings.Split(EscalationLadder("b-1", "", "", nil), "\n") {
 		if strings.HasPrefix(ln, "- SPIKE — ") {
 			spike = ln
 		}
 	}
 	if spike == "" {
-		t.Fatalf("ladder lost the SPIKE rung:\n%s", EscalationLadder("b-1", "", ""))
+		t.Fatalf("ladder lost the SPIKE rung:\n%s", EscalationLadder("b-1", "", "", nil))
 	}
 
 	// The removal, as the two things the rung must now say.
@@ -592,7 +592,7 @@ func TestEscalationLadderSpikeResearchesInTheDecidingBead(t *testing.T) {
 	if !strings.Contains(spike, "`bd dep list b-1` to confirm the block landed") {
 		t.Errorf("SPIKE must confirm the block it files:\n%s", spike)
 	}
-	if o := EscalationLadder("other-9", "", ""); !strings.Contains(o, "`bd dep list other-9` to confirm the block landed") {
+	if o := EscalationLadder("other-9", "", "", nil); !strings.Contains(o, "`bd dep list other-9` to confirm the block landed") {
 		t.Errorf("the confirmation must name the bead it was rendered for:\n%s", o)
 	}
 
@@ -674,7 +674,7 @@ var mandateQuantifier = regexp.MustCompile(`(?i)\b(always|every|each)\b`)
 func TestEscalationLadderHandoffFilesToTheLane(t *testing.T) {
 	t.Parallel()
 	handoff, ask, spike := "", "", ""
-	for _, ln := range strings.Split(EscalationLadder("b-1", "opuser", ""), "\n") {
+	for _, ln := range strings.Split(EscalationLadder("b-1", "opuser", "", nil), "\n") {
 		switch {
 		case strings.HasPrefix(ln, "- HANDOFF — "):
 			handoff = ln
@@ -685,7 +685,7 @@ func TestEscalationLadderHandoffFilesToTheLane(t *testing.T) {
 		}
 	}
 	if handoff == "" || ask == "" || spike == "" {
-		t.Fatalf("ladder lost a rung:\n%s", EscalationLadder("b-1", "opuser", ""))
+		t.Fatalf("ladder lost a rung:\n%s", EscalationLadder("b-1", "opuser", "", nil))
 	}
 
 	// The defect, as the string that must not be there.
@@ -695,6 +695,16 @@ func TestEscalationLadderHandoffFilesToTheLane(t *testing.T) {
 	// What it files instead.
 	if !strings.Contains(handoff, "`bd create \"<title>\" -l <their label> --deps discovered-from:b-1`") {
 		t.Errorf("HANDOFF must file the lane's label with the provenance edge:\n%s", handoff)
+	}
+	// And the same argv in its scope-labelled rendering (ranger-base-egech,
+	// ADR 0102 D6c): the repo label goes between the lane's label and the
+	// edge, so the label list stays contiguous and `--deps` stays last. The
+	// pin is updated rather than loosened for the reason the two above are —
+	// an assertion that only knows the unscoped form cannot tell a rung that
+	// renders the scope flag after `--deps` from one that renders it at all.
+	if h := ladderRung(EscalationLadder("b-1", "opuser", "", []string{"posse"}), "- HANDOFF — "); !strings.Contains(h,
+		"`bd create \"<title>\" -l <their label> -l posse --deps discovered-from:b-1`") {
+		t.Errorf("HANDOFF must carry the bead's scope label with the lane's:\n%s", h)
 	}
 	// A rung that only drops the flag loses the five cases with it, and the
 	// next handoff that genuinely needs a person has nowhere to read that.
@@ -725,32 +735,49 @@ func TestEscalationLadderHandoffFilesToTheLane(t *testing.T) {
 // feature- or bug-typed bead is itself that class, and against a
 // debt-labeled bead it is debt, never invented from a title or graph
 // (BeadClass, beads.go). Four arms, one per BeadClass answer.
+//
+// Each arm is now pinned in BOTH of the argv's renderings (ranger-base-egech,
+// ADR 0102 D6c): with no scope label, where the command is byte-identical to
+// its pre-D6c text, and with one, where the `-l <repo>` flag lands after the
+// last `-l` the rung already spells. Updating the pin rather than loosening
+// it is the point — a `Contains` over one rendering alone would pass on a
+// rung that had lost the other, and "the class flag is still there" is
+// exactly the assertion a scope flag inserted in the wrong place survives.
 func TestEscalationLadderClassFlagsSpikeAndAsk(t *testing.T) {
 	t.Parallel()
-	for _, tc := range []struct{ class, flag string }{
-		{ClassFeature, "-t feature"},
-		{ClassBug, "-t bug"},
-		{ClassDebt, "-t task -l debt"},
-		{ClassUnclassified, "-t task"},
+	for _, sc := range []struct {
+		name  string
+		scope []string
+		tail  string
+	}{
+		{"no scope label", nil, ""},
+		{"one repo label", []string{"posse"}, " -l posse"},
 	} {
-		ladder := EscalationLadder("b-1", "", tc.class)
-		spike, ask := "", ""
-		for _, ln := range strings.Split(ladder, "\n") {
-			switch {
-			case strings.HasPrefix(ln, "- SPIKE — "):
-				spike = ln
-			case strings.HasPrefix(ln, "- ASK — "):
-				ask = ln
+		for _, tc := range []struct{ class, flag string }{
+			{ClassFeature, "-t feature"},
+			{ClassBug, "-t bug"},
+			{ClassDebt, "-t task -l debt"},
+			{ClassUnclassified, "-t task"},
+		} {
+			ladder := EscalationLadder("b-1", "", tc.class, sc.scope)
+			spike, ask := "", ""
+			for _, ln := range strings.Split(ladder, "\n") {
+				switch {
+				case strings.HasPrefix(ln, "- SPIKE — "):
+					spike = ln
+				case strings.HasPrefix(ln, "- ASK — "):
+					ask = ln
+				}
 			}
-		}
-		if spike == "" || ask == "" {
-			t.Fatalf("class %q: ladder lost a rung:\n%s", tc.class, ladder)
-		}
-		if want := "`bd create \"spike: <question>\" " + tc.flag + " -l <runner's lane>`"; !strings.Contains(spike, want) {
-			t.Errorf("class %q: SPIKE must render %q:\n%s", tc.class, want, spike)
-		}
-		if want := "`bd create \"<question>\" " + tc.flag + " -l question`"; !strings.Contains(ask, want) {
-			t.Errorf("class %q: ASK must render %q:\n%s", tc.class, want, ask)
+			if spike == "" || ask == "" {
+				t.Fatalf("%s, class %q: ladder lost a rung:\n%s", sc.name, tc.class, ladder)
+			}
+			if want := "`bd create \"spike: <question>\" " + tc.flag + " -l <runner's lane>" + sc.tail + "`"; !strings.Contains(spike, want) {
+				t.Errorf("%s, class %q: SPIKE must render %q:\n%s", sc.name, tc.class, want, spike)
+			}
+			if want := "`bd create \"<question>\" " + tc.flag + " -l question" + sc.tail + "`"; !strings.Contains(ask, want) {
+				t.Errorf("%s, class %q: ASK must render %q:\n%s", sc.name, tc.class, want, ask)
+			}
 		}
 	}
 }
@@ -763,7 +790,7 @@ func TestEscalationLadderHandoffNamesTheClassChoice(t *testing.T) {
 	t.Parallel()
 	for _, class := range []string{ClassFeature, ClassBug, ClassDebt, ClassUnclassified, ""} {
 		handoff := ""
-		for _, ln := range strings.Split(EscalationLadder("b-1", "", class), "\n") {
+		for _, ln := range strings.Split(EscalationLadder("b-1", "", class, nil), "\n") {
 			if strings.HasPrefix(ln, "- HANDOFF — ") {
 				handoff = ln
 			}
@@ -774,6 +801,138 @@ func TestEscalationLadderHandoffNamesTheClassChoice(t *testing.T) {
 		if want := "carrying its class: -t feature, -t bug, or -l debt — the class of what you found, not of this bead"; !strings.Contains(handoff, want) {
 			t.Errorf("class %q: HANDOFF must name the class choice:\n%s", class, handoff)
 		}
+	}
+}
+
+// ladderRung is one rung of a rendered ladder, picked by its bullet prefix —
+// the loop the tests above open-code, written once for the arms added since.
+// "" when the ladder has no such rung, which every caller fatals on.
+func ladderRung(ladder, prefix string) string {
+	for _, ln := range strings.Split(ladder, "\n") {
+		if strings.HasPrefix(ln, prefix) {
+			return ln
+		}
+	}
+	return ""
+}
+
+// ranger-base-egech / ADR 0102 D6c: the three rungs that FILE a bead render
+// this bead's SCOPE labels as literal `-l` flags, so a seat filing a finding
+// copies the repo label instead of having to remember it. D6 is what keeps
+// `posse freeze <repo>` from leaking (a bead with no repo label and no frozen
+// parent is the leak), D6a put the rule on posse's own filers, and this rung
+// text is the half a persona types — the only place the rule reaches a seat
+// working in a repository whose AGENTS.md is not this one's.
+func TestEscalationLadderRendersTheBeadsScopeLabels(t *testing.T) {
+	t.Parallel()
+
+	// The argv of all three filing rungs, exact, for a two-label scope: the
+	// flags come after the last `-l` the rung already spells, in the BEAD's
+	// own order, and ASK's `-a` follows them because an assignee is not a
+	// label. The pair is deliberately out of sorted order — `posse` sorts
+	// before `upstream` — because that is what tells Scope from ScopeSet,
+	// and a scope rendered sorted would disagree with the `labels:` line the
+	// prompt head printed a few lines above from the same bead.
+	l := EscalationLadder("b-1", "opuser", ClassFeature, []string{"upstream", "posse"})
+	for _, want := range []string{
+		"`bd create \"spike: <question>\" -t feature -l <runner's lane> -l upstream -l posse`",
+		"`bd create \"<question>\" -t feature -l question -l upstream -l posse -a opuser`",
+		"`bd create \"<title>\" -l <their label> -l upstream -l posse --deps discovered-from:b-1`",
+	} {
+		if !strings.Contains(l, want) {
+			t.Errorf("ladder must teach %q:\n%s", want, l)
+		}
+	}
+
+	// The rungs that file NOTHING must stay flagless. A scope flag on one of
+	// them would be teaching a command that does not exist, and NOTE is the
+	// rung a persona reaches for most.
+	for _, prefix := range []string{"- NOTE — ", "- ASSUME — ", "- REFUSE — ", "Provenance: "} {
+		rung := ladderRung(l, prefix)
+		if rung == "" {
+			t.Fatalf("ladder lost %q:\n%s", prefix, l)
+		}
+		if strings.Contains(rung, "-l posse") || strings.Contains(rung, "-l upstream") {
+			t.Errorf("%q files no bead and must carry no scope flag:\n%s", prefix, rung)
+		}
+	}
+
+	// No scope label, no extra flag anywhere — the ADR's "renders nothing
+	// extra" clause, asserted as the absence of the `-l` idiom beyond the ones
+	// the rungs spell themselves. The three argvs' exact unscoped text is
+	// pinned by TestEscalationLadderClassFlagsSpikeAndAsk and
+	// TestEscalationLadderHandoffFilesToTheLane, both of which now render both
+	// forms.
+	for _, empty := range [][]string{nil, {}, {"", "   "}} {
+		bare := EscalationLadder("b-1", "opuser", ClassFeature, empty)
+		// Four, not three: SPIKE's `-l <runner's lane>`, ASK's `-l question`,
+		// HANDOFF's `-l <their label>` and REFUSE's `-l risk` — which files
+		// nothing itself and points at ASK.
+		if n := strings.Count(bare, " -l "); n != 4 {
+			t.Errorf("scope %q: the unscoped ladder spells exactly its own four -l flags, got %d:\n%s", empty, n, bare)
+		}
+		if bare != EscalationLadder("b-1", "opuser", ClassFeature, nil) {
+			t.Errorf("scope %q must render as no scope at all (Scope trims and drops the empty label; so does this):\n%s", empty, bare)
+		}
+	}
+
+	// Deduped, which is labelsWith's rule and not a second one: a bead
+	// carrying a label twice must not teach `-l posse -l posse`. Asserted as
+	// the COUNT — three, one per filing rung — so the arm also fails on a
+	// ladder that renders the label nowhere.
+	d := EscalationLadder("b-1", "", ClassFeature, []string{"posse", "posse"})
+	if n := strings.Count(d, " -l posse"); n != 3 {
+		t.Errorf("a label carried twice is taught once per filing rung, got %d (labelsWith dedupes):\n%s", n, d)
+	}
+}
+
+// End to end, and the arm that makes D6c a rule about a BEAD rather than
+// about a function's argument: the labels travel from the bead through
+// promptContext's `Labels.Scope(a)` into every filing rung, and the routing
+// label does NOT — copying `code` onto a handoff is the misroute ADR 0103's
+// Context is about, and it is the one way this feature could do harm.
+func TestWorkPromptFilingRungsCarryTheBeadsRepoLabel(t *testing.T) {
+	t.Parallel()
+	b, _ := newTestBackend(t)
+	bd := Bd{Bin: fakeBinFor(t, "bd")}
+	repo := t.TempDir()
+
+	// Two scope labels out of sorted order, so this arm pins WHICH reading
+	// promptContext takes: `Scope`, the bead's own order and D6a's one-bead
+	// venue, and not `ScopeSet`, whose sort is D6b's partition key.
+	is := RepoIssue{BdIssue: BdIssue{ID: "b-1", Title: "t", Labels: []string{"code", "upstream", "posse"}}, Dir: repo}
+	ctx := b.App.promptContext(bd, is, "claude", "standard", "", nil, LaunchShare{})
+	if strings.Join(ctx.Scope, ",") != "upstream,posse" {
+		t.Fatalf("scope is the bead's non-routing labels, in its own order: %v", ctx.Scope)
+	}
+	p := workPrompt(is, ctx)
+	for _, want := range []string{
+		"-l <runner's lane> -l upstream -l posse`",
+		"-l question -l upstream -l posse`",
+		"-l <their label> -l upstream -l posse --deps discovered-from:b-1`",
+	} {
+		if !strings.Contains(p, want) {
+			t.Errorf("work prompt must teach %q:\n%s", want, p)
+		}
+	}
+	// `code` is a static Route (MergeBlockedLabel, landedFileLabel), so it
+	// routes and is never copied. The prompt head still PRINTS it.
+	if strings.Contains(p, "-l code") {
+		t.Errorf("a routing label must not be copied onto a filed bead:\n%s", p)
+	}
+	if !strings.Contains(p, "labels: code, upstream, posse") {
+		t.Errorf("the head still prints the bead's own labels in its own order:\n%s", p)
+	}
+
+	// The control: the same bead with routing labels only renders the prompt
+	// it rendered before D6c.
+	only := RepoIssue{BdIssue: BdIssue{ID: "b-1", Title: "t", Labels: []string{"code"}}, Dir: repo}
+	q := workPrompt(only, b.App.promptContext(bd, only, "claude", "standard", "", nil, LaunchShare{}))
+	if strings.Contains(q, "-l posse") {
+		t.Errorf("a bead with no scope label teaches no extra flag:\n%s", q)
+	}
+	if !strings.Contains(q, "`bd create \"<title>\" -l <their label> --deps discovered-from:b-1`") {
+		t.Errorf("HANDOFF's argv is unchanged for a bead with no scope label:\n%s", q)
 	}
 }
 

@@ -13,7 +13,12 @@ alone, and the skeleton carries the own-worktree block `workPrompt`
 renders from `ctx.Tree` — ranger-base-mppjc) · amended 2026-09-07
 (this header still asserted the 2026-08-30 refusal as absolute after
 the shipped rung and its pin were reworded to the qualified claim
-above — ranger-base-ytsp9, sweep tail of ranger-base-lpz0o)*
+above — ranger-base-ytsp9, sweep tail of ranger-base-lpz0o) ·
+amended 2026-12-28 (§2: the three rungs that FILE a bead also render
+this bead's scope labels as literal `-l` flags —
+[ADR 0102](0102-a-freeze-is-a-scoped-pause-keyed-on-a-label-and-inherited-one-hop.md)
+D6c, ranger-base-egech; a bead with routing labels only renders the
+ladder this ADR already describes, byte for byte)*
 
 > Restated from the private archive of the instance this harness was
 > developed in; incident citations reference that instance's history.
@@ -136,6 +141,17 @@ behaviour, the ladder says which rung comes first:
 | **ASK** | a gap only the operator can fill and the bead is useless if you guess | `bd create "<question>" -t task -l question -a <operator>` (config `operator:`; unassigned if unset), `bd dep add <id> <qid>` so the bead leaves `bd ready` until answered; comment `BLOCKED: <need> → <qid>` | **stop** |
 | **HANDOFF** | part of the work belongs to another lane | `bd create … -l <their label> --deps discovered-from:<id>`, carrying its class — `-t feature` / `-t bug` / `-l debt` (ADR 0006 §1, amended 2026-09-02 from ranger-base-zbd51; SPIKE and ASK inherit this bead's class and the ladder renders the flag); comment it. No `-a` unless the work needs that person — ADR 0006 §1 lists the five cases, and the first line of the description says which *(amended 2026-09-01, ranger-base-tpc41; the rung read `-a <persona>` before, and `EscalationLadder` followed — landed 37c1a5e (ranger-base-uzw11))* | continue with your part; if nothing is left, close yours |
 | **REFUSE** | a hard risk line (money · publishing · deployed systems · visibility) or a gate you can't realize | comment `REFUSED: <line> — <what would be needed>`; if a decision would unblock it, ASK with `-l risk` | **stop** |
+
+The three rungs that FILE a bead — SPIKE, ASK and HANDOFF — render this
+bead's SCOPE labels as literal `-l` flags beside the ones the rung already
+spells (ADR 0102 D6c, ranger-base-egech, `scopeFlags`): a finding takes
+the repo label of the bead it was found from, so that a freeze keyed on that
+label cannot leak through it. The flags go after the last `-l` the rung
+spells and before `-a` or `--deps`, in the bead's own label order; a bead
+carrying routing labels only renders every rung above byte for byte. This is
+the only copy of ADR 0102 D6's filing rule a seat working in another
+repository can read at all — it reads that repository's orientation files and
+never posse's, and the ladder is the one text every seat holds on every bead.
 
 The ladder's one trailing line, `Provenance:`, is a caveat on the rungs,
 not a seventh rung. `bd create --deps discovered-from:<id>` is two writes
