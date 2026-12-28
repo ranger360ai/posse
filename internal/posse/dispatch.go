@@ -1517,8 +1517,15 @@ func (d *Dispatcher) stepDown(ag *AgentFile, runtime, tier, why string, st Budge
 // (`--tier`, a `tier:<x>` label) rather than a default. `tier_by_label` is
 // a standing config rule, not a decision about this bead, so it steps down
 // like any other default.
+//
+// The prefix comes from the arm that registers it (ADR 0103 D2's fifth arm,
+// ranger-base-as7x8) rather than being retyped, which is the same rule the
+// reader and the refusal already follow. This one is a search over BeadTier's
+// own rendered reason — ADR 0103's accepted residual, since the pin cannot
+// follow a string — so taking the prefix from the arm is all that can be done
+// here, and it is enough to keep a rename from splitting the three sites.
 func tierPinned(why string) bool {
-	return why == "--tier" || strings.HasPrefix(why, "label tier:")
+	return why == "--tier" || strings.HasPrefix(why, "label "+tierLabelArm.prefix)
 }
 
 // budgetSkipLine is what a bead gets instead of a launch: what stopped it,
@@ -2481,8 +2488,14 @@ func (a *App) BeadTier(explicit string, is BdIssue, ag *AgentFile) (tier, why st
 	if explicit != "" {
 		return explicit, "--tier"
 	}
+	// The `tier:<x>` PREFIX arm of the same registry (ADR 0103 D2 as amended
+	// by ranger-base-as7x8). The label is a Route because the rule is
+	// registered: before the arm existed this step read a bare `"tier:"`
+	// prefix that `freezeRoutes` could not see, so `Scope` copied `tier:fast`
+	// onto the beads D6a's filers file and this very line then hired their
+	// seats at that tier.
 	if t, l := is.Labels.TierOverride(); t != "" {
-		return t, "label " + l
+		return t, "label " + l.String()
 	}
 	// The `tier_by_label:` arm of the Route registry (ADR 0103 D2,
 	// labelroute.go) — this is the reader that arm was found by, and the

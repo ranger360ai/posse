@@ -29,14 +29,18 @@ package posse
 // routing apart from merely reading would be a second judgment, and the safe
 // error is to refuse.
 //
-// What is NOT here, by slice:
+// All three slices have landed. D3's pin — the thing that makes the type a
+// boundary rather than a convention, so that no reader inside this package
+// can range a BeadLabels or build a Route literal — is
+// internal/treepins/labelroute_qa_test.go (ranger-base-jwue1), doored by
+// `make treepins-check`; it landed last on purpose (ADR 0103 Consequences).
+// Scope's consumers are D6a's filing sites (ranger-base-1kklf, through
+// labelsWith below), and ScopeSet's is D6b's partition key
+// (ranger-base-ela93).
 //
-//   - D3's pin, which is what makes the type a boundary rather than a
-//     convention — ranger-base-1kklf's dependency. Until it lands, a reader
-//     inside this package can still range a BeadLabels or build a Route
-//     literal; the pin is the thing that says no, and it lands last on
-//     purpose (ADR 0103 Consequences).
-//   - Scope's one consumer, D6a's copy set (ranger-base-1kklf).
+// A FIFTH ARM landed after those three — prefixArm, for a label posse reads
+// back by a prefix (ranger-base-as7x8). Its paragraph is at the declaration;
+// D2 as accepted had four.
 //
 // Every non-test reader of a bead's labels is through these methods as of
 // ranger-base-grqp5 (slice 2), dispatch's included: the §4 roster match
@@ -131,29 +135,40 @@ func (bl BeadLabels) First(rs ...Route) (Route, bool) {
 // TierOverride is the `tier:<x>` prefix rule — ADR 0003 §2's second step,
 // the one a bead's own labels can spell. It answers with the tier and the
 // LABEL it came from, because the label is what the pass prints as the
-// reason, and ("", "") when no label carries a valid tier.
+// reason, and ("", the zero Route) when no label carries a valid tier.
+//
+// THE LABEL IT ANSWERS WITH IS A ROUTE, AND IT COMES FROM THE PREFIX ARM
+// (ranger-base-as7x8). That is the whole of what makes this rule registered
+// rather than hand-spelled: the prefix lived here as a bare `"tier:"`
+// literal, which is a label posse reads back off a bead with no arm behind
+// it, so `freezeRoutes` could not see it and `Scope` — the complement of
+// that refusal — copied `tier:fast` onto every bead D6a's filers file. The
+// arm is asked here both times (covers, suffix), so the prefix is spelled
+// once and the reader and the refusal cannot drift.
 //
 // ValidTier is applied here rather than by the caller for the reason the
 // rule exists: `tier:nonsense` is a filing typo, and a typo must not change
 // the tier a seat is hired at. A label whose tier is invalid is no override
 // — exactly as it is today — and the freeze refusal still names it, because
-// D4 counts every label posse reads at all.
+// D4 counts every label posse reads at all. The arm COVERS it either way,
+// which is tierByLabelArm's rule for a typo'd value reached from the other
+// side.
 //
 // Its one caller is BeadTier, and that migration is ranger-base-grqp5
 // (slice 2). It is declared here because D1 names it as one of this type's
 // methods and the registry's own file is where it belongs; a method with no
 // caller costs a reader one paragraph and costs the compiler nothing.
-func (bl BeadLabels) TierOverride() (tier, label string) {
+func (bl BeadLabels) TierOverride() (tier string, label Route) {
 	for _, l := range bl {
 		l = strings.TrimSpace(l)
-		if !strings.HasPrefix(l, "tier:") {
+		if !tierLabelArm.covers(l) {
 			continue
 		}
-		if t := strings.TrimPrefix(l, "tier:"); ValidTier(t) {
-			return t, l
+		if t := tierLabelArm.suffix(l); ValidTier(t) {
+			return t, tierLabelArm.route(l)
 		}
 	}
-	return "", ""
+	return "", Route{}
 }
 
 // Display is the one rendering of a label set — the prompt head's `labels:`
@@ -288,7 +303,7 @@ func RepoLabel(a *App, dir string) string {
 // change to that page as well.
 const repoLabelSuffix = "-repo"
 
-// ─── D2 · a Route, and the four arms that build one ──────────────────────────
+// ─── D2 · a Route, and the five arms that build one ──────────────────────────
 
 // Route is one label this shop routes or classifies on, with the reason a
 // refusal prints. Its fields are UNEXPORTED, which is the point: an untyped
@@ -298,10 +313,14 @@ const repoLabelSuffix = "-repo"
 // and wallwatch's bare `"security"` beside the constant meaning the same
 // thing is the measurement that says so (ADR 0103 Context).
 //
-// There are four arms and no other constructor: static, config, roster and
-// the freeze key. The first three are the refusal's union (freezeRoutes);
-// the fourth is the one that is NOT refused, because it is the thing a
-// freeze is armed on.
+// There are five arms and no other constructor: static, config, roster,
+// prefix and the freeze key. The first four are the refusal's union
+// (freezeRoutes); the fifth is the one that is NOT refused, because it is
+// the thing a freeze is armed on.
+//
+// The prefix arm is ADR 0103 D2's fifth, added under ranger-base-as7x8: D2
+// as accepted had four, each answering for a label spelled in full, and
+// `tier:<x>` is read back by a prefix. Its paragraph is at prefixArm.
 type Route struct {
 	label string
 	why   string
@@ -576,6 +595,86 @@ func tierByLabelKeys(a *App) []string {
 	return out
 }
 
+// prefixArm is the FIFTH arm, and the one ADR 0103 D2 did not have
+// (ranger-base-as7x8): a label posse reads back by a PREFIX rather than
+// whole. `tier:<x>` is the only one today — ADR 0003 §2's second step, read
+// by BeadLabels.TierOverride — and it was the hole. D2's other four arms
+// each answer for a label spelled out in full, and freezeRoutes compares a
+// label WHOLE against them, so `tier:fast` was a label posse reads back off
+// a bead that no arm could hold: the refusal answered "nothing routes this",
+// and Scope — the complement of the refusal — therefore COPIED it onto every
+// bead D6a's filers file, after which the dispatcher hired that bead's seat
+// at that tier. MEASURED 2026-12-28 over this box's store: 1 bead of 4,808
+// carried a `tier:` label (`tier:fast`), so the class is live and rare.
+//
+// IT IS AN ARM AND NOT A SECOND RULE IN Scope, which is the choice the bead
+// named and the one ADR 0103 exists to make: Scope is the complement of
+// freezeRoutes and nothing else (its own paragraph says why it takes an
+// *App), so a rule Scope could see and the refusal could not would be the
+// second derivation the inversion was written to remove — the copy set and
+// the refusal would then disagree, which is the shape of every bug this
+// registry replaced.
+//
+// IT ANSWERS A QUERY RATHER THAN ENUMERATING, and that is what makes it the
+// roster arm's twin rather than the static arm's. A prefix covers an
+// infinite family of labels, so there is no slice of Routes for routedRoutes
+// to hold; `covers` is asked about the label in hand, exactly as
+// freezeRoutingPID is asked about it. The two arms that CAN enumerate
+// (static, config) are the two routedRoutes holds, and that — not a
+// preference about order — is why that function is not the whole union.
+type prefixArm struct {
+	prefix string
+	why    string
+}
+
+// covers is the arm's whole reading: does this label begin with the prefix.
+// A label that IS the bare prefix is covered too (`tier:` carries an empty
+// tier, which is a filing typo and not an override), for TierOverride's own
+// reason — D4 counts every label posse reads at all and the safe error is to
+// refuse.
+func (p prefixArm) covers(label string) bool { return strings.HasPrefix(label, p.prefix) }
+
+// suffix is the part after the prefix — the value the reader then judges
+// (ValidTier, for this arm's one member). It is here so that the prefix is
+// written once: a reader that trimmed the prefix itself would be a second
+// spelling of the thing the arm exists to register.
+func (p prefixArm) suffix(label string) string { return strings.TrimPrefix(label, p.prefix) }
+
+// route is the Route for one label this arm covers. The caller has the label
+// — there is no enumeration to take it from — and the why is the arm's,
+// written by hand as D4 says every why is.
+func (p prefixArm) route(label string) Route { return Route{label: label, why: p.why} }
+
+// tierLabelArm is `tier:<x>`. Its why is the sentence the freeze refusal
+// prints, and it names the step rather than the config key, because unlike
+// tierByLabelArm there is no key to name: this rule is compiled in and a
+// bead's own labels are the whole of its input.
+var tierLabelArm = prefixArm{
+	prefix: "tier:",
+	why:    "BeadTier reads `tier:<x>` back off the bead's own labels to pick the model tier the seat is hired at (ADR 0003 §2, dispatch.go)",
+}
+
+// prefixArms is the arm's table, a literal for the same reason configArms is
+// one: the ORDER is a declaration in this file and not a property of gc's
+// initialization order.
+var prefixArms = []prefixArm{tierLabelArm}
+
+// prefixRouteFor is the walk, for the one caller that has a label and wants
+// to know whether a prefix arm routes it — freezeRoutes, and through its
+// complement every filer that copies a scope label. ok is false when no arm
+// covers it.
+//
+// It is rosterRouteFor's shape on purpose: both are arms that answer about
+// the label in hand, and freezeRoutes asks them the same way.
+func prefixRouteFor(label string) (Route, bool) {
+	for _, p := range prefixArms {
+		if p.covers(label) {
+			return p.route(label), true
+		}
+	}
+	return Route{}, false
+}
+
 // rosterRoute is the THIRD arm: one label out of one PID's `labels:`
 // frontmatter. It is the arm with no registry slice, and it needs none — the
 // roster IS the table, read live off disk by whoever walks it, the same way
@@ -627,14 +726,18 @@ func freezeKeyRoute(label string) Route {
 	return Route{label: label, why: "it is the label a freeze in force is armed on (ADR 0102 D3)"}
 }
 
-// routedRoutes is D2's union for one instance: the static arm then the
-// config arms, in that order and with no roster arm.
+// routedRoutes is the ENUMERABLE part of D2's union for one instance: the
+// static arm then the config arms, in that order, and neither of the two
+// arms that answer about a label instead of listing their own.
 //
 // The roster is the third arm and it is NOT here, for the reason
 // freezeRoutes states: its answer names a PID, which is the more useful
 // thing to say when both arms answer, so freezeRoutes asks it first and
-// separately. A caller that wants the whole union wants this plus
-// freezeRoutingPID.
+// separately. The prefix arm (the fifth) is not here either, and for a
+// harder reason — a prefix covers an infinite family of labels, so it has no
+// list to contribute at all (prefixArm). A caller that wants the whole union
+// wants this plus freezeRoutingPID plus prefixRouteFor, which is what
+// freezeRoutes is.
 //
 // Static before config so a label that is both keeps the static reason, the
 // more specific of the two (tierByLabelArm's comment names the two that are).

@@ -419,6 +419,98 @@ func TestWriteFreezeRefusesALabelPosseItselfRoutesOrClassifiesOn(t *testing.T) {
 	}
 }
 
+// THE PREFIX ARM, ADR 0103 D2's fifth (ranger-base-as7x8, from the D6b round
+// ranger-base-ela93): a label posse reads back by a PREFIX and not whole.
+//
+// `tier:<x>` is the only one today, and the defect it left was in the copy
+// set rather than in this verb. freezeRoutes compares a label WHOLE against
+// the registry, so no arm could hold `tier:fast`; the refusal answered
+// "nothing routes this", and `Scope` — the complement of this function — then
+// copied it onto every bead D6a's filers file, after which BeadTier hired
+// that bead's seat at that tier. MEASURED 2026-12-28 over this box's store:
+// 1 bead of 4,808 carried a `tier:` label (`tier:fast`).
+//
+// This test is freezeRoutes' half of the fix and repolabelfilers_test.go's
+// two prefix tests are Scope's. What is pinned here is that the ROUTING
+// JUDGMENT covers the prefix family and nothing around it — a prefix and not
+// a substring, not a word, not a case-folded match — because that judgment is
+// the one derivation both the refusal and the copy set read (ADR 0103 D2).
+//
+// AND WHICH REFUSAL `posse freeze tier:max` ACTUALLY PRINTS, which is the
+// honest half: ':' is no ValidName character, so WriteFreeze's token check
+// fires first and never reaches the routing arm. Pinned rather than glossed,
+// so a reader who comes here expecting the routing sentence finds out why it
+// is not there — and so that reordering the two checks is a visible change
+// rather than a silent one.
+func TestFreezeRoutingCoversTheTierPrefixFamilyAndNothingAroundIt(t *testing.T) {
+	t.Parallel()
+
+	// The premises the rows below rest on: `fast` is a tier this box hires
+	// at, so `tier:fast` is a LIVE override and not a curiosity, and `max` is
+	// not one, so `tier:max` decides nothing today and is covered all the
+	// same (D4 counts every label posse reads at all).
+	if !ValidTier(TierFast) || ValidTier("max") {
+		t.Fatalf("the tier set moved (%v): this test's live row and its typo row are no longer the two things it says they are", Tiers)
+	}
+
+	// A fresh home: no PIDs, no config. So the roster arm answers for
+	// nothing, the config arms fall back to DefaultTierByLabel, and anything
+	// that routes below routes because of the prefix arm alone.
+	a := NewAppAt(t.TempDir())
+	for _, tc := range []struct {
+		label  string
+		routes bool
+		what   string
+	}{
+		{"tier:fast", true, "the live override — a valid tier, which BeadTier hires at"},
+		{"tier:max", true, "a typo'd tier: no override today, and refused anyway"},
+		{"tier:", true, "the bare prefix, which is a filing typo and still read"},
+		{"tier", false, "the prefix without its ':' is an ordinary label nobody routes"},
+		{"tiers", false, "and so is a longer word that merely starts the same way"},
+		{"Tier:fast", false, "the match is a prefix of the label, not a case-folded one"},
+		{"repo-tier:fast", false, "a prefix is not a substring — the label must BEGIN with it"},
+		{"posse", false, "and an ordinary repo label is untouched"},
+	} {
+		t.Run(tc.label, func(t *testing.T) {
+			t.Parallel()
+			why := freezeRoutes(a, tc.label)
+			if (why != "") != tc.routes {
+				t.Fatalf("freezeRoutes(%q) = %q, want routes=%v — %s", tc.label, why, tc.routes, tc.what)
+			}
+			if !tc.routes {
+				return
+			}
+			// The sentence is the arm's, and it is what the operator reads:
+			// which site took the label, not that one did.
+			for _, want := range []string{"BeadTier", "tier:<x>", "ADR 0003"} {
+				if !strings.Contains(why, want) {
+					t.Errorf("the reason for %q must contain %q — pick another label is useless without which site took this one: %q", tc.label, want, why)
+				}
+			}
+		})
+	}
+
+	// And the verb. It refuses, it stores nothing, and the reason it gives is
+	// the TOKEN one, because a freeze label is a filename.
+	t.Run("posse freeze tier:max", func(t *testing.T) {
+		t.Parallel()
+		a := NewAppAt(t.TempDir())
+		_, err := WriteFreeze(a, PauseOperator, "tier:max", "a real reason", freezeAt, os.Stderr)
+		if err == nil {
+			t.Fatal(`WriteFreeze("tier:max") must refuse: posse reads that label back off a bead and hires on it`)
+		}
+		if !strings.Contains(err.Error(), "is not a label token") {
+			t.Errorf("the refusal for a label carrying ':' is the TOKEN one and this test says so on purpose: %v", err)
+		}
+		if ReadFreeze(a, "tier:max").Present {
+			t.Error(`WriteFreeze("tier:max") refused and still froze the label`)
+		}
+		if ents, _ := os.ReadDir(FreezeDir(a)); len(ents) != 0 {
+			t.Errorf("a refused freeze left files behind: %v", ents)
+		}
+	})
+}
+
 // WHICH of two statics sharing a label answers the refusal, which is the one
 // claim sortedStaticRoutes exists to make and the one nothing held
 // (ranger-base-1epnh, from the verify round ranger-base-uixhf).

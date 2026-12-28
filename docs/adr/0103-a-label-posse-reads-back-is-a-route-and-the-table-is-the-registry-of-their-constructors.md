@@ -52,7 +52,9 @@ match all call the methods.
 **D2 — A Route is a struct built only by a registered arm, and the arms
 together are the table.** `Route` has unexported fields, so an untyped string
 constant cannot become one. Nothing that takes a Route accepts `"question"`.
-There are four arms, all in the `labelroute` file:
+There are five arms, all in the `labelroute` file (four as accepted; the
+*prefix* arm was **added 2026-12-28, ranger-base-as7x8** — see below and the
+Lineage row):
 
 - *static*: a package-level `var X = staticRoute("<label>", "<why>")` that
   registers itself at init. Today's constants (`SettleQuestionLabel`,
@@ -64,15 +66,26 @@ There are four arms, all in the `labelroute` file:
   default, which is the member the hand table missed.
 - *roster*: a PID's `labels:`. This is the D2 walk that already exists, with
   the coordinator included (ADR 0102 D2, Realized).
+- *prefix* (added 2026-12-28, ranger-base-as7x8): a registered
+  `prefixArm{prefix, why}`, for a label posse reads back by a PREFIX rather
+  than whole. `tier:<x>` (ADR 0003 §2's second step, `TierOverride`) is the
+  only one, and it was the gap the other four left: each of them answers for
+  a label spelled out in full and `freezeRoutes` compares WHOLE, so no arm
+  could hold `tier:fast` — the refusal answered "nothing routes this" and
+  D6a's copy set, being the complement of that refusal, copied it onto every
+  bead posse's filers file, where `BeadTier` then hired their seats at that
+  tier. Like the roster arm it answers a QUERY about the label in hand rather
+  than enumerating, because a prefix covers an infinite family.
 - *freeze key*: constructed only by `ReadFreezes`. It is the one arm that is
   not refused, because it is the thing a freeze is armed on.
 
 `Bd.OpenLabeledAny` and `Bd.AllLabeledAny`, together with the
 wall-watch store interface that mirrors them, take `...Route`. `freezeRoutes`
-becomes the union of the static, config and roster arms, with the reason
-taken from the arm, and the hand list in `freezeRoutedLabels` goes away. To
-route on a label tomorrow, a writer needs a Route. Getting a Route registers
-the label. So the table is the source, and it does not need a census.
+becomes the union of the static, config, roster and prefix arms, with the
+reason taken from the arm, and the hand list in `freezeRoutedLabels` goes
+away. To route on a label tomorrow, a writer needs a Route. Getting a Route
+registers the label. So the table is the source, and it does not need a
+census.
 
 **D3 — One pin makes the type the boundary, with no exemption list.** It
 lives in internal/treepins, so `make treepins-check` doors it without a
@@ -160,3 +173,4 @@ restoring the list in `freezeRoutedLabels`.
 | 2026-12-27 | ranger-base-c9a6b | D1-D2, slice 1 of 3: `BeadLabels`, `Route`, the four arms registered in internal/posse/labelroute.go; `freezeRoutes` reads the registry and `freezeRoutedLabels` is deleted; the non-dispatch read sites migrated. Two divergences from the wording above, each with its reason at the declaration: `Scope` takes an `*App` (the roster and config arms need one, and it is the complement of `freezeRoutes` rather than a second reading of it), and `TierOverride` answers `(tier, label)` so BeadTier can keep printing which label decided. `Route.String` and `labelsOf` are the filing side — putting a label ON a bead is not routing, which is the same line D3(d) draws. |
 | 2026-12-27 | ranger-base-grqp5 | D1, slice 2 of 3: dispatch's own reads migrated — the §4 roster match, `BeadTier`'s two label steps, the prompt head's `labels:` line and `LaunchShare.In`. The two `question` refusals came over in slice 1, forced by the compiler. `hasLabel` keeps only the label lists that are not a bead's. Three additions, each with its reason at the declaration: `BeadLabels.First(...Route) (Route, bool)`, because ADR 0003 §2's third step is "first matching label in BEAD order" and the config arms answer sorted, so `HasAny` plus a range would silently reorder it; `configArm.route(label)`, for a caller holding a value the arm's `read` would re-read, which is what `LaunchShare` resolving the two §5 keys once per pass means; and `rosterRoute`/`rosterRouteFor`, typing the third arm so the sentence the refusal prints is written in one place rather than in `freezeRoutes` alone — §4's matcher asks the same question about the same label and had none to spell. The arm keeps no registry slice: the roster is the table, read live, as the config arms read config.yaml live. |
 | 2026-12-28 | ranger-base-jwue1 | D3, slice 3 of 3: the pin, `internal/treepins/labelroute_qa_test.go`, four arms over internal/posse's non-test files under both GOOS plus the three module packages importing it — derived from `go list`'s `.Imports`, with the boundary file derived from each type object's own position and no exemption table anywhere. Two realizations worth naming. The dependencies are resolved from EXPORT DATA (`go list -deps -export` per GOOS, read through `importer.ForCompiler(fset, "gc", lookup)`) rather than from source: a source importer takes a pointer to the global `build.Default`, so varying GOOS through it would mean mutating process-wide state from a `t.Parallel` test, and a darwin file importing `golang.org/x/sys/unix` must be checked against darwin's. And arm (d) needed a production change to be true of this tree at all: the bd argv that SELECTS by label was built at the two `bd list` calls, and is now `labelAnySelector` in labelroute.go, which the two spread — so `--label-any` is spelled in one file and that half of the arm needs no call graph. The four arms are SUBTESTS of one test rather than four tests, because the load is the whole cost and five tests sharing it through a package-level memo is mutable package state `cmd/testparallel` is right to ask about — the parent loads, the arms read, and `parallelOK` gained no row. MEASURED: 1.197-1.220s warm over three runs for both platforms and all four venues, inside D3's ASSUMED figure. Thirty-one gradings, all as designed: one per arm with no leaks between them, every remaining branch of arm (a) including an alias of the type, arm (c) over the tag encoding/json actually accepts (`json:"Labels"` decodes `labels`, so the match is case-insensitive after the options are cut), six negative controls (`len`/`cap`, filling the slot, a DEFINED type over `[]string`, a `json:"labels"` field that IS a BeadLabels, bd's own `-l` beside a writing verb, and herdr's `--label`, which is the false positive D3(d) names by name) and three venue controls — a darwin-only file, a linux-only file, and an importing package whose view of the type comes from export data. All in docs/notes.d/ranger-base-jwue1.md. |
+| 2026-12-28 | ranger-base-as7x8 | D2 amended: a FIFTH arm, `prefixArm`, for a label posse reads back by a prefix. **D2's "there are four arms and no other constructor" no longer holds** — the count is five; nothing else in the design moves, and the amendment is the inversion applied to a rule the four arms could not express rather than an exception to it. `tier:<x>` was the live case: `TierOverride` read a bare `"tier:"` literal, `freezeRoutes` compares a label whole, so the refusal said nothing routed it and `Scope` — the complement — copied it onto the beads D6a's filers file, where `BeadTier` hired their seats at that tier. MEASURED 2026-12-28 over this box's store: 1 bead of 4,808 carried one (`tier:fast`), so the class is live and rare. The arm answers a QUERY (`covers`) rather than enumerating, which is the roster arm's shape and the reason `routedRoutes` holds neither: a prefix has no list to contribute. `TierOverride` now answers `(tier string, label Route)` built by the arm, and `tierPinned` takes the prefix from the arm too, so the three sites cannot be split by a rename — the mutation that renames it reds `TestBeadTierResolution` and `TestBudgetStepDownYields/label_pin` as well as the new pins. One thing the fix does NOT buy, said rather than glossed: `posse freeze tier:max` is refused by WriteFreeze's TOKEN check, not by the routing one, because ':' is no `ValidName` character — the routing arm is what a prefix spelled in freeze-able characters would be caught by, and what `Scope` reads on every bead. docs/notes.d/ranger-base-as7x8.md has the four mutations. |

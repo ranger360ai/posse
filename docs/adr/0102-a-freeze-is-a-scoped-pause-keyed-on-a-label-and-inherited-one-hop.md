@@ -402,6 +402,12 @@ a census. A label posse reads back is a `Route`, and a `Route` can only be
 built by a registered arm, so membership comes from how routes are
 constructed. D6a's copy set is `BeadLabels.Scope()`. That decision also found
 a member the hand table had missed, the `tier_by_label:` config arm.
+*Amended 2026-12-28 (ranger-base-as7x8):* and the inversion itself left one
+more, found the day D6a's filers landed — a label posse reads back by a
+PREFIX, which no arm of ADR 0103 D2 as accepted could express, so `tier:<x>`
+passed as a scope label and the copy changed the tier its bead's seat was
+hired at. ADR 0103 D2 grew a fifth, prefix arm; the refusal and the copy set
+still read one derivation.
 
 ## Consequences
 

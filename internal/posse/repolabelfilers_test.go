@@ -232,6 +232,46 @@ func TestScopeSetIsTheSortedDedupedSet(t *testing.T) {
 	}
 }
 
+// And the same claim for the label the registry could not hold until ADR
+// 0103 D2 grew a fifth arm (ranger-base-as7x8): `tier:<x>` is read back by a
+// PREFIX, and freezeRoutes compares a label whole, so every `tier:` label
+// passed as a scope label and was copied onto every bead D6a's filers file —
+// where BeadTier then read it and hired that bead's seat at that tier.
+// MEASURED 2026-12-28 over this box's store: 1 bead of 4,808 carried one.
+//
+// A separate test from the one above, and not another row in it, because the
+// mutant that matters here is the ARM: deleting the prefix arm from
+// freezeRoutes leaves every arm above green and reds this by name.
+//
+// THE `tier` ROW IS THE POINT AS MUCH AS THE `tier:fast` ONE. A rule that
+// dropped every label merely MENTIONING a tier would pass the positive rows
+// and quietly stop copying a repository called `tier`; what is registered is
+// a prefix, and the complement has to keep everything outside it.
+func TestScopeNeverCopiesALabelReadBackByAPrefix(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	labels := BeadLabels{
+		"tier:fast",     // the live one: a valid tier, which BeadTier hires at
+		"tier:max",      // a typo'd tier — no override today, copied by nobody
+		"  tier:  ",     // the bare prefix, trimmed on the bead's side as every read is
+		"tier",          // …and a label that is not in the family at all
+		"posse",         // the repo label, which is what a scope label is for
+		"tiers-and-why", // a longer word that merely starts the same way
+	}
+	got, want := labels.Scope(a), []string{"tier", "posse", "tiers-and-why"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("Scope = %q, want %q — a label posse reads back by a prefix routes, so it is copied by nobody, and everything outside the family still is", got, want)
+	}
+	// And through ScopeSet, which is D6b's partition key (ranger-base-ela93,
+	// landed while this bead was in flight). Both methods are the complement
+	// of one refusal, so the arm answers for both — but the key decides which
+	// closes BATCH TOGETHER, so a `tier:` label leaking in there would split a
+	// repo's verify beads by the tier somebody once pinned a close at.
+	if got := labels.ScopeSet(a); strings.Join(got, ",") != "posse,tier,tiers-and-why" {
+		t.Errorf("ScopeSet = %q, want the same complement sorted — the prefix arm answers for the partition key too", got)
+	}
+}
+
 // ─── labelsWith: the filing-side composition ─────────────────────────────────
 
 // The class labels keep the front of the list byte for byte, the scope
@@ -322,6 +362,47 @@ func TestAClosedBeadWithNoScopeLabelsFilesTheLabelItAlwaysDid(t *testing.T) {
 	}
 	if !strings.Contains(log, "-l "+MergeBlockedLabel.String()+" ") {
 		t.Errorf("the handoff's labels are no longer the bare class label:\n%s", log)
+	}
+}
+
+// A CLOSE CARRYING `tier:<x>` FILES A BEAD THAT DOES NOT CARRY IT
+// (ranger-base-as7x8) — the end to end of the two tests above, through the
+// same pass as the merge-blocked claim and for the same reason: what this
+// pins is that the call site asks for the scope, so a unit call handing one
+// in would pin the filer and nothing else.
+//
+// This is the defect in the shape it actually had. Before ADR 0103 D2's
+// fifth arm the two handoffs went out `-l code,posse,tier:fast`, and the
+// next pass to read either of them hired its seat at `fast` — a tier
+// decision taken by a label nobody put there, on a bead about somebody
+// else's blocked merge.
+//
+// BOTH SPELLINGS ARE ON THE FIXTURE'S BEAD. `tier:fast` is the live one, and
+// `tier:max` names no tier this box hires at, so it overrides nothing and is
+// refused all the same (D4 counts every label posse reads at all) — which is
+// the half a reader would otherwise assume rests on ValidTier.
+func TestACloseCarryingATierLabelFilesHandoffsThatDoNot(t *testing.T) {
+	t.Parallel()
+	wtqaPassWithLabeledWork(t, []string{"go", "posse", "tier:fast", "tier:max"}, func(repo, tree string) {
+		commitIn(t, repo, "fix.txt", "the operator's line\n", "main: conflicting")
+		write(t, filepath.Join(tree, "forgotten.txt"), "never committed\n")
+	})
+
+	log := bdCalls(t, fakeDirOf(t))
+	for _, create := range []string{"create " + closedDirtyTitlePrefix + "a-1 ", "create merge-back blocked: "} {
+		if !strings.Contains(log, create) {
+			t.Fatalf("no %q in the bd log, so this test pins nothing:\n%s", create, log)
+		}
+	}
+	// The class label, then the repo label, and nothing else: the two
+	// `tier:` labels stayed on the bead they were filed on.
+	want := "-l " + MergeBlockedLabel.String() + ",posse"
+	if n := strings.Count(log, want); n != 2 {
+		t.Errorf("%d of the two merge-blocked handoffs carried %q, want both:\n%s", n, want, log)
+	}
+	if strings.Contains(log, tierLabelArm.prefix) {
+		t.Errorf("a `%s` label travelled onto a filed bead — the next pass to read that bead hires its seat at a tier nobody chose (ADR 0102 D6a, ADR 0103 D2's prefix arm):\n%s",
+			tierLabelArm.prefix, log)
 	}
 }
 

@@ -126,6 +126,21 @@ func ValidFreezeLabel(label string) bool { return ValidName(label) }
 // (dispatch.labelMatches), so one of the two sites would otherwise have
 // spelled the reason and the other — the one that gives the label its
 // meaning — nothing at all. The walk is still freezeRoutingPID's, below.
+//
+// THE PREFIX ARM IS THE THIRD READING AND IT IS LAST (ranger-base-as7x8).
+// Every arm above answers for a label spelled in full and this function
+// compares WHOLE, so `tier:<x>` — read back by BeadLabels.TierOverride, ADR
+// 0003 §2's second step — was a label posse routes on that no equality could
+// see. It is asked after the two arms that enumerate because an equality is
+// the more specific answer wherever both could reply.
+//
+// FOR `tier:` ITSELF WriteFreeze NEVER REACHES THIS LINE, and saying so is
+// the honest half: ':' is no ValidName character, so refusal 1 (the label is
+// not a token) fires first and prints the token reason. The arm is not
+// therefore decoration. Scope reaches it for every label on every bead a
+// D6a filer copies from, which is where the live defect was; and the arm is
+// what a prefix spelled in freeze-able characters would be caught by, which
+// a rule living only in Scope would not be.
 func freezeRoutes(a *App, label string) string {
 	if r, ok := rosterRouteFor(a, label); ok {
 		return r.why
@@ -134,6 +149,9 @@ func freezeRoutes(a *App, label string) string {
 		if r.label == label {
 			return r.why
 		}
+	}
+	if r, ok := prefixRouteFor(label); ok {
+		return r.why
 	}
 	return ""
 }
