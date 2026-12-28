@@ -9,7 +9,11 @@ that release's notes on GitHub, above the generated commit list —
 prints exactly what will be prepended. Renaming `## Unreleased` to the version
 being cut is a precondition of the tag; see `docs/runbooks/release.md`.
 
-## Unreleased
+## v0.6.0
+
+*2026-12-28. A feature release two months after v0.5.3: 1,073 commits on
+`main` and 30 new ADRs (0075-0104), led by Rex, the Linux cage, and the
+landing gates.*
 
 **At a glance.** This release lets a crew run unattended on an always-on
 Linux host. It also makes a seat's work harder to land broken or leaky. The
@@ -46,6 +50,9 @@ A persona seat's commits are now authored as `<persona> (posse)`, not as you
 posse reads to decide something about a seat is written onto that seat's
 launch line, set or explicitly unset (ADR 0077). Several new config keys
 appear on the surface; `examples/config.yaml` lists them all.
+
+**Platform scope.** The macOS builds are published, but macOS was outside
+this release's test scope.
 
 **A dispatch pass that resumes into a session already up now says it is
 delivering a prompt and no launch environment.**
