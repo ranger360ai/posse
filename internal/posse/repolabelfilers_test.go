@@ -73,8 +73,9 @@ func rlfDir(t *testing.T, base string) string {
 }
 
 // D6's spelling rule, run through the predicate that refuses a freeze: the
-// directory's own name, `<name>-repo` when that name routes, and no label at
-// all when neither spelling is one this shop could be frozen on.
+// directory's own name — folded to a token first when it is not one (D6d) —
+// `<name>-repo` when that name routes, and no label at all when neither
+// spelling is one this shop could be frozen on.
 //
 // `code` is the routing case and it is a STATIC route (MergeBlockedLabel,
 // landedFileLabel), so it routes on every instance and the row needs no
@@ -82,6 +83,20 @@ func rlfDir(t *testing.T, base string) string {
 // which is read LIVE off this App's config (ADR 0103 D2's config arm): there
 // is no compiled-in pair of labels that differ by `-repo`, and planting one
 // would mean mutating the static registry from a parallel test.
+//
+// THE FOLD ROWS ARE D6d (ranger-base-53ics, from ranger-base-17ajg), and they
+// are where the two mutants this rule can have are killed. `a..b` wants
+// `a-b`, so a fold that emitted one dash per CHARACTER would answer `a--b` —
+// still a token, still routed by nobody, so nothing but the wanted string
+// catches it. `.dotfiles` wants `dotfiles`, so a fold that skipped the trim
+// would answer `-dotfiles`, which ValidName refuses for its leading '-' and
+// which therefore comes back as "" rather than as a visibly wrong label. And
+// `foo-` wants `foo-`: the token-first branch is what keeps every label that
+// is live today spelled the way it is today, and a fold applied to tokens as
+// well would tidy it to `foo` and strand a freeze armed on it.
+//
+// `code.` is the two halves composed — the fold produces a name that ROUTES,
+// so D6's suffix rule has to run on the fold and not on the directory name.
 func TestRepoLabelIsTheReposOwnNameOrTheSuffixedSpellingOrNothing(t *testing.T) {
 	t.Parallel()
 	for _, tc := range []struct {
@@ -94,8 +109,13 @@ func TestRepoLabelIsTheReposOwnNameOrTheSuffixedSpellingOrNothing(t *testing.T) 
 			"both spellings route, so there is no label to stamp",
 			"doc", "tier_by_label:\n  doc: strong\n  doc-repo: strong\n", "",
 		},
-		{"a name that is no label token at all", "my.repo", "", ""},
-		{"a name that reads as a flag everywhere it is typed back", "-dashed", "", ""},
+		{"a name that is no label token at all is folded", "my.repo", "", "my-repo"},
+		{"a name that reads as a flag everywhere it is typed back", "-dashed", "", "dashed"},
+		{"a leading dot is trimmed and not turned into a dash", ".dotfiles", "", "dotfiles"},
+		{"one dash per run of refused characters, not per character", "a..b", "", "a-b"},
+		{"a token is never folded, trailing dash and all", "foo-", "", "foo-"},
+		{"a fold that lands on a lane takes the suffix", "code.", "", "code-repo"},
+		{"a name with no token character in it at all", "...", "", ""},
 	} {
 		t.Run(tc.name, func(t *testing.T) {
 			t.Parallel()
@@ -109,6 +129,44 @@ func TestRepoLabelIsTheReposOwnNameOrTheSuffixedSpellingOrNothing(t *testing.T) 
 				t.Errorf("RepoLabel over a directory named %q = %q, want %q", tc.base, got, tc.want)
 			}
 		})
+	}
+}
+
+// The fold's two structural claims, which the table above can only sample
+// (ADR 0102 D6d, ranger-base-53ics).
+//
+// THE PATTERN IS validNameRe's COMPLEMENT, and this is the arm that makes it
+// one derivation rather than two character classes to keep in step by hand:
+// for every ASCII character, `repoLabelFoldRe` matches it exactly when
+// validNameRe would refuse it in a name's tail. Widening or narrowing either
+// class alone reds this — which is the mutant, because a fold that emitted a
+// character ValidName refuses produces a label no freeze can be armed on,
+// and a fold that refused one ValidName allows mangles a name that was fine.
+//
+// ITS OUTPUT IS "" OR A TOKEN, asserted over every single-character name and
+// every row the table uses, because that is what lets RepoLabel ask
+// freezeAccepts of the fold rather than re-checking its shape: a fold that
+// could answer a non-token would make RepoLabel's answer depend on a check
+// that is no longer there.
+func TestRepoLabelFoldEmitsOnlyValidNameChars(t *testing.T) {
+	t.Parallel()
+	var names []string
+	for c := 0; c < 128; c++ {
+		r := rune(c)
+		// validNameRe's tail class, asked of the regexp itself: "a"+c is a
+		// name iff c is a character the shape allows after the first.
+		allowed := validNameRe.MatchString("a" + string(r))
+		if folded := repoLabelFoldRe.MatchString(string(r)); folded == allowed {
+			t.Errorf("repoLabelFoldRe matches %q = %v, want %v — the fold's class is validNameRe's complement, so one of the two has moved",
+				string(r), folded, !allowed)
+		}
+		names = append(names, string(r), "a"+string(r), string(r)+"a")
+	}
+	names = append(names, "", "my.repo", ".dotfiles", "a..b", "foo-", "code.", "...", "..", ".", "/", "a/b", "café")
+	for _, n := range names {
+		if got := foldRepoLabel(n); got != "" && !ValidFreezeLabel(got) {
+			t.Errorf("foldRepoLabel(%q) = %q, which is no label token — the fold answers \"\" or a token and RepoLabel checks no shape of its own", n, got)
+		}
 	}
 }
 

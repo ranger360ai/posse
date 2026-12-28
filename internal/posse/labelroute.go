@@ -53,6 +53,7 @@ package posse
 import (
 	"fmt"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strings"
 )
@@ -274,8 +275,9 @@ func (bl BeadLabels) ScopeSet(a *App) []string {
 // file and wall-watch report on a repository rather than on a bead, so there
 // is nothing to inherit and the directory is the only thing they know.
 //
-// It is the repo's own directory name, or `<name>-repo` when `posse freeze`
-// would refuse that name — which is D6's spelling rule, applied here by the
+// It is the repo's own directory name — folded to a label token first when it
+// is not one (D6d, foldRepoLabel) — or `<name>-repo` when `posse freeze`
+// would refuse that name, which is D6's spelling rule, applied here by the
 // same predicate the refusal itself runs rather than by a second reading of
 // it, so a repo whose name is a lane gets the suffixed spelling everywhere
 // or nowhere. MEASURED 2026-12-26 (ADR 0102 D6): one of this box's repo
@@ -293,31 +295,52 @@ func (bl BeadLabels) ScopeSet(a *App) []string {
 // resolution never shells out (clonescan.go) and leaves a main checkout
 // alone, so it cannot cost these paths anything.
 //
+// THE NAME IS FOLDED TO A TOKEN BEFORE ANY OF THAT (D6d, amended 2026-12-28
+// under ranger-base-17ajg), because `-repo` answers D2's ROUTING refusal and
+// nothing else. D2 also refuses a label that is not a name token
+// (ValidFreezeLabel, the ValidName shape, because the label becomes the file
+// name state/freeze/<label>.yaml — D1), and appending `-repo` adds only
+// characters ValidName allows and only at the END, so it repairs neither a
+// bad first character nor a bad character in the middle. A repository named
+// `my.repo` therefore had NO spelling under D6 at all: this answered "",
+// `BeadLabels.Scope` drops a hand-filed `my.repo` (ranger-base-wfd25), and
+// that repository's beads carried nothing a freeze could be armed on — this
+// ADR's own incident, kept open for one class of name. MEASURED 2026-12-28
+// over this box's store (4,816 beads, 59 distinct labels): one such label was
+// live, on one bead, which this landing relabelled to its fold.
+//
+// A COLLISION FAILS SAFE, which is what makes a lossy fold acceptable. `a.b`
+// and `a-b` fold to one label, and a freeze armed on it then holds both
+// repositories' beads: too much pause, which `posse freeze`'s held count
+// shows, and never a leak. Having no label at all is the unsafe failure, and
+// it is the one the fold removes. MEASURED 2026-12-28 on this box: 62
+// directories under ~/src, one of them not a token, and no fold collides with
+// another directory's name. If a collision is ever measured to over-hold work
+// somebody needed, ADR 0102 D6d keeps a config alias as the exit hatch.
+//
 // IT ANSWERS "" RATHER THAN A LABEL IT CANNOT STAND BEHIND, in two cases,
 // and a filer that gets "" files exactly what it filed before D6a:
 //
-//   - the base is not a label token at all (`my.repo`, or a path that
-//     resolves to `/` or `.`). The `-repo` suffix does not fix that —
-//     `my.repo-repo` is refused by ValidFreezeLabel for the same reason — so
-//     there is no spelling of this rule to hand back, and stamping a label
-//     `posse freeze` cannot be armed on would be scope the operator cannot
-//     use.
-//   - `<base>-repo` routes as well. Then both spellings are refused and
+//   - the fold comes out empty — an all-punctuation base, or a path that
+//     resolves to `/` or `.`. There is no spelling of this rule left to hand
+//     back, and stamping a label `posse freeze` cannot be armed on would be
+//     scope the operator cannot use.
+//   - `<fold>-repo` routes as well. Then both spellings are refused and
 //     copying either would move the bead to another lane, which is the
 //     misroute this whole predicate exists to prevent.
 //
 // BOTH CASES ARE ONE PREDICATE ASKED TWICE as of ranger-base-wfd25
 // (freezeAccepts), where this used to spell the token check as an early
-// return above a routing check asked twice. The answer is the same for every
-// input and the sentence above is why: appending `-repo` adds only
-// characters ValidName allows, and at the END, so it can fix neither an
-// empty base, nor a bad first character, nor a bad character anywhere — a
-// base the token check refuses has a suffixed form it refuses too. What the
-// change buys is that this and `Scope` — D6a's two halves — now read one
-// spelling of "a label `posse freeze` would accept", which is the disagreement
-// wfd25 was filed about.
+// return above a routing check asked twice — and under D6d that early return
+// IS the hole, because it is what answered "" for a name the fold repairs.
+// The empty fold needs no case of its own either: `"" + "-repo"` is `-repo`,
+// which ValidName refuses for the leading '-' it would read as a flag, so the
+// rule below answers "" for it through the same predicate as everything else.
+// What the arrangement buys is that this and `Scope` — D6a's two halves —
+// read one spelling of "a label `posse freeze` would accept", which is the
+// disagreement wfd25 was filed about.
 func RepoLabel(a *App, dir string) string {
-	base := filepath.Base(repoRootOfTree(dir))
+	base := foldRepoLabel(filepath.Base(repoRootOfTree(dir)))
 	if freezeAccepts(a, base) {
 		return base
 	}
@@ -327,9 +350,50 @@ func RepoLabel(a *App, dir string) string {
 	return ""
 }
 
+// foldRepoLabel is D6d's spelling, and it is a derivation from a DIRECTORY
+// name: a name that is already a label token, unchanged, else every maximal
+// run of characters outside [A-Za-z0-9_-] turned into one `-`, with `-` then
+// trimmed from both ends. `my.repo` becomes `my-repo`, `.dotfiles` becomes
+// `dotfiles`, `a..b` becomes `a-b`.
+//
+// A TOKEN IS NEVER FOLDED, and that branch is the whole of why no label that
+// is live today changes spelling. `foo-` is a token — ValidName refuses a
+// LEADING '-' and allows a trailing one — so it stays `foo-` rather than
+// being tidied to `foo`, because tidying it would strand a freeze armed on it
+// and buy nothing (ADR 0102 D6d, "fold every name, tokens included",
+// rejected).
+//
+// ONE DASH PER RUN AND NOT PER CHARACTER, which is the `+` in the pattern. A
+// repo label is a name a seat types back by hand from AGENTS.md's rule, and
+// `a..b` folding to `a--b` is a label nobody would guess from the directory,
+// where `a-b` is the one that rule produces.
+//
+// ITS OUTPUT IS "" OR A TOKEN and never anything else: every character it
+// emits is one ValidName allows, and the trim is what rules out the leading
+// '-' ValidName refuses. That is why RepoLabel asks freezeAccepts of the fold
+// rather than re-checking its shape, and why ValidFreezeLabel appears here
+// only as the token-first branch.
+//
+// This does NOT reach a label filed by hand. ranger-base-wfd25's rule stands
+// there — a hand-filed non-token label is no scope, and `Scope` drops it —
+// because the fold is derived from a directory posse resolved, where a
+// hand-filed label is a string somebody typed, which posse cannot fold back
+// into a repository it never saw.
+func foldRepoLabel(base string) string {
+	if ValidFreezeLabel(base) {
+		return base
+	}
+	return strings.Trim(repoLabelFoldRe.ReplaceAllString(base, "-"), "-")
+}
+
+// repoLabelFoldRe is the run of characters ValidName does not allow. It is
+// the complement of validNameRe's character class and not a second reading of
+// it: the two are kept together by TestRepoLabelFoldEmitsOnlyValidNameChars.
+var repoLabelFoldRe = regexp.MustCompile(`[^A-Za-z0-9_-]+`)
+
 // repoLabelSuffix is D6's exception, spelled once. AGENTS.md's filing rule
-// tells a seat the same thing in the same words, so a change here is a
-// change to that page as well.
+// tells a seat the same thing in the same words — the fold above included, as
+// of D6d — so a change to either of them is a change to that page as well.
 const repoLabelSuffix = "-repo"
 
 // ─── D2 · a Route, and the five arms that build one ──────────────────────────

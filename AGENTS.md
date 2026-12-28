@@ -269,9 +269,20 @@ stall that day, and every one of them a typing habit.
 - **Every bead you file carries one label naming the repo it is about**
   (operator ruling 2026-12-27, ADR 0102 D6, ranger-base-73hl5), spelled as
   that repo's directory name under `~/src` — posse's own work: `posse`. A
-  finding about another bead's work takes that bead's repo label. If that
-  name is one `posse freeze` refuses, because an agent or posse's own code
-  already routes on it, spell it `<name>-repo` instead. The repo label is in
+  finding about another bead's work takes that bead's repo label. **A
+  directory name that is not a label token is FOLDED first** (ADR 0102 D6d,
+  ranger-base-17ajg): every maximal run of characters outside
+  `[A-Za-z0-9_-]` becomes one `-` — one per RUN, not one per character — and
+  `-` is then trimmed from both ends, so `my.repo` is `my-repo`, `.dotfiles`
+  is `dotfiles` and `a..b` is `a-b`. A name that is ALREADY a token is never
+  folded, trailing dash and all, so no label live today changes spelling.
+  Then, if that spelling is one `posse freeze` refuses, because an agent or
+  posse's own code already routes on it, spell it `<name>-repo` instead —
+  the suffix runs on the fold, so a directory named `code.` is
+  `code-repo`. A name with no token character in it at all has no repo label
+  and you say so on the bead. Two directories can fold to one label; a freeze
+  on it then holds both, which is too much pause and never a leak, and that
+  is why the fold is worth its lossiness. The repo label is in
   addition to the routing label (`-l code`, `-l qa`), never instead of it,
   and it is never a lane. WHY: `posse freeze <label>` holds a bead that
   carries the label or whose direct `discovered-from` parent does, and
