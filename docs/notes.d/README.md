@@ -12,6 +12,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-ldpxm](ranger-base-ldpxm.md) — ranger-base-ldpxm — the state-dir pin's retirement marker let a re-assertion through — 2026-12-28
 - [ranger-base-jwue1](ranger-base-jwue1.md) — The type becomes the boundary: ADR 0103 D3's pin, and the thirty-one gradings that hold it (ranger-base-jwue1) — 2026-12-28
 - [ranger-base-g4l0h](ranger-base-g4l0h.md) — labelsWith's write-through pin reads the backing array, because that is the only place the damage lands (ranger-base-g4l0h) — 2026-12-28
+- [ranger-base-fwkrl](ranger-base-fwkrl.md) — A live pid is not a fixture until it is an identity (ranger-base-fwkrl) — 2026-12-28
 - [ranger-base-fntws](ranger-base-fntws.md) — A pin graded against itself: the mutant that aims at the code the pin was written against (ranger-base-fntws) — 2026-12-28
 - [ranger-base-f3upg](ranger-base-f3upg.md) — The thirteenth delegated `posse upgrade`: a replay fix driven through the binary, with the kept binary as its control (ranger-base-f3upg) — 2026-12-28
 - [ranger-base-ela93](ranger-base-ela93.md) — verify-after groups by scope set, and the verify bead always carries it (ranger-base-ela93) — 2026-12-28

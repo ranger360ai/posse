@@ -15,6 +15,7 @@ package posse
 // itself, and it must not let an abstention render as an all-clear.
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -1201,51 +1202,82 @@ func TestQABoxPlatformReadsAnswerForRealPidsOnThisBox(t *testing.T) {
 	// spelling of this arm found NO fixture and logged its way to green,
 	// MEASURED under ranger-base-zm03j — a rig that builds its fixture from
 	// the list under test makes every mutant of that list equivalent.
+	//
+	// AND THE FIXTURE IS A PID, SO IT CAN DIE UNDER THE READS
+	// (ranger-base-fwkrl). The processes of this account whose exe link is
+	// refused are the four permanently non-dumpable ones and, on a busy box,
+	// another seat's `bwrap` — a cage that exits whenever its seat does, and
+	// which the first-match search is as likely to pick as anything else.
+	// MEASURED 2026-12-28 on this box, inside a 258.955s arm-1 run: pid
+	// 1155557, comm `bwrap`, exited between the two
+	// `boxRefusalWorthReporting` calls below and BOTH of them reported — a
+	// pair the narrowing itself cannot produce, since a pid with no /proc
+	// entry is unowned and so excluded in both directions (the
+	// `boxPidOwned(1 << 30)` arm above pins exactly that), while one far
+	// enough into its exit that `comm` has gone is counted in both. The cost
+	// of that landed on whoever ran the next suite.
+	//
+	// So the arm holds its fixture by IDENTITY rather than by pid: a pid
+	// names a slot and not a process, and the pair (owner of `/proc/<pid>`,
+	// mtime of `/proc/<pid>`) names the process in it — the mtime being the
+	// start time the kernel records, MEASURED under ranger-base-rph5z, see
+	// watchimage.go's `procStarted`. The three reads are COLLECTED rather
+	// than reported, the identity is re-read after them, and only an
+	// unchanged identity turns the collection into errors: a process cannot
+	// exit and come back, so a pid that still holds the same process
+	// afterwards held it throughout. A fixture that moved is re-picked from
+	// the rest of the list, and a box where none holds still logs its way to
+	// green exactly as a box with no fixture at all does. The identity read
+	// asks none of the three functions under test, for zm03j's reason above.
 	const decoy = "qa-decoy-progra" // boxCommLen bytes, so no truncation moves it
-	refusedPid, refusedComm := 0, ""
 	pids, err := boxPids()
 	if err != nil {
 		t.Fatalf("/proc would not list, so nothing below has a fixture: %v", err)
 	}
+	measured, tried := false, 0
 	for _, pid := range pids {
 		if pid == os.Getpid() {
 			continue
 		}
 		if _, _, ok := procExe(pid); ok {
+			continue // readable, so this pid is not a refusal at all
+		}
+		cand, ok := boxQAFixtureIdentity(pid)
+		if !ok || cand.comm == "" || cand.comm == decoy {
 			continue
 		}
-		if !boxPidOwned(pid) {
-			continue
-		}
-		raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
-		if err != nil {
-			continue
-		}
-		c := strings.TrimRight(string(raw), "\n")
-		if c == "" || c == decoy {
-			continue
-		}
-		refusedPid, refusedComm = pid, c
-		break
-	}
-	if refusedPid == 0 {
-		t.Log("no process of this account on this box has a refused exe link and a readable comm — this box is not a fixture for the narrowing arms (a bare CI runner is one such box)")
-	} else {
-		if got, ok := boxCommOf(refusedPid); !ok || got != refusedComm {
-			t.Errorf("boxCommOf(%d) = %q ok=%v where /proc/%d/comm reads %q — comm is world-readable with no ptrace check, and it is the only thing that tells a refusal worth reporting from the four non-dumpable processes that are permanently refused on this box (ranger-base-rph5z round 2)",
-				refusedPid, got, ok, refusedPid, refusedComm)
+		tried++
+		var problems []string
+		if got, ok := boxCommOf(cand.pid); !ok || got != cand.comm {
+			problems = append(problems, fmt.Sprintf("boxCommOf(%d) = %q ok=%v where /proc/%d/comm reads %q — comm is world-readable with no ptrace check, and it is the only thing that tells a refusal worth reporting from the four non-dumpable processes that are permanently refused on this box (ranger-base-rph5z round 2)",
+				cand.pid, got, ok, cand.pid, cand.comm))
 		}
 		p := liveBoxProbe()
-		if boxRefusalWorthReporting(p, refusedPid, "/nowhere/"+decoy) {
-			t.Errorf("pid %d (comm %q) was counted against a reading about /nowhere/%s — a refusal that could not be a loop on the subject binary puts the caveat on every reading on this box forever, which is what ranger-base-rph5z's second round removed",
-				refusedPid, refusedComm, decoy)
+		if boxRefusalWorthReporting(p, cand.pid, "/nowhere/"+decoy) {
+			problems = append(problems, fmt.Sprintf("pid %d (comm %q) was counted against a reading about /nowhere/%s — a refusal that could not be a loop on the subject binary puts the caveat on every reading on this box forever, which is what ranger-base-rph5z's second round removed",
+				cand.pid, cand.comm, decoy))
 		}
-		if !boxRefusalWorthReporting(p, refusedPid, "/nowhere/"+refusedComm) {
-			t.Errorf("pid %d is ours, its exe is refused and its comm %q names the very binary the reading is about, and it was NOT counted — that is the false all-clear ranger-base-rph5z was filed on",
-				refusedPid, refusedComm)
+		if !boxRefusalWorthReporting(p, cand.pid, "/nowhere/"+cand.comm) {
+			problems = append(problems, fmt.Sprintf("pid %d is ours, its exe is refused and its comm %q names the very binary the reading is about, and it was NOT counted — that is the false all-clear ranger-base-rph5z was filed on",
+				cand.pid, cand.comm))
 		}
-		t.Logf("narrowing measured on pid %d (comm %q): refused, ours, counted for /nowhere/%s and not for /nowhere/%s",
-			refusedPid, refusedComm, refusedComm, decoy)
+		// THE GUARD, and it is read AFTER the three calls on purpose: this is
+		// what says they were three readings of one process.
+		if again, ok := boxQAFixtureIdentity(pid); !ok || !cand.same(again) {
+			t.Logf("fixture pid %d (comm %q, started %s) did not hold still under the reads (ok=%v, now comm %q started %s), so nothing read about it is a reading about one process — re-picking, and %d problem(s) dropped unreported (ranger-base-fwkrl)",
+				cand.pid, cand.comm, cand.started.Format(time.RFC3339Nano), ok, again.comm, again.started.Format(time.RFC3339Nano), len(problems))
+			continue
+		}
+		for _, why := range problems {
+			t.Error(why)
+		}
+		t.Logf("narrowing measured on pid %d (comm %q, started %s): refused, ours, counted for /nowhere/%s and not for /nowhere/%s",
+			cand.pid, cand.comm, cand.started.Format(time.RFC3339Nano), cand.comm, decoy)
+		measured = true
+		break
+	}
+	if !measured {
+		t.Logf("no process of this account on this box has a refused exe link and a readable comm AND held still for three reads (%d tried) — this box is not a fixture for the narrowing arms (a bare CI runner is one such box)", tried)
 	}
 
 	// boxHomeOf's OWN fence (ranger-base-cwboz (a), the platform half of the
@@ -1281,6 +1313,51 @@ func TestQABoxPlatformReadsAnswerForRealPidsOnThisBox(t *testing.T) {
 			t.Errorf("boxHomeOf returned %q for %s — the platform read is meant to refuse before anything malformed leaves the environ (ranger-base-cwboz)", got, c.why)
 		}
 	}
+}
+
+// boxQAFixtureProc is what the narrowing arm above needs to know about a
+// candidate pid, read without asking any of the three functions it pins
+// (ranger-base-zm03j's lesson): whether `/proc/<pid>` is this account's, what
+// the kernel calls the program, and WHICH PROCESS is in that pid.
+//
+// THE START TIME IS THE IDENTITY HALF, and it is the whole of why this type
+// exists rather than an int (ranger-base-fwkrl). A pid names a slot; the
+// mtime of `/proc/<pid>` is the kernel's statement of when the process in it
+// started — MEASURED under ranger-base-rph5z, which is watchimage.go's
+// `procStarted`, read here directly rather than through it because that is a
+// package var a pin may be driving. A pid that exits takes its directory with
+// it, and a reused one gets a new directory with a new mtime, so the pair
+// read before and after a sequence of reads says whether they were about one
+// process.
+type boxQAFixtureProc struct {
+	pid     int
+	comm    string
+	started time.Time
+}
+
+// same is the comparison, by Equal rather than == so a wall-clock time from
+// os.Stat is compared as a time and not as a struct.
+func (f boxQAFixtureProc) same(g boxQAFixtureProc) bool {
+	return f.pid == g.pid && f.comm == g.comm && f.started.Equal(g.started)
+}
+
+// boxQAFixtureIdentity reads that pair, ok=false for a pid that is gone, is
+// another account's, or whose comm cannot be read — none of which is a
+// fixture for the arm.
+func boxQAFixtureIdentity(pid int) (boxQAFixtureProc, bool) {
+	st, err := os.Stat("/proc/" + strconv.Itoa(pid))
+	if err != nil {
+		return boxQAFixtureProc{}, false
+	}
+	sys, ok := st.Sys().(*syscall.Stat_t)
+	if !ok || int(sys.Uid) != os.Getuid() {
+		return boxQAFixtureProc{}, false
+	}
+	raw, err := os.ReadFile("/proc/" + strconv.Itoa(pid) + "/comm")
+	if err != nil {
+		return boxQAFixtureProc{}, false
+	}
+	return boxQAFixtureProc{pid: pid, comm: strings.TrimRight(string(raw), "\n"), started: st.ModTime()}, true
 }
 
 // boxHomeOfChild starts one child exporting RHQ_HOME=val and asks boxHomeOf
