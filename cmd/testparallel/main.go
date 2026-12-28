@@ -287,6 +287,11 @@ func main() {
 		"TestWallUnixSeatChild":         "child of a cross-process test",
 		"TestWallUnixSignalSeatChild":   "child of a cross-process test",
 		"TestWallUnixReferSeatChild":    "child of a cross-process test",
+		// Same shape, and one reason further: the line it prints IS a
+		// runtime.MemStats reading of its own process, and the parallel
+		// phase's own bookkeeping would be inside it
+		// (ranger-base-3ywg2).
+		"TestQABeadLossStreamChild": "child of a cross-process test; its line is a heap reading",
 		// Tests that assert on flock ACQUISITION. Two of them side by side
 		// read a released lock as still held, on lock files that are per
 		// test — 3-6 failures in 60 at -parallel 8 over launchlock_test.go

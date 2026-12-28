@@ -55,6 +55,15 @@ const (
 	// beadsRedirect is bd's cross-repo mount point: a file naming the .beads
 	// directory bd should read and write instead of this one.
 	beadsRedirect = "redirect"
+	// beadsLineCap is how long a census line may be before the walk refuses
+	// to read it. A bead's whole description is on one line, so bufio's 64K
+	// default truncates the long ones into unparseable halves — and a half
+	// line is worse than a refusal, because it parses as nothing and the
+	// census goes quiet about a bead it cannot see. Named once because it
+	// bounds the walks in BOTH directions now: it is the one thing
+	// gitBeadLines holds per line, so it is also this file's whole answer to
+	// "how much does the census cost".
+	beadsLineCap = 8 * 1024 * 1024
 )
 
 // LostBead is a bead a committed issues.jsonl once carried, that bd can no
@@ -190,45 +199,49 @@ func LostBeads(bd Bd, dir string) ([]LostBead, error) {
 // commit onto the merge. Nothing downstream may treat this sha as the
 // removal's identity: sameRemoval is how a reader asks whether two shas are
 // one removal.
+//
+// It STREAMS that history rather than reading it into memory (gitBeadLines),
+// because `log -p` over the census is the largest thing posse reads
+// anywhere: 767 MB of it on this instance in December 2026, against a 41 MB
+// store, because the output's size is the history's and not the file's.
+// Slurping it cost 2.3 GB of peak RSS once a pass (ranger-base-3ywg2).
 func removedBeads(dir string) (map[string]LostBead, error) {
-	out, err := gitBead(beadsHome(dir), "log", "--format=%x00%H %at", "-p", "--diff-merges=first-parent", "--no-renames", "--", beadsJSONL)
-	if err != nil {
-		return nil, nil
-	}
 	removed := map[string]LostBead{}
 	sha, when := "", time.Time{}
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	// A bead line is its whole description on one line; bufio's 64K default
-	// truncates the long ones into unparseable halves.
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	for sc.Scan() {
-		line := sc.Text()
-		if strings.HasPrefix(line, "\x00") {
-			sha, when = parseCommitStamp(line[1:])
-			continue
+	run, scan := gitBeadLines(beadsHome(dir), func(line []byte) bool {
+		if len(line) > 0 && line[0] == 0 {
+			sha, when = parseCommitStamp(string(line[1:]))
+			return true
 		}
 		// One JSON object per line, so a removed bead is exactly "-{…}".
-		if !strings.HasPrefix(line, "-{") {
-			continue
+		if !bytes.HasPrefix(line, []byte("-{")) {
+			return true
 		}
 		var is BdIssue
-		if json.Unmarshal([]byte(line[1:]), &is) != nil || is.ID == "" {
-			continue
+		if json.Unmarshal(line[1:], &is) != nil || is.ID == "" {
+			return true
 		}
 		if _, seen := removed[is.ID]; seen {
-			continue // newest-first: the first removal we meet is the last one
+			return true // newest-first: the first removal we meet is the last one
 		}
+		// string() COPIES, which is what makes keeping it legal: line is
+		// the scanner's buffer and the next line overwrites it.
 		removed[is.ID] = LostBead{
 			ID: is.ID, Title: is.Title, Status: is.Status, Assignee: is.Assignee,
-			Commit: sha, When: when, Record: line[1:],
+			Commit: sha, When: when, Record: string(line[1:]),
 		}
+		return true
+	}, "log", "--format=%x00%H %at", "-p", "--diff-merges=first-parent", "--no-renames", "--", beadsJSONL)
+	if run != nil {
+		return nil, nil
 	}
 	// A line over the scanner's cap ends the walk mid-history with no error
-	// from Scan itself — sc.Err() is the only thing that tells the caller
-	// this census is partial rather than complete, and a mechanism whose
-	// whole contract is "a loss cannot stay quiet" must not go quiet here.
-	if err := sc.Err(); err != nil {
-		return nil, fmt.Errorf("scanning %s history: %w", beadsJSONL, err)
+	// from Scan itself — the scan error is the only thing that tells the
+	// caller this census is partial rather than complete, and a mechanism
+	// whose whole contract is "a loss cannot stay quiet" must not go quiet
+	// here.
+	if scan != nil {
+		return nil, fmt.Errorf("scanning %s history: %w", beadsJSONL, scan)
 	}
 	return removed, nil
 }
@@ -301,12 +314,7 @@ func exemptRange(home, id, from, to string) bool {
 	if _, err := gitBead(home, "merge-base", "--is-ancestor", from, to); err != nil {
 		return false
 	}
-	out, err := gitBead(home, "log", "--format=", "-p", "--diff-merges=first-parent",
-		"--no-renames", from+".."+to, "--", beadsJSONL)
-	if err != nil {
-		return false
-	}
-	return !readdsID(out, id)
+	return !readdsID(home, id, from+".."+to)
 }
 
 // sameRecord reports whether two ledger-carried JSONL lines describe the
@@ -327,25 +335,32 @@ func sameRecord(a, b json.RawMessage) bool {
 	return reflect.DeepEqual(ia, ib)
 }
 
-// readdsID reports whether any diff in out puts id's line back. A read it
-// cannot finish answers yes: an unreadable range is no proof the bead stayed
-// gone, and this mechanism's failure direction is a noisy alarm, never a
-// quiet one.
-func readdsID(out []byte, id string) bool {
-	sc := bufio.NewScanner(bytes.NewReader(out))
-	// The same monster-line cap removedBeads walks under.
-	sc.Buffer(make([]byte, 0, 64*1024), 8*1024*1024)
-	for sc.Scan() {
-		line := sc.Text()
-		if !strings.HasPrefix(line, "+{") {
-			continue
-		}
-		var is BdIssue
-		if json.Unmarshal([]byte(line[1:]), &is) == nil && is.ID == id {
+// readdsID reports whether any diff over rev (a `from..to` range) puts id's
+// line back. A read it cannot finish answers yes: an unreadable range is no
+// proof the bead stayed gone, and this mechanism's failure direction is a
+// noisy alarm, never a quiet one. git failing to run at all is that same
+// case — the caller took the range from the ledger, so a range git will not
+// walk is not an exemption it may grant.
+//
+// Streamed, and it STOPS at the first re-addition it finds (gitBeadLines):
+// the answer is a yes/no over a range whose output is bounded by nothing but
+// how far apart the two shas are, and the walk that proves "yes" is almost
+// always the first few lines of it.
+func readdsID(home, id, rev string) bool {
+	found := false
+	run, scan := gitBeadLines(home, func(line []byte) bool {
+		if !bytes.HasPrefix(line, []byte("+{")) {
 			return true
 		}
-	}
-	return sc.Err() != nil
+		var is BdIssue
+		if json.Unmarshal(line[1:], &is) == nil && is.ID == id {
+			found = true
+			return false
+		}
+		return true
+	}, "log", "--format=", "-p", "--diff-merges=first-parent",
+		"--no-renames", rev, "--", beadsJSONL)
+	return found || run != nil || scan != nil
 }
 
 // parseCommitStamp splits "<sha> <unix-seconds>".
@@ -365,6 +380,74 @@ func parseCommitStamp(s string) (string, time.Time) {
 // where that repo starts.
 func gitBead(home string, args ...string) ([]byte, error) {
 	return protocolCmd(exec.Command("git", append([]string{"-C", home}, args...)...)).Output()
+}
+
+// gitBeadLines is gitBead for a command whose output is UNBOUNDED — a
+// `log -p` over the census, whose size is the whole history of a file that
+// is tens of megabytes TODAY and grows with every bead. It hands each line
+// of stdout to fn as it arrives and never holds more than one line, where
+// gitBead's `.Output()` holds the entire output at once and, because
+// bytes.Buffer grows by doubling and copying, briefly holds about twice
+// that.
+//
+// MEASURED 2026-12-28 on the crew box, over this instance's own census
+// (41 MB jsonl, 2,285 commits touching it, 767 MB of `log -p` output):
+// peak RSS 2,386,620 kB slurped against 6,476 kB streamed — 368x — for the
+// same 10,352 removed lines and the same byte count, 61.4s against 68.7s.
+// That slurp IS ranger-base-3ywg2: a dispatch pass peaked near 3 GB on a
+// 27 GB box shared with up to six seats and freed it again every pass, and
+// WarnLostBeads (dispatch.go) calls removedBeads once per configured repo
+// per pass. The cost scales with HISTORY, not with the store, so it was
+// never going to stop growing on its own.
+//
+// Two errors, because the callers answer them differently and always have.
+// run is git's own — not a checkout, no history, a bad range — which is the
+// "no census here" case every caller swallows quietly. scan is a line this
+// process could not read, which for a mechanism whose contract is "a loss
+// cannot stay quiet" is a PARTIAL census and must be shouted about. They
+// are never both set: a scan error closes the pipe under git, so git then
+// exits on EPIPE, and that exit is this function's doing rather than a
+// verdict on the history — scan wins.
+//
+// fn returns false to stop the walk early. That is not an error either: the
+// pipe is closed, git dies of EPIPE, and the nonzero exit is discarded the
+// same way. fn must COPY anything it keeps — the slice it is handed is the
+// scanner's buffer and the next line overwrites it. (json.Unmarshal into a
+// BdIssue copies, which is what makes the callers below safe.)
+//
+// stderr goes nowhere, unlike `.Output()`, which keeps its last 32 KB for
+// an ExitError. No caller of either has ever read it: they branch on
+// err != nil and print their own line.
+func gitBeadLines(home string, fn func(line []byte) bool, args ...string) (run, scan error) {
+	cmd := protocolCmd(exec.Command("git", append([]string{"-C", home}, args...)...))
+	pipe, err := cmd.StdoutPipe()
+	if err != nil {
+		return err, nil
+	}
+	if err := cmd.Start(); err != nil {
+		return err, nil
+	}
+	sc := bufio.NewScanner(pipe)
+	// A bead line is its whole description on one line; bufio's 64K default
+	// truncates the long ones into unparseable halves.
+	sc.Buffer(make([]byte, 0, 64*1024), beadsLineCap)
+	stopped := false
+	for sc.Scan() {
+		if !fn(sc.Bytes()) {
+			stopped = true
+			break
+		}
+	}
+	scan = sc.Err()
+	// Close before Wait, whatever ended the read: git may have a history's
+	// worth left to write, and a reader that has gone away without closing
+	// leaves it blocked on the pipe forever. Closing turns that write into
+	// EPIPE, so git exits and Wait returns.
+	pipe.Close()
+	if err := cmd.Wait(); err != nil && !stopped && scan == nil {
+		return err, nil
+	}
+	return nil, scan
 }
 
 // beadsHome is the .beads directory bd actually reads for dir, following

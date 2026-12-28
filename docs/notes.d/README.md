@@ -24,6 +24,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-ds3m9](ranger-base-ds3m9.md) — ranger-base-ds3m9 — the clone scan's nested-root row said "already walked", and the fourth hand-written clause is the last one — 2026-12-28
 - [ranger-base-d86f7](ranger-base-d86f7.md) — A filer added tomorrow is held to the one composition (ranger-base-d86f7) — 2026-12-28
 - [ranger-base-as7x8](ranger-base-as7x8.md) — ranger-base-as7x8 — a label posse reads by PREFIX is ADR 0103 D2's fifth arm — 2026-12-28
+- [ranger-base-3ywg2](ranger-base-3ywg2.md) — The bead-loss census streams `git log -p` instead of slurping it (ranger-base-3ywg2) — 2026-12-28
 - [ranger-base-1kklf](ranger-base-1kklf.md) — posse's own filers carry a repo label: the complement predicate reaches the ten non-verify Create sites (ranger-base-1kklf) — 2026-12-28
 - [ranger-base-yq5bx](ranger-base-yq5bx.md) — ranger-base-yq5bx — the temp-root census reads a name in its own scope — 2026-12-27
 - [ranger-base-x6t0h](ranger-base-x6t0h.md) — ranger-base-x6t0h — the replay arm's re-read names the commits this pass made — 2026-12-27
