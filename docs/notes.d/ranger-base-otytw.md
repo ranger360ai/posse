@@ -9,6 +9,15 @@ is the two guards those mutants went past.
 
 ## Finding 1 — the retired claim about `state/`
 
+> **Superseded in part by `ranger-base-ldpxm`** (2026-12-28). The guard and its
+> door are unchanged; the MECHANISM below — "it bans no word", the clause walk
+> and the retirement markers — is retired. A re-assertion carrying an unrelated
+> `not` in the same sentence went past it, and no adjacency window can both
+> admit the live sites and refuse that mutant. The pin is a ban over shipped
+> `.go` with a three-row priced register now; see
+> `docs/notes.d/ranger-base-ldpxm.md`. Mutant C's verdict in the table below
+> inverts under it, by design.
+
 `ranger-base-6akzw` (2026-11-11) took posse's state dir out of
 `SeatbeltWritable` and left four shipped comments describing the grant. They
 were found by hand 46 days later and corrected in two beads —

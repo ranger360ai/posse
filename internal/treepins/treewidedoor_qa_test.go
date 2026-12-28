@@ -187,13 +187,17 @@ package treepins
 // the wall stopped giving. ranger-base-6akzw took posse's state dir out of
 // SeatbeltWritable and left four comments calling it session-writable; they
 // were found by hand 46 days later and corrected by ranger-base-dckz1, with
-// nothing to stop a third pass. Unlike its neighbour it bans no word — the
-// adjective is true of other things in this tree — so it holds the CLAIM:
-// a comment block that names `state/` and a clause that does not retire it:
+// nothing to stop a third pass. It held the CLAIM at first and not the word —
+// a comment block naming `state/` plus a clause that did not retire it —
+// because the adjective is true of other things in this tree; ranger-base-ldpxm
+// MEASURED a re-assertion going past that clause rule and no adjacency window
+// that could stop it, so it is its neighbour's shape now: a ban over shipped
+// .go with a three-row priced register:
 //
 //	TestQANoCodeCommentCallsPosseStateDirSessionWritable
 //	                                              make doc-check
-//	                                              (ranger-base-otytw)
+//	                                              (ranger-base-otytw,
+//	                                               ranger-base-ldpxm)
 //
 // Their two siblings are not in this class and need no door: the gate's RULE
 // is a pure function (bwrapNestDecision, read by
