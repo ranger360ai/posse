@@ -47,7 +47,9 @@ inside the write set:
   `renderSeatbeltInto`). A kept leaf that is a link, live or dangling, or any
   other non-regular file, refuses the launch: "Remove it on the host and
   relaunch". A skip would leave the name as writable as the bug did.
-- `config.toml` is joined onto the resolved home like every other member.
+- `config.toml` is joined onto the resolved home like every other member. Its
+  guard is still its own path, because a state grant may name that file
+  alone, and `guardGranted` checks it without following a link at the leaf.
 
 **Seeds were not a second hole.** `PrepSeed` is `O_EXCL`, so a seed over a
 dangling link failed `EEXIST`. A live link's target already existed and got no
@@ -64,9 +66,10 @@ first and names the remedy.
 - the negative case: an operator's link at `config.yaml`, live and dangling,
   is not refused, and the live one's target is still carved.
 
-Three mutants, all killed: the refusal returning nil (8 reds), the leaf
-resolved as before (8 reds), and the refusal's grant gate dropped (the
-dangling negative arm reds).
+Four mutants, all killed: the refusal returning nil (8 reds), the leaf
+resolved as before (8 reds), the refusal's grant gate dropped (the dangling
+negative arm reds), and the guard check following the leaf again (the
+config.toml subtest reds).
 
 ## Not closed here
 
