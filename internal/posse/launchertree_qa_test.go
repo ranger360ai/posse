@@ -395,3 +395,83 @@ func TestQALauncherTreeDoneRemovesTheTreeAndTheRunDir(t *testing.T) {
 		t.Errorf("a run dir whose worktree was never added survives the removal (%v)", err)
 	}
 }
+
+// Pin: THE FAIL-CLOSED ROOT. The path from "an App with no state dir" to "no
+// launcher tree cut" was asserted by nothing — ranger-base-mznb1 declared it
+// as a stated divergence (SLICE 1 HARDENING) and claimed no pin for it, and
+// ranger-base-vxe2t graded the gap: delete EITHER half and every test in the
+// tree stays green over a full three-arm `make test`.
+//
+// The two halves and why they are one pin: landingWorkDir answers "" for a
+// nil App or an empty StateDir, and newLauncherRun refuses a root that is not
+// absolute. Either alone is a hole, because "" is a value the second half has
+// to refuse — `os.MkdirTemp("", …)` falls back to `$TMPDIR`, so without the
+// refusal the launcher cuts the tree a landing is REPLAYED and JUDGED in
+// somewhere launcherTreeRoots(&App{}) does not name, which answers [], so
+// refuseLauncherTreeGrant knows about no root at all and no seat render
+// refuses a write grant over the directory. That is exactly the hole ADR 0104
+// D1 and ranger-base-rg6gy's D5 exist to shut, reached with a zero exit.
+//
+// MEASURED 2026-12-27 (ranger-base-vxe2t, this box: linux 7.2.15-1-omarchy,
+// go 1.27.3, git 2.56.0) with the `filepath.IsAbs` refusal removed:
+// newLauncherRun cut a tree at /tmp/run-4045588352/tree.
+//
+// MUTANTS KILLED, both re-killed at HEAD under ranger-base-trkog rather than
+// at the closing base: the `return ""` guard in landingWorkDir, and the
+// `filepath.IsAbs(root)` refusal in newLauncherRun (the honest deletion drops
+// the `fmt` import it was the only user of — the naive one does not compile).
+func TestQALauncherTreeARootThatIsNotAbsoluteIsRefusedRatherThanCut(t *testing.T) {
+	t.Parallel()
+	repo := wtRepo(t)
+
+	// HALF ONE: the composed root for an App with no state dir is "" and not
+	// a relative name, which is launcherTreeRoots' own guard and newApp's
+	// refusal (ranger-base-a3t1) read one directory over.
+	if got := landingWorkDir(&App{}); got != "" {
+		t.Errorf("landingWorkDir(&App{StateDir: \"\"}) = %q, want \"\" — a root composed from no state dir is a relative path, read against whatever cwd the process happens to have", got)
+	}
+	if got := landingWorkDir(nil); got != "" {
+		t.Errorf("landingWorkDir(nil) = %q, want \"\"", got)
+	}
+	// And nothing of the class names a root the refusal does not know about.
+	if roots := launcherTreeRoots(&App{}); len(roots) != 0 {
+		t.Errorf("launcherTreeRoots(&App{}) = %v, want none — refuseLauncherTreeGrant reads this list, so a root it names for an App with no state dir is a grant refusal over a directory nobody resolved", roots)
+	}
+
+	// HALF TWO: and that root is REFUSED rather than cut. Without this the
+	// tree lands under $TMPDIR (MEASURED, see this pin's header) — outside
+	// every root the seat renders refuse, silently and with a zero exit.
+	// The relative spellings are NAMED FOR THIS PIN and not "landing",
+	// because a refused root is still a relative path: the second half of
+	// this arm reads whether it was created, and `go test` runs with the
+	// PACKAGE directory as cwd, so a plausible name would collide with a
+	// leftover from any other run. (MEASURED while grading the mutant below:
+	// with the refusal gone the loop cut trees at `landing/run-*/tree` and
+	// `state/landing/run-*/tree` inside internal/posse, which is both the
+	// hole and the reason for the spelling.)
+	const own = "zzz-launcherroot-pin"
+	rel := []string{own, filepath.Join(own, "landing"), "./" + own}
+	for _, root := range append([]string{landingWorkDir(&App{}), ""}, rel...) {
+		lt, done, err := newLauncherRun(repo, root)
+		if err == nil {
+			done()
+			t.Errorf("newLauncherRun cut a tree at %q under the non-absolute root %q — a landing's replay runs and is judged in a directory no wall refusal covers (ADR 0104 D1, ranger-base-rg6gy D5)", lt.Path, root)
+			continue
+		}
+		if !strings.Contains(err.Error(), "absolute path") {
+			t.Errorf("the refusal of root %q does not say why: %v", root, err)
+		}
+		if root != "" && !strings.Contains(err.Error(), root) {
+			t.Errorf("the refusal of root %q does not name the root it refused: %v", root, err)
+		}
+	}
+
+	// And the refusal is the FIRST thing newLauncherRun does: nothing is made
+	// under a root it will not use. It `MkdirAll`s its root, so a refusal
+	// that arrived after that line would leave the directory behind — in the
+	// package's own source tree, for every later run to find.
+	if _, err := os.Stat(own); !os.IsNotExist(err) {
+		t.Errorf("a refused root was created anyway at ./%s (%v) — the refusal has to precede the MkdirAll", own, err)
+		_ = os.RemoveAll(own)
+	}
+}

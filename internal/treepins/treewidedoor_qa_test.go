@@ -1582,6 +1582,38 @@ package treepins
 // is not in this class and needs no door — like every control arm above.
 // 0.16s over 238 files on one warm run (MEASURED 2026-12-27).
 //
+// and ONE more into pkgcensus-check's door (ranger-base-trkog, from
+// ranger-base-vxe2t finding 2), whose radius is the NARROWEST in that
+// variable — a glob of internal/posse's own non-test sources with no climb,
+// so a `.go` file added anywhere else cannot red it. Its door is that one for
+// the house reason and not the derivation's: every place that prints what a
+// landing did must say both of the two things a landing can owe a reader,
+// and the four such places had no pin of any kind between them.
+// MergeOutcome.SessionWarning — ADR 0104's one declared divergence, the ⚠
+// owed when main TOOK the commits and the session's own tree could not then
+// be put on them — was asserted EMPTY by two tests and non-empty by none, so
+// deleting any one of the four blocks that print it red nothing:
+//
+//	TestQAEveryLandingSurfaceReadsBothOfALandingsWarnings
+//	                                              make pkgcensus-check
+//	                                              (ranger-base-trkog)
+//
+// THE CLASS IS DERIVED FROM A THIRD THING, which is the only part worth a
+// reader's time here. A landing surface is a function that prints a
+// MergeOutcome's RegeneratedNote() — the sibling note all four code comments
+// name as what these warnings stand beside — and not "a function that prints
+// one of the two warnings". Anchoring on the note is what makes the census
+// one-sided-safe: a rule of the form "whoever prints one prints the other" is
+// satisfied by deleting BOTH blocks at a site, and this one reds instead,
+// MEASURED over sixteen mutants (the two fields, both together, and the note,
+// at each of the four surfaces — all sixteen red, with the class reading
+// exactly four every time). The two surfaces whose fixture is affordable are
+// also pinned behaviourally in internal/posse arm 2; the other two are this
+// census's whole reason, and it covers LandCheckWarning at the same two,
+// which had no pin either (ranger-base-sjjf4 finding 6 named them and left
+// them). 0.082-0.083s over three warm runs of the door (MEASURED 2026-12-27,
+// at a one-minute load average of 2.10).
+//
 // and one door that stands in front of no pin at all (ranger-base-ujyjd,
 // finding 4 of the ranger-base-hbjma verify):
 //
@@ -1652,7 +1684,7 @@ package treepins
 // eleven rows are NOT counted as pins, because the pin count is the union of
 // the door variables and an exclusion is not a membership.
 //
-// and `make tree-check` is all of them — one hundred and seventy pins
+// and `make tree-check` is all of them — one hundred and seventy-one pins
 // and fourteen doors,
 // 49-52s over three warm runs since this package went parallel (MEASURED
 // 2026-12-26, ranger-base-a3ntx: 52s, 52s then 49s in that order, at a

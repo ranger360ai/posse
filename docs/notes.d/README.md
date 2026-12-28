@@ -15,6 +15,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-vd9w9](ranger-base-vd9w9.md) — ranger-base-vd9w9 — the seat census keyed on a number the kernel hands back — 2026-12-27
 - [ranger-base-ussk1](ranger-base-ussk1.md) — ranger-base-ussk1 — the member-set abstention pin reads per path now — 2026-12-27
 - [ranger-base-ty6di](ranger-base-ty6di.md) — ranger-base-ty6di — the replay is handed the commit it replays — 2026-12-27
+- [ranger-base-trkog](ranger-base-trkog.md) — ranger-base-trkog — ADR 0104's fail-closed launcher root and its one declared divergence, pinned — 2026-12-27
 - [ranger-base-stxck](ranger-base-stxck.md) — ranger-base-stxck — the replay rebases the tip the gates read — 2026-12-27
 - [ranger-base-rg6gy](ranger-base-rg6gy.md) — One launcher-worktree substrate, and its roots refused as a seat grant (ranger-base-rg6gy) — 2026-12-27
 - [ranger-base-pnclw](ranger-base-pnclw.md) — G20 — the pulse carries a row while the constitution is unratified (ranger-base-pnclw) — 2026-12-27

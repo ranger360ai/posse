@@ -1039,3 +1039,191 @@ func TestTheLandCheckWarningReachesTheSurfacesThatOweIt(t *testing.T) {
 		t.Errorf("`posse worktrees --land` landed over a red base and said nothing about it — the human reading this terminal is the whole audience this surface has:\n%s", got)
 	}
 }
+
+// landCheckSessionWontTakeTheTip builds ADR 0104 D3's warn arm: a seat with a
+// commit of its own, and a repo whose GREEN land check writes dirt into the
+// SESSION tree at a path the base's own commit carries. Main then takes the
+// replay and git refuses the `checkout <branch>` at the foot of
+// moveSessionOntoLanded, which is the one arm no committed test reached
+// before ranger-base-trkog.
+//
+// The check is the seam BECAUSE of where it runs: it is the one program posse
+// runs between its dirt read and moveSessionOntoLanded, so a check that
+// writes there is a seat that wrote there in that window, with no race to
+// win. Returns the base sha and the seat's pre-landing tip, which are the two
+// shas a caller needs to assert the arm was reached at all.
+func landCheckSessionWontTakeTheTip(t *testing.T) (a *App, repo string, tr *SessionTree, base, seatTip string) {
+	t.Helper()
+	a = wtApp(t)
+	repo = wtRepo(t)
+	tr, err := a.EnsureSessionTree(repo, "s-1", nil)
+	if err != nil || tr == nil {
+		t.Fatalf("session tree: %v", err)
+	}
+	commitIn(t, tr.Path, "a.txt", "the seat's own work\n", "s-1: a.txt")
+	seatTip = mustGit(t, tr.Path, "rev-parse", "HEAD")
+
+	body := "#!/bin/sh\n" +
+		"printf 'the check wrote this into the seat tree\\n' > " + shq(filepath.Join(tr.Path, "b.txt")) + "\n" +
+		"exit 0\n"
+	shipLandCheck(t, repo, body, "main: ship the land check")
+	commitIn(t, repo, "b.txt", "the operator's own work\n", "main: moved on")
+	base = mustGit(t, repo, "rev-parse", "HEAD")
+	return a, repo, tr, base, seatTip
+}
+
+// 4. AND THE LANDING THE SESSION TREE WOULD NOT TAKE SAYS SO. ADR 0104's ONE
+// declared divergence (ranger-base-mznb1): main TAKES the replay and the
+// session tree then will not check the landed tip out, so landed() measures
+// Merged, CLEARS o.Reason, and MergeOutcome.SessionWarning is the only
+// carrier left of the fact that a seat tree is sitting detached at a commit
+// the landing did not put it on.
+//
+// THE GAP THIS CLOSES (ranger-base-vxe2t finding 2, graded there against a
+// full three-arm make test): the field was asserted EMPTY by two tests
+// (:857 on the CAS-refusal arm, :970 on the happy path) and non-empty by
+// none. Delete worktree.go's one `o.SessionWarning = why` line and the
+// outcome comes back Merged, Blocked() false, Reason "" and SessionWarning ""
+// — a session tree left detached and not one word anywhere — with the suite
+// green.
+//
+// THE SEAM IS THE REPO'S OWN LAND CHECK, which is this file's own trick one
+// step further on: the check is the one program posse runs BETWEEN its dirt
+// read and moveSessionOntoLanded, so a check that writes into the session
+// tree is a seat that wrote there in that window, with no race to win. The
+// dirt it leaves is an untracked b.txt at a path the base's own commit
+// carries, which is what git refuses to overwrite on the `checkout <branch>`
+// at the foot of moveSessionOntoLanded.
+//
+// MUTANT KILLED: `o.SessionWarning = why` removed from MergeSessionWork.
+func TestALandedReplayTheSessionTreeWouldNotTakeSaysSo(t *testing.T) {
+	t.Parallel()
+	a, repo, tr, base, seatTip := landCheckSessionWontTakeTheTip(t)
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+
+	// The premise, asserted so a fixture that stops reaching this arm says so
+	// rather than passing over a property it never exercised: main took the
+	// replay, and the session tree did not follow.
+	landedTip := mustGit(t, repo, "rev-parse", "HEAD")
+	if landedTip == base || !o.Merged {
+		t.Fatalf("fixture: the landing did not land, so this is not the arm under pin (Merged=%v base %s → %s, Reason %q)",
+			o.Merged, abbrevSHA(base), abbrevSHA(landedTip), o.Reason)
+	}
+	if _, detached := treeDetachedHead(tr.Path); !detached {
+		t.Fatalf("fixture: the session tree checked the landed tip out after all, so the warn arm was not reached — the check's dirt no longer blocks the checkout")
+	}
+
+	// THE CLAIM. landed() cleared the Reason, so this field is the whole
+	// record.
+	if o.SessionWarning == "" {
+		t.Fatalf("main took the replay, the session tree is left DETACHED at %s while %s is at %s, and the outcome carries no ⚠ at all — landed() clears Reason on every Merged arm, so MergeOutcome.SessionWarning is the only carrier (ADR 0104 D3). Outcome: Merged=%v Blocked=%v Reason=%q",
+			abbrevSHA(mustGit(t, tr.Path, "rev-parse", "HEAD")), tr.Branch, abbrevSHA(refSHA(repo, tr.Branch)), o.Merged, o.Blocked(), o.Reason)
+	}
+	for _, want := range []string{tr.Branch, "could not be put on it", "discarded nothing"} {
+		if !strings.Contains(o.SessionWarning, want) {
+			t.Errorf("the ⚠ does not say %q — a reader has to be told which branch, what failed, and that nothing of the seat's was thrown away:\n%s", want, o.SessionWarning)
+		}
+	}
+
+	// AND IT IS A ⚠ AND NOT A REASON, which is the half that decides whether
+	// a merge-back bead is filed. A handoff over work that LANDED is
+	// ranger-base-g2xf's false strand report, so this arm must not block.
+	if o.Blocked() {
+		t.Errorf("the landing is Blocked, so the pass files a merge-back bead over work main already holds (ranger-base-g2xf's false strand report): Reason=%q", o.Reason)
+	}
+	if o.Reason != "" {
+		t.Errorf("the sentence is ALSO in Reason, so the pass prints it twice and treats a landing as a refusal: %q", o.Reason)
+	}
+
+	// And nothing of the seat's was in fact discarded, which is what makes
+	// "discarded nothing" true rather than merely printed. Asserted over the
+	// WORK and not over the sha: this arm is a replay, so the seat's commit
+	// reaches main under a new id and `merge-base --is-ancestor` of the
+	// original is false by construction (MEASURED while writing this pin —
+	// the first draft asserted the sha and red here, at HEAD, over code that
+	// is right).
+	if body := mustGit(t, repo, "show", landedTip+":a.txt"); !strings.Contains(body, "the seat's own work") {
+		t.Errorf("the landed tip %s does not carry the seat's a.txt (%q) — the ⚠ says the pass discarded nothing", abbrevSHA(landedTip), body)
+	}
+	if got := refSHA(repo, tr.Branch); got != landedTip {
+		t.Errorf("%s is at %s, want the landed tip %s — the ⚠ says the branch IS on it and only the tree is not, so the next pass finds nothing ahead", tr.Branch, abbrevSHA(got), abbrevSHA(landedTip))
+	}
+	// The seat's pre-landing tip is what its tree is still detached at, which
+	// is the state the sentence describes.
+	if got := mustGit(t, tr.Path, "rev-parse", "HEAD"); got != seatTip {
+		t.Errorf("the session tree is detached at %s, want the commit it was on, %s", abbrevSHA(got), abbrevSHA(seatTip))
+	}
+}
+
+// AND THE ⚠ REACHES A SURFACE, the sibling of the pin above it. Same gap and
+// same two surfaces as TestTheLandCheckWarningReachesTheSurfacesThatOweIt:
+// SessionWarning was pinned on the MergeOutcome FIELD by nothing at all
+// (ranger-base-vxe2t finding 2) and at its four print sites by nothing
+// either, so deleting the block that prints it red nothing. The two cheap
+// ones are reached here — the kill's line set, and the operator's own
+// `posse worktrees --land`.
+//
+// The other two (dispatch.go's mergeBack, landsweep.go's landClosedTrees)
+// print the same field from the same outcome one call later. They are not
+// reached here, and they are not left silent either: all four are censused
+// statically by TestQAEveryLandingSurfaceReadsBothOfALandingsWarnings (arm 1,
+// landingwarn_qa_test.go), which is what kills a deletion at the two this
+// fixture cannot afford.
+//
+// MUTANTS KILLED: the SessionWarning block dropped from KillLanding.Lines,
+// and from LandSessionTrees.
+func TestTheSessionWarningReachesTheSurfacesThatOweIt(t *testing.T) {
+	t.Parallel()
+
+	// A kill's line set (KillLanding.Lines): the FIFTH sentence, in the order
+	// it happened — after the land check's own ⚠, before what became of the
+	// tree.
+	l := &KillLanding{Merge: MergeOutcome{
+		Branch:           "posse/s-1",
+		Regenerated:      []string{"docs/notes.d/README.md"},
+		LandCheckWarning: "the land check could not judge the replay (fixture)",
+		SessionWarning:   "posse/s-1 was replayed onto main and the session could not be put on it (fixture)",
+	}}
+	lines := l.Lines()
+	at, check := -1, -1
+	for i, ln := range lines {
+		if strings.Contains(ln, l.Merge.SessionWarning) {
+			at = i
+		}
+		if strings.Contains(ln, l.Merge.LandCheckWarning) {
+			check = i
+		}
+	}
+	if at < 0 {
+		t.Errorf("a kill whose landing left the session tree detached at a commit it did not put it on said nothing about it — the kill's line set is the one record of it:\n%v", lines)
+	} else if check < 0 || at != check+1 {
+		t.Errorf("the ⚠ is not in the order it happened (the land check, then the session):\n%v", lines)
+	}
+
+	// And the operator's own landing command, over the real warn arm: main
+	// takes the replay and git will not check the landed tip out in the seat
+	// tree, so this terminal is the whole audience the fact has.
+	a, repo, tr, base, _ := landCheckSessionWontTakeTheTip(t)
+	var out bytes.Buffer
+	// force, for landCheckRepo's own reason: the gate `posse worktrees
+	// --land` reads is the branch's bead record and this fixture has none.
+	if err := LandSessionTrees(&out, a, []string{repo}, true); err != nil {
+		t.Fatal(err)
+	}
+	got := out.String()
+	if landedTip := mustGit(t, repo, "rev-parse", "HEAD"); landedTip == base {
+		t.Fatalf("fixture: `posse worktrees --land` landed nothing, so this is not the arm under pin:\n%s", got)
+	}
+	if _, detached := treeDetachedHead(tr.Path); !detached {
+		t.Fatalf("fixture: the session tree checked the landed tip out after all, so the warn arm was not reached:\n%s", got)
+	}
+	for _, want := range []string{tr.Branch, "could not be put on it", "discarded nothing"} {
+		if !strings.Contains(got, want) {
+			t.Errorf("`posse worktrees --land` left a session tree detached at a commit it did not put it on and the terminal does not say %q — the human reading it is the whole audience this surface has:\n%s", want, got)
+		}
+	}
+}
