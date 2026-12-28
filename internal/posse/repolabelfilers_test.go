@@ -303,11 +303,30 @@ func TestLabelsWithPutsScopeAfterTheClassLabelsAndDedupes(t *testing.T) {
 	}
 	// The caller's own slice is not written through: labelsWith copies, and
 	// a class list a caller kept must read the same after a filing.
+	//
+	// READ THROUGH cap(), which is the only place the damage can land, and
+	// the reason this reading is spelled the way it is (bead
+	// ranger-base-g4l0h). A slice header is passed by VALUE, so no callee
+	// can change the caller's `len`; and an append-through writes the new
+	// element at index 1, outside `kept[0:1]`, so `kept[0]` is never the
+	// element overwritten. `kept[:cap(kept)]` is the whole backing array,
+	// and under `out := base` it goes `"ci-red|||"` -> `"ci-red|posse||"`.
+	// MEASURED 2026-12-28: the len/element-0 pair alone passed over that
+	// mutant, which is why the cap() reading is here and why the fixture
+	// keeps its spare capacity — without it `append` reallocates and there
+	// is nothing to observe.
+	//
+	// The len/element-0 pair is KEPT beside it: it cannot red, but it is
+	// what a caller actually reads back, so it says what the promise is.
 	kept := make([]string, 1, 4)
 	kept[0] = CIRedLabel.String()
+	before := strings.Join(kept[:cap(kept)], "|")
 	labelsWith(kept, "posse")
+	if after := strings.Join(kept[:cap(kept)], "|"); after != before {
+		t.Errorf("labelsWith wrote through its caller's backing array: %q -> %q", before, after)
+	}
 	if len(kept) != 1 || kept[0] != CIRedLabel.String() {
-		t.Errorf("labelsWith wrote through its caller's slice: %q", kept)
+		t.Errorf("labelsWith changed its caller's slice header or first element: %q", kept)
 	}
 }
 
