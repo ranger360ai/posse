@@ -2002,6 +2002,15 @@ func (a *App) SeatbeltCarveOut(ag *AgentFile, cwd, gatesDir string, writable []s
 			*dst = append(*dst, absResolve(p))
 		}
 	}
+	// addFile is add for an entry its producer means as a FILE: the same
+	// path, except that a leaf a seat could have planted keeps its own name
+	// (denyFileLeaf, ranger-base-fo1vb). Every list one file-shaped entry
+	// joins goes through it, so Deny, DenyFile, Seed and Mask name it alike.
+	addFile := func(dst *[]string, p string) {
+		if p != "" {
+			*dst = append(*dst, denyFileLeaf(p, writable))
+		}
+	}
 	if a.Home != "" {
 		for _, p := range a.HomeConstitutionPaths() {
 			add(&c.Deny, p)
@@ -2101,12 +2110,12 @@ func (a *App) SeatbeltCarveOut(ag *AgentFile, cwd, gatesDir string, writable []s
 	// absent on every healthy repo (`config.lock`, `config.worktree`,
 	// `config.worktree.lock`). DenyFile is where the producer says so.
 	for _, p := range sessionGitConfigFiles(cwd) {
-		add(&c.Deny, p)
-		add(&c.DenyFile, p)
+		addFile(&c.Deny, p)
+		addFile(&c.DenyFile, p)
 	}
 	for _, p := range sessionWorktreeIdentityFiles(cwd) {
-		add(&c.Deny, p)
-		add(&c.DenyFile, p)
+		addFile(&c.Deny, p)
+		addFile(&c.DenyFile, p)
 	}
 	for _, d := range pidDeniedSubtrees(ag, cwd) {
 		add(&c.Deny, d.Path)
@@ -2159,17 +2168,17 @@ func (a *App) SeatbeltCarveOut(ag *AgentFile, cwd, gatesDir string, writable []s
 	add(&c.Deny, claudeDebugDir(wallHome(), rtGrants))
 	cfiles = append(cfiles, xfiles...)
 	for _, f := range cfiles {
-		add(&c.Deny, f)
-		add(&c.DenyFile, f)
-		add(&c.Seed, f)
+		addFile(&c.Deny, f)
+		addFile(&c.DenyFile, f)
+		addFile(&c.Seed, f)
 	}
 	// claude's server-policy caches: a write deny with NO seed, and at bwrap
 	// a /dev/null mask (ranger-base-l751c; claudeManagedCache has the
 	// measurement).
 	for _, f := range claudeManagedCache(wallHome(), rtGrants) {
-		add(&c.Deny, f)
-		add(&c.DenyFile, f)
-		add(&c.Mask, f)
+		addFile(&c.Deny, f)
+		addFile(&c.DenyFile, f)
+		addFile(&c.Mask, f)
 	}
 	// codex's memories db: a read-only deny when it is there at launch, never
 	// seeded, with no carve over -wal or -shm (ranger-base-sj78i;
@@ -2178,8 +2187,8 @@ func (a *App) SeatbeltCarveOut(ag *AgentFile, cwd, gatesDir string, writable []s
 	// (codexMemoriesDBRefusal, ranger-base-mwdaq).
 	dbs, _ := codexMemoriesDB(wallHome(), rtGrants)
 	for _, f := range dbs {
-		add(&c.Deny, f)
-		add(&c.DenyFile, f)
+		addFile(&c.Deny, f)
+		addFile(&c.DenyFile, f)
 	}
 	// `posse upgrade`'s staging root, denied in EVERY profile and under
 	// every blanket temp grant (ranger-base-ua625 finding 2;
@@ -3127,8 +3136,80 @@ func (a *App) renderSeatbeltInto(w wallWrite, ag *AgentFile, cwd string, stateDi
 	if err := refuseLauncherTreeGrant(a, cwd, writable); err != nil {
 		return "", err
 	}
+	// A file-shaped deny whose name a seat could have planted as a link
+	// (ranger-base-fo1vb); bwrapRender asks the same function.
+	if err := denyFileLeafRefusal(carve, writable); err != nil {
+		return "", err
+	}
 	prof := SeatbeltProfile(ag.Name, writable, SeatbeltSiblings(stateDirs, carve), carve, sessionRefDirsFor(ag, cwd)...)
 	return p, os.WriteFile(p, []byte(prof), 0o644)
+}
+
+// denyFileLeaf is the carve-out entry for a FILE-shaped deny: absResolve(p),
+// except where the seat could have made the leaf itself, in which case the
+// directory is resolved and the leaf keeps its name (ranger-base-fo1vb).
+//
+// WHY. absResolve follows a link at the LAST component too, so a link at a
+// file-shaped deny's name put its TARGET on the deny list. SBPL then denied
+// the target and bwrap bound it over itself, and nothing covered the name: it
+// stayed a link inside a directory the seat writes, which the seat could
+// repoint or replace with a file of its own, and which an uncaged reader
+// follows to wherever the seat pointed it. Every producer whose leaf sits in
+// a seat-writable directory can be planted that way while the file is
+// absent: the CLI homes' executable config and their seeds, claude's
+// server-policy caches, codex's memories db, and git's lockfiles and
+// per-worktree identity files.
+//
+// "COULD HAVE MADE" IS "ITS DIRECTORY IS INSIDE THE WRITE SET". That is the
+// census rather than a list: a name the seat can create is a name in a
+// directory it may write. HomeConstitutionFiles never qualifies (ADR 0015 §2
+// keeps that area out of every grant), so an operator's own link at
+// config.yaml is still followed, as before, and its target is what is denied.
+//
+// The kept leaf is refused by both renders when it is not a regular file
+// (denyFileLeafRefusal), the way the mask arm refuses a masked name; following the link and judging the target
+// instead is the check-then-use ADR 0100 rejects A2 for. For a leaf that is
+// a regular file or absent, the two spellings are the same path.
+func denyFileLeaf(p string, writable []string) string {
+	abs := p
+	if a, err := filepath.Abs(p); err == nil {
+		abs = a
+	}
+	dir := resolveExisting(filepath.Dir(abs))
+	if !writeGranted(writable, dir) {
+		return absResolve(p)
+	}
+	return filepath.Join(dir, filepath.Base(abs))
+}
+
+// denyFileLeafRefusal is denyFileLeaf's other half, asked by both renders
+// before they emit anything: a file-shaped deny whose directory the seat may
+// write must be a regular file or nothing. A link — live or dangling — is
+// refused, because no rule over the name can stop the seat replacing it (a
+// mount follows it to its target, and SBPL matches the resolved path). Any
+// other non-regular file is refused with it, as the mask arm does.
+// A skip would leave the name exactly as writable as the bug did.
+//
+// A DANGLING LINK AT A SEEDED NAME was not a write through the link before
+// this either: PrepSeed is O_EXCL, so the seed failed EEXIST and the ro-bind
+// of a missing source then failed the launch. It is refused here first, with
+// the remedy named.
+func denyFileLeafRefusal(c SeatbeltCarveOut, writable []string) error {
+	for _, p := range c.DenyFile {
+		if !writeGranted(writable, filepath.Dir(p)) {
+			continue
+		}
+		fi, err := os.Lstat(p)
+		switch {
+		case os.IsNotExist(err):
+			continue
+		case err != nil:
+			return Die("posse cannot wall %s read-only: lstat: %v — a name that cannot be asked about is not certified to be the file this deny is for (ranger-base-fo1vb)", p, err)
+		case !fi.Mode().IsRegular():
+			return Die("posse cannot wall %s read-only: it is a %s, not a regular file, in a directory this seat may write, so a deny over it would land on whatever it names and leave the name writable. Remove it on the host and relaunch, and never exempt it (ranger-base-fo1vb)", p, fi.Mode().Type())
+		}
+	}
+	return nil
 }
 
 // keepLeafRefusal is the L2 half of ranger-base-xab99: a Keep literal is

@@ -1,0 +1,217 @@
+//go:build !posse_arm2 && !posse_arm3
+
+package posse
+
+// Pins for ranger-base-fo1vb: a file-shaped deny whose name a seat could have
+// planted keeps that name in the carve-out (denyFileLeaf), and both renders
+// refuse it when it is a link, live or dangling (denyFileLeafRefusal).
+//
+//	go test ./internal/posse -run 'WallDenyFileLeaf' -v
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// dflCase is one producer whose leaf sits in a directory the seat writes.
+type dflCase struct {
+	name string
+	rt   string
+	// setup prepares the fixture and returns the session dir and the leaf,
+	// spelled with its directory resolved, as the carve-out names it.
+	setup func(t *testing.T, f wrcFixture) (cwd, leaf string)
+	// want is what the refusal must cite: this bead's id, or for codex's db
+	// the remedy two refusals share (dflCodexDBWant).
+	want []string
+	// bwrapBaseline is false where the bwrap render refuses the regular
+	// file too, for a reason of its own (ADR 0095 D1, a main checkout).
+	bwrapBaseline bool
+}
+
+func dflHomeLeaf(rel string) func(t *testing.T, f wrcFixture) (string, string) {
+	return func(t *testing.T, f wrcFixture) (string, string) {
+		p := filepath.Join(f.home, rel)
+		if err := os.MkdirAll(filepath.Dir(p), 0o755); err != nil {
+			t.Fatal(err)
+		}
+		return f.dir, filepath.Join(absResolve(filepath.Dir(p)), filepath.Base(p))
+	}
+}
+
+// dflCodexDBWant is the remedy both refusals over codex's db print: this
+// bead's and the producer's own, which fires first once it is in the tree.
+var dflCodexDBWant = []string{"Remove it on the host and relaunch"}
+
+func dflCases() []dflCase {
+	fo := []string{"ranger-base-fo1vb"}
+	return []dflCase{
+		{"claude exec config (seeded)", "claude", dflHomeLeaf(".claude/settings.json"), fo, true},
+		{"codex config.toml (seeded)", "codex", dflHomeLeaf(".codex/config.toml"), fo, true},
+		{"codex exec member (seeded)", "codex", dflHomeLeaf(".codex/hooks.json"), fo, true},
+		{"grok exec member (seeded)", "grok", dflHomeLeaf(".grok/settings.json"), fo, true},
+		{"claude server-policy cache (masked)", "claude", dflHomeLeaf(".claude/" + claudeManagedCacheFileNames[0]), fo, true},
+		{"codex memories db", "codex", dflHomeLeaf(".codex/" + codexMemoriesDBName), dflCodexDBWant, true},
+		{"git config.lock, main checkout", "claude", func(t *testing.T, f wrcFixture) (string, string) {
+			dflRepo(t, f.dir)
+			return f.dir, filepath.Join(absResolve(filepath.Join(f.dir, ".git")), "config.lock")
+		}, fo, false},
+		{"config.worktree, linked worktree", "claude", func(t *testing.T, f wrcFixture) (string, string) {
+			dflRepo(t, f.dir)
+			wt := filepath.Join(filepath.Dir(f.dir), "wt")
+			mustGit(t, f.dir, "worktree", "add", "-q", "-b", "seat", wt)
+			dirs := LinkedGitDirs(wt)
+			if len(dirs) != 2 {
+				t.Fatalf("LinkedGitDirs(%s) = %v, want the per-worktree and common dirs", wt, dirs)
+			}
+			return wt, filepath.Join(absResolve(dirs[0]), "config.worktree")
+		}, fo, true},
+	}
+}
+
+func dflRepo(t *testing.T, dir string) {
+	t.Helper()
+	sbGitInit(t, dir)
+	mustGit(t, dir, "config", "user.email", "t@example.com")
+	mustGit(t, dir, "config", "user.name", "t")
+	write(t, filepath.Join(dir, "README.md"), "seed\n")
+	mustGit(t, dir, "add", "README.md")
+	mustGit(t, dir, "commit", "-q", "-m", "seed")
+}
+
+func dflHasAny(err error, want []string) bool {
+	if err == nil {
+		return false
+	}
+	for _, w := range want {
+		if strings.Contains(err.Error(), w) {
+			return true
+		}
+	}
+	return false
+}
+
+// Every producer whose leaf a seat can create: a regular file at the name
+// renders and is carved at its name; a link to a seat-writable file and a
+// dangling link at the same name refuse BOTH renders, and the carve never
+// names the link's target.
+func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testing.T) {
+	// No t.Parallel: the fixture sets HOME and the CLI home variables.
+	for _, tc := range dflCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			f := wrcFixtureIn(t, t.TempDir())
+			cwd, leaf := tc.setup(t, f)
+			rt := wrcRuntime(tc.rt)
+			carve := func() SeatbeltCarveOut {
+				w := f.a.SeatbeltWritable(f.ag, cwd, f.gates, rt.StateDirs...)
+				if !writeGranted(w, filepath.Dir(leaf)) {
+					t.Fatalf("%s's directory is in no write grant of this seat, so it is not a plantable producer: writable=%v", leaf, w)
+				}
+				return f.a.SeatbeltCarveOut(f.ag, cwd, f.gates, w, rt.StateDirs...)
+			}
+
+			// Control: a regular file at the name is carved at the name and
+			// renders.
+			_ = os.Remove(leaf)
+			if err := os.WriteFile(leaf, nil, 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if c := carve(); !containsString(c.Deny, leaf) || !c.FileShaped(leaf) {
+				t.Fatalf("control: %s is not a file-shaped deny: deny=%v", leaf, c.Deny)
+			}
+			if _, err := f.a.RenderSeatbelt(f.ag, cwd, rt.StateDirs...); err != nil {
+				t.Fatalf("control seatbelt render: %v", err)
+			}
+			if tc.bwrapBaseline {
+				if _, err := f.a.bwrapRender(f.ag, rt, cwd, f.gates); err != nil {
+					t.Fatalf("control bwrap render: %v", err)
+				}
+			}
+			if err := os.Remove(leaf); err != nil {
+				t.Fatal(err)
+			}
+
+			target := filepath.Join(f.dir, "planted")
+			if err := os.WriteFile(target, []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			for _, pl := range []struct{ name, to string }{
+				{"link to a seat-writable file", target},
+				{"dangling link", filepath.Join(f.dir, "nowhere")},
+			} {
+				if err := os.Symlink(pl.to, leaf); err != nil {
+					t.Fatal(err)
+				}
+				r, err := f.a.bwrapRender(f.ag, rt, cwd, f.gates)
+				if !dflHasAny(err, tc.want) {
+					t.Errorf("%s at %s: bwrap render err=%v, want a refusal citing %v\n argv: %q", pl.name, leaf, err, tc.want, r.Argv)
+				}
+				if _, err := f.a.RenderSeatbelt(f.ag, cwd, rt.StateDirs...); !dflHasAny(err, tc.want) {
+					t.Errorf("%s at %s: seatbelt render err=%v, want a refusal citing %v", pl.name, leaf, err, tc.want)
+				}
+				c := carve()
+				if containsString(c.Deny, absResolve(pl.to)) || containsString(c.DenyFile, absResolve(pl.to)) {
+					t.Errorf("%s at %s: the carve names the link's target %s: deny=%v", pl.name, leaf, pl.to, c.Deny)
+				}
+				if _, err := os.Lstat(filepath.Join(f.dir, "nowhere")); !os.IsNotExist(err) {
+					t.Errorf("%s at %s: the dangling link's target was created: %v", pl.name, leaf, err)
+				}
+				if err := os.Remove(leaf); err != nil {
+					t.Fatal(err)
+				}
+			}
+		})
+	}
+}
+
+// The census's negative case: a file-shaped deny in a directory NO grant
+// reaches is not plantable, so a link there is the operator's own and is
+// followed as before — the target is what is denied, and nothing refuses.
+// HomeConstitutionFiles is that producer (ADR 0015 §2). The fixture sits
+// outside every blanket temp grant (wallUngrantedDir), because under /tmp the
+// fixture's own /tmp grant reaches the posse home and the case is not this one.
+func TestQAWallDenyFileLeafFollowsALinkNoSeatCouldHavePlanted(t *testing.T) {
+	// No t.Parallel: the fixture sets HOME and the CLI home variables.
+	f := wrcFixtureIn(t, wallUngrantedDir(t))
+	name := filepath.Join(f.a.Home, PromotedConfigFile)
+	real := filepath.Join(f.a.Home, "real-config.yaml")
+	if err := os.WriteFile(real, nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(real, name); err != nil {
+		t.Fatal(err)
+	}
+	rt := wrcRuntime("codex")
+	w := f.a.SeatbeltWritable(f.ag, f.dir, f.gates, rt.StateDirs...)
+	if writeGranted(w, filepath.Dir(name)) {
+		t.Fatalf("the fixture grants %s, which ADR 0015 §2 forbids: writable=%v", filepath.Dir(name), w)
+	}
+	c := f.a.SeatbeltCarveOut(f.ag, f.dir, f.gates, w, rt.StateDirs...)
+	if !c.FileShaped(absResolve(real)) {
+		t.Errorf("an operator's link at %s no longer carves its target: denyfile=%v", name, c.DenyFile)
+	}
+	if err := denyFileLeafRefusal(c, w); err != nil {
+		t.Errorf("an operator's link at %s is refused: %v", name, err)
+	}
+	if _, err := f.a.RenderSeatbelt(f.ag, f.dir, rt.StateDirs...); err != nil {
+		t.Errorf("seatbelt render with an operator's link at %s: %v", name, err)
+	}
+	if _, err := f.a.bwrapRender(f.ag, rt, f.dir, f.gates); err != nil {
+		t.Errorf("bwrap render with an operator's link at %s: %v", name, err)
+	}
+
+	// A DANGLING link there is the arm the refusal's own grant gate is for:
+	// absResolve cannot follow it, so the carve keeps the name, and only the
+	// gate stops the refusal reading an operator's link as a seat's plant.
+	if err := os.Remove(real); err != nil {
+		t.Fatal(err)
+	}
+	c = f.a.SeatbeltCarveOut(f.ag, f.dir, f.gates, w, rt.StateDirs...)
+	if err := denyFileLeafRefusal(c, w); err != nil {
+		t.Errorf("an operator's dangling link at %s is refused: %v", name, err)
+	}
+	if _, err := f.a.RenderSeatbelt(f.ag, f.dir, rt.StateDirs...); err != nil {
+		t.Errorf("seatbelt render with an operator's dangling link at %s: %v", name, err)
+	}
+}

@@ -3695,6 +3695,12 @@ func (a *App) bwrapRender(ag *AgentFile, rt *Runtime, cwd, gatesDir string) (bwr
 		return bwrapRendered{}, err
 	}
 	withRexNodeReadDeny(&r.Carve)
+	// A file-shaped deny whose name a seat could have planted as a link: the
+	// carve-out kept the name, and the render refuses it (denyFileLeafRefusal,
+	// ranger-base-fo1vb). RenderSeatbelt asks the same function.
+	if err := denyFileLeafRefusal(r.Carve, writable); err != nil {
+		return bwrapRendered{}, err
+	}
 	// The sibling runtimes' credential STORES, masked as directories
 	// (ranger-base-a8qfg). Here and not in SeatbeltCarveOut for Hide's
 	// reason: seatbelt has no need of the list, because an SBPL literal deny

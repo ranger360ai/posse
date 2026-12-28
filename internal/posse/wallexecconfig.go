@@ -445,10 +445,12 @@ type cliHomeExecMember struct {
 // takes it through trustExemptCLIHomeExecMembers, which drops a home whose
 // variable was typed relative — ranger-base-afqqz.)
 //
-// The resolution is per carve and deliberately kept so: claude's members and
-// the exec members are joined onto a RESOLVED home, while a config.toml path
-// is resolved WHOLE. The two spellings differ only when the member itself is
-// a symlink, and each is the path its own mechanism has always matched on.
+// Every member is joined onto a RESOLVED home and its leaf is never resolved
+// (ranger-base-fo1vb). config.toml used to be resolved WHOLE, guard included,
+// so a link at that name either carved its target and left the name a
+// writable link, or — pointed outside the home — failed the guard and was not
+// carved at all. Now the carve-out keeps the name and the renders refuse a
+// link there (denyFileLeaf, denyFileLeafRefusal).
 func cliHomeExecMembers(home string) []cliHomeExecMember {
 	if home == "" {
 		return nil
@@ -476,9 +478,8 @@ func cliHomeExecMembers(home string) []cliHomeExecMember {
 		if !filepath.IsAbs(cli.home) {
 			continue
 		}
-		cfgFile := absResolve(filepath.Join(cli.home, "config.toml"))
-		add(carveRuntimeConfigFile, cli.homeVar, cfgFile, cfgFile, false)
 		h := absResolve(cli.home)
+		add(carveRuntimeConfigFile, cli.homeVar, h, filepath.Join(h, "config.toml"), false)
 		for _, n := range cli.dirs {
 			add(carveRuntimeExecMember, cli.homeVar, h, filepath.Join(h, n), true)
 		}
