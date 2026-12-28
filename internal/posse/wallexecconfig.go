@@ -449,7 +449,8 @@ type cliHomeExecMember struct {
 // (ranger-base-fo1vb). config.toml used to be resolved WHOLE, guard included,
 // so a link at that name either carved its target and left the name a
 // writable link, or — pointed outside the home — failed the guard and was not
-// carved at all. Now the carve-out keeps the name and the renders refuse a
+// carved at all. Now its guard is still its own path but unresolved at the
+// leaf (guardGranted), the carve-out keeps the name, and the renders refuse a
 // link there (denyFileLeaf, denyFileLeafRefusal).
 func cliHomeExecMembers(home string) []cliHomeExecMember {
 	if home == "" {
@@ -479,7 +480,8 @@ func cliHomeExecMembers(home string) []cliHomeExecMember {
 			continue
 		}
 		h := absResolve(cli.home)
-		add(carveRuntimeConfigFile, cli.homeVar, h, filepath.Join(h, "config.toml"), false)
+		cfgFile := filepath.Join(h, "config.toml")
+		add(carveRuntimeConfigFile, cli.homeVar, cfgFile, cfgFile, false)
 		for _, n := range cli.dirs {
 			add(carveRuntimeExecMember, cli.homeVar, h, filepath.Join(h, n), true)
 		}
@@ -555,7 +557,7 @@ func isCLIHomeExecMember(members []cliHomeExecMember, p string) bool {
 // in the order cliHomeExecMembers declares them.
 func carvedCLIHomeExecMembers(home string, stateGrants []string, carve cliHomeExecCarve) (dirs, files []string) {
 	for _, m := range cliHomeExecMembers(home) {
-		if m.carve != carve || !writeGranted(stateGrants, m.guard) {
+		if m.carve != carve || !guardGranted(stateGrants, m.guard) {
 			continue
 		}
 		if m.dir {
@@ -565,6 +567,21 @@ func carvedCLIHomeExecMembers(home string, stateGrants []string, carve cliHomeEx
 		}
 	}
 	return dirs, files
+}
+
+// guardGranted is writeGranted for a guard that arrives with its directory
+// resolved and its leaf as declared: the grant is resolved, the guard is not
+// resolved again. writeGranted would follow a link at the leaf, so a
+// config.toml linked outside its home failed its own guard and was carved
+// not at all, leaving the name writable (ranger-base-fo1vb). For a guard that
+// is a resolved directory, or a regular file, the two answers are the same.
+func guardGranted(stateGrants []string, guard string) bool {
+	for _, w := range stateGrants {
+		if insideDir(absResolve(w), guard) {
+			return true
+		}
+	}
+	return false
 }
 
 // codexEphemeralDirNames are the members of a codex home that hold

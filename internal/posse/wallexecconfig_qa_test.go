@@ -743,7 +743,10 @@ func TestQAWallExecConfigMaskRefusesALinkOrADirAtTheName(t *testing.T) {
 			if err != nil {
 				t.Fatal(err)
 			}
-			if _, err := f.a.bwrapRender(f.ag, f.rt, f.dir, f.gates); err == nil || !strings.Contains(err.Error(), "cannot mask") {
+			// Either refusal is the wall holding: the mask arm's own, or the
+			// file-shaped deny leaf check that bwrapRender asks before it
+			// (denyFileLeafRefusal, ranger-base-fo1vb).
+			if _, err := f.a.bwrapRender(f.ag, f.rt, f.dir, f.gates); err == nil || !(strings.Contains(err.Error(), "cannot mask") || strings.Contains(err.Error(), "ranger-base-fo1vb")) {
 				t.Errorf("a %s at %s rendered (err=%v) — the mask would not cover the name", shape, p, err)
 			}
 		})
