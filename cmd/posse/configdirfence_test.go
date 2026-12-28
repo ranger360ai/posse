@@ -43,6 +43,7 @@ package main
 import (
 	"encoding/json"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 	"testing"
@@ -109,6 +110,50 @@ func TestMain(m *testing.M) {
 	// unsetting alone would leave every store on its $HOME fallback — the
 	// operator's own ~/.cache/posse — which is why the row names a directory
 	// here and internal/posse's TestMain passes none.
+	//
+	// THE GOCACHE PIN IS THE PRICE OF THAT ROW, and it goes FIRST because the
+	// row is what hides the answer. `go` resolves GOCACHE as $GOCACHE, else
+	// os.UserCacheDir()/go-build — which on linux IS $XDG_CACHE_HOME, so the
+	// fence below would hand every `go build` child of this binary a COLD
+	// build cache. There are five of them: main_test.go:134's buildRhq, which
+	// most tests in this package reach, plus version_test.go:33,
+	// gatesbuildsource_qa_test.go:92, statuslaunchergov_qa_test.go:84 and
+	// gatesrelease_qa_test.go:46.
+	//
+	// MEASURED 2026-12-27, go1.27.3 linux/amd64, GOCACHE and XDG_CACHE_HOME
+	// both unset ambiently (ranger-base-gszjx, from -otytw):
+	//
+	//	go build -o <tmp> ./cmd/posse                       0.37s, 0.38s
+	//	env XDG_CACHE_HOME=$(mktemp -d) go build -o <tmp>    6.98s, 6.88s
+	//	go test ./cmd/posse -run '^TestVersionNamesTheCommitWithoutTheLdflag$'
+	//	  unpinned, as the tree ran it before this block     9.02s, 9.23s
+	//	  with GOCACHE=$(go env GOCACHE)                     4.72s, 5.40s
+	//
+	// and `env XDG_CACHE_HOME=<d> go env GOCACHE` answers `<d>/go-build`.
+	// internal/treepins/configdirfence_test.go carries this same block ahead
+	// of the same fence for the same reason (ranger-base-a42aa, -otytw), and
+	// internal/posse/herdr_test.go pins the same variable where it is $HOME
+	// that moves (ranger-base-6vvgs). A `go` that cannot answer leaves it
+	// alone, which is the behaviour this block replaces: it pays the cold
+	// build loudly rather than failing quietly here.
+	//
+	// GOMODCACHE is deliberately NOT pinned beside it, unlike herdr_test.go's
+	// pair: it defaults to $GOPATH/pkg/mod and so to $HOME/go/pkg/mod, and
+	// this fence does not move HOME — main_test.go's readyEnv keeps the
+	// operator's. A row here would move nothing, and a row that moves nothing
+	// is a row the next reader has to disprove.
+	//
+	// gocachefence_qa_test.go is the pin that holds this block. It reads the
+	// ENVIRONMENT rather than this source, so it reds both when the block is
+	// deleted and when it is moved below the fence.
+	if out, gerr := exec.Command("go", "env", "GOCACHE").Output(); gerr == nil {
+		if v := strings.TrimSpace(string(out)); v != "" {
+			if serr := os.Setenv("GOCACHE", v); serr != nil {
+				os.RemoveAll(dir)
+				panic("cache fence: pinning GOCACHE: " + serr.Error())
+			}
+		}
+	}
 	cache, err := os.MkdirTemp("", "posse-cache-fence-")
 	if err != nil {
 		panic("cache fence: " + err.Error())

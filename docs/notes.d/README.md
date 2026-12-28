@@ -27,6 +27,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-jrv7p](ranger-base-jrv7p.md) — ranger-base-jrv7p — the replay's detach guard stopped attaching — 2026-12-27
 - [ranger-base-i9fwr](ranger-base-i9fwr.md) — The cage image's bd was the fleet pin's fifth spelling, and the bump missed it — 2026-12-27
 - [ranger-base-h3n11](ranger-base-h3n11.md) — ranger-base-h3n11 — the cache root is fenced now, not only the home — 2026-12-27
+- [ranger-base-gszjx](ranger-base-gszjx.md) — ranger-base-gszjx — cmd/posse's cache fence handed every `go build` shellout a cold GOCACHE — 2026-12-27
 - [ranger-base-grqp5](ranger-base-grqp5.md) — Dispatch's label reads go through the type too (ranger-base-grqp5) — 2026-12-27
 - [ranger-base-gmovs](ranger-base-gmovs.md) — ranger-base-gmovs — the archive verb's memory, and why auto-gc never fired — 2026-12-27
 - [ranger-base-fejz6](ranger-base-fejz6.md) — ranger-base-fejz6 — the push scan excludes what the destination advertises, and the regen operand is pinned — 2026-12-27
