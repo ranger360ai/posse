@@ -7089,6 +7089,12 @@ func (d *Dispatcher) mergeBack(is RepoIssue, persona, session string) {
 	if o.LandCheckWarning != "" {
 		d.printf("⚠ %-14s %s\n", is.ID, o.LandCheckWarning)
 	}
+	// And the third: main took the commits and the SESSION could not be put
+	// on them (ADR 0104 D3). Never filed either, for the same reason — this
+	// arm landed.
+	if o.SessionWarning != "" {
+		d.printf("⚠ %-14s %s\n", is.ID, o.SessionWarning)
+	}
 	switch {
 	case len(o.Equivalent) > 0:
 		d.printf("≡ %-14s %s\n", is.ID, o.EquivalentNote())

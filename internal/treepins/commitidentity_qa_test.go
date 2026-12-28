@@ -56,6 +56,15 @@ package treepins
 // `rebase --abort`); 11 argv forwards; and NOT ONE call whose verb this reader
 // cannot read.
 //
+// RE-MEASURED 2026-12-27, later the same day (ranger-base-mznb1, ADR 0104 D1):
+// 225 git sites in 250 files; the same 11 runners and 3 doors; 5 commit sites
+// still all doored; 12 argv forwards; and the excused count is **2**, both of
+// them `merge --ff-only`. The two `rebase --abort` sites are gone: the replay
+// runs in a worktree the launcher owns and that arm discards it on the way
+// out, which MEASURED takes a conflicted rebase's state with it, so there is
+// no abort left to call. The arm's floor moved with the tree; `--abort` stays
+// in cidNoCommitOptions, which is a claim about git and not a census.
+//
 // MEASURED the same day, each mutant against the arm it should red
 // (scripts are in the bead's notes fragment):
 //   - each of the four doored sites reverted to plain `git` reds arm 1 naming
@@ -764,8 +773,9 @@ func TestQAEveryCommitPosseWritesGoesThroughAnIdentityDoor(t *testing.T) {
 		t.Errorf("the scan read %d doored commit site(s), and five sit in the tree today — the landing replay's rebase and its --continue, the generated index, the memory landing and the queue projection. A count this low means the verb scan or the door derivation has stopped resolving, and arm 1 is then an assertion about nothing.",
 			doored)
 	}
-	if excused < 3 {
-		t.Errorf("the scan excused %d site(s) on a no-commit option, and four sit in the tree today (two `merge --ff-only`, two `rebase --abort`) — cidNoCommitOptions is the ruled half of this pin and a count this low means it is no longer being read.",
+	if excused < 2 {
+		t.Errorf("the scan excused %d site(s) on a no-commit option, and two sit in the tree today — both `merge --ff-only`, the ff arm's and the replay arm's. cidNoCommitOptions is the ruled half of this pin and a count this low means it is no longer being read.\n"+
+			"  It was four until 2026-12-27: the other two were the replay arm's `rebase --abort` calls, which ADR 0104 D1 deleted. The replay runs in a worktree the launcher owns now and that arm removes it on the way out — MEASURED, `git worktree remove --force` over a tree part-way through a conflicted rebase exits 0 and takes the `rebase-merge` state with it — so there is nothing to abort. `--abort` stays in the vocabulary above because it is a claim about git and not a census of this tree.",
 			excused)
 	}
 	// The forwards are the runners' own bodies and the sites whose argv is a

@@ -4851,6 +4851,13 @@ func (l *KillLanding) Lines() []string {
 	if ln := l.Merge.LandCheckWarning; ln != "" {
 		out = append(out, ln)
 	}
+	// And a FIFTH, for the fourth's reason one step further on (ADR 0104 D3):
+	// a kill-time landing can reach the base and still fail to put the
+	// session's own branch or tree on it, and the kill record is the one place
+	// that would say so.
+	if ln := l.Merge.SessionWarning; ln != "" {
+		out = append(out, ln)
+	}
 	if ln := l.Line(); ln != "" {
 		out = append(out, ln)
 	}

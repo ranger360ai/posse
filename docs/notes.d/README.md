@@ -20,6 +20,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-pnclw](ranger-base-pnclw.md) — G20 — the pulse carries a row while the constitution is unratified (ranger-base-pnclw) — 2026-12-27
 - [ranger-base-nq49m](ranger-base-nq49m.md) — ranger-base-nq49m — the launch-line census reads a name in its own scope — 2026-12-27
 - [ranger-base-nmcu9](ranger-base-nmcu9.md) — ranger-base-nmcu9 — the seat records which posse rendered it — 2026-12-27
+- [ranger-base-mznb1](ranger-base-mznb1.md) — The replay runs in a tree no seat writes (ADR 0104 D1–D4) — 2026-12-27
 - [ranger-base-lv014](ranger-base-lv014.md) — ranger-base-lv014 — the conflict a replay's auto-merge does not raise: two sides, one derived numeral, the same new value — 2026-12-27
 - [ranger-base-kwzh4](ranger-base-kwzh4.md) — The credential gate's isolated read still took the launcher's own git config — 2026-12-27
 - [ranger-base-i9fwr](ranger-base-i9fwr.md) — The cage image's bd was the fleet pin's fifth spelling, and the bump missed it — 2026-12-27

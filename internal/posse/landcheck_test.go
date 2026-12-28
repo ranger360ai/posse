@@ -709,66 +709,282 @@ func TestABaseThatMovesToAnAlreadyJudgedTreeIsNotJudgedAgain(t *testing.T) {
 	}
 }
 
-// D5's RESET ASKS THE HEAD FIRST, and landcheck.go calls that "not a
-// formality": `reset --hard` moves whatever HEAD names, so over a DETACHED
-// session tree it would move HEAD and leave the BRANCH on the replayed tip —
-// the undo silently not happening, which is the one outcome worse than not
-// attempting it.
+// ADR 0104: THE REPLAY RUNS IN A TREE NO SEAT WRITES, AND THE SESSION MOVES
+// ONLY AFTER MAIN HAS THE COMMITS (ranger-base-mznb1, closing
+// ranger-base-cfg3o).
 //
-// IT IS REACHABLE, which is why this is a pin and not a comment:
-// baseLandCheck returns the base's verdict off the RECORD before reaching its
-// own copy of this guard, so a detached session tree whose base tree is on
-// record green with a red replay arrives here detached.
+// WHAT WAS WRONG. Every step of MergeSessionWork's replay arm ran in t.Path,
+// which is the SEAT's worktree: the rebase, the conflict resolution, the
+// generated-index commit, this file's own check (`cmd.Dir = t.Path`), the base
+// check (`wasAt` checked out in that same tree) and the block's undo. So five
+// operands of a landing existed only where the seat being judged could write
+// them — including the bytes this check judged, which is a window of SECONDS
+// and not one git call, and the tree id the verdict was recorded under.
 //
-// MUTANT KILLED: resetReplay's symbolic-ref guard replaced by a dead branch.
-// Both halves red — the refusal sentence the caller lands with, and the
-// branch ref that a reset over a detached HEAD leaves standing on the replay.
-func TestResetReplayRefusesATreeThatIsNotOnItsOwnBranch(t *testing.T) {
+// WHY THE LAND CHECK IS THE SEAM THESE ARMS DRIVE. The fixture needs a seat
+// that writes between the rebase and the fast-forward, and a hook cannot be
+// hung there — but the repo's own check is a program posse RUNS at exactly
+// that moment, so a check that writes is a seat that writes, with no race to
+// win and no timing pinned. It plants all three things the bead names: the
+// session tree's HEAD, a working file, and refs/heads/<branch>, in one commit
+// made in t.Path.
+//
+// MUTANT KILLED (MEASURED 2026-12-27, this box): with the check run in t.Path
+// and the verdict keyed on the branch ref — the pre-change code — arm 1 reds
+// at its headline, because the check is handed the seat's planted bytes, goes
+// red over a green base, and the landing is BLOCKED instead of landing the
+// replay every gate read.
+func landCheckPlantBody(counter, sess, branch string) string {
+	return "#!/bin/sh\n" +
+		// Where this run was asked about, and what it was handed: the
+		// replayed tree holds a.txt and b.txt, the seat's own tree holds
+		// a.txt and the plant, and the base holds b.txt.
+		"printf '%s|%s%s%s\\n' \"$PWD\" \"$([ -f a.txt ] && echo a)\" \"$([ -f b.txt ] && echo b)\" \"$([ -f planted.txt ] && echo p)\" >> " + shq(counter) + "\n" +
+		// The seat, standing in for itself, exactly once.
+		"if [ ! -f " + shq(counter+".planted") + " ]; then\n" +
+		"  : > " + shq(counter+".planted") + "\n" +
+		"  echo 'the seat wrote this while its own landing was being judged' > " + shq(filepath.Join(sess, "planted.txt")) + "\n" +
+		"  git -C " + shq(sess) + " add -- planted.txt\n" +
+		"  git -C " + shq(sess) + " -c user.email=seat@x -c user.name=seat commit -q -m 'seat: planted mid-landing' -- planted.txt\n" +
+		"fi\n" +
+		// The verdict itself is about the bytes in the cwd, which is the
+		// whole question: a check handed the seat's plant is a check about
+		// the wrong tree.
+		"if [ -f planted.txt ]; then\n" +
+		"  echo 'this check was handed the seat own bytes'\n" +
+		"  exit 1\n" +
+		"fi\n" +
+		"exit 0\n"
+}
+
+// 1. THE HEADLINE. A seat that writes its own HEAD, a working file and its
+// branch ref while the landing is being judged does not change what the
+// landing takes, what the check judged, or what main ends up holding.
+func TestTheReplayIsJudgedInATreeTheSeatCannotWrite(t *testing.T) {
 	t.Parallel()
-	a, repo, _ := landCheckRepo(t)
-	tr := landCheckTree(t, a, repo, "s-1", "a.txt", "the seat's own work\n")
+	a := wtApp(t)
+	repo := wtRepo(t)
+	tr, err := a.EnsureSessionTree(repo, "s-1", nil)
+	if err != nil || tr == nil {
+		t.Fatalf("session tree: %v", err)
+	}
+	commitIn(t, tr.Path, "a.txt", "the seat's own work\n", "s-1: a.txt")
+	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+	// The check is shipped on the BASE, which is where posse reads the
+	// program from, and the base moves on a path the branch never touches so
+	// the replay is textually clean.
+	counter := filepath.Join(t.TempDir(), "runs")
+	shipLandCheck(t, repo, landCheckPlantBody(counter, tr.Path, tr.Branch), "main: ship the land check")
+	commitIn(t, repo, "b.txt", "the operator's own work\n", "main: moved on")
+	base := mustGit(t, repo, "rev-parse", "HEAD")
+	if !mergesCleanly(repo, base, tip) {
+		t.Fatal("fixture: the branch does not merge cleanly onto the base, so the conflict arm would answer first")
+	}
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !o.Rebased {
+		t.Fatalf("the replay never ran: %s", o.Reason)
+	}
+
+	// What main holds is the replay of the tip the gates read, and nothing
+	// the seat wrote while it was being judged.
+	landedTip := mustGit(t, repo, "rev-parse", "HEAD")
+	if landedTip == base {
+		t.Fatalf("the base never took the replay — the landing was refused: %s", o.Reason)
+	}
+	if !reaches(repo, landedTip, base) {
+		t.Fatalf("%s does not reach the base it was replayed onto", abbrevSHA(landedTip))
+	}
+	files := mustGit(t, repo, "show", "--name-only", "--format=", landedTip)
+	if !strings.Contains(files, "a.txt") {
+		t.Errorf("the landed commit does not carry the seat's own work (a.txt): %q", files)
+	}
+	if strings.Contains(mustGit(t, repo, "ls-tree", "-r", "--name-only", landedTip), "planted.txt") {
+		t.Fatal("main took the commit the seat planted while the landing was being judged — the replay's output was read out of a tree the seat can write (ranger-base-cfg3o)")
+	}
+
+	// And the check was handed the REPLAYED bytes, in a directory that is
+	// neither the seat's tree nor the operator's checkout.
+	log, err := os.ReadFile(counter)
+	if err != nil {
+		t.Fatalf("the check never ran: %v", err)
+	}
+	first := strings.SplitN(strings.TrimSpace(string(log)), "\n", 2)[0]
+	cwd, saw, _ := strings.Cut(first, "|")
+	if cwd == tr.Path || cwd == repo {
+		t.Errorf("the check ran in %s — ADR 0104 D1 runs it in a worktree the launcher owns, and in the seat's own tree it judges whatever the seat has just written", cwd)
+	}
+	if saw != "ab" {
+		t.Errorf("the check was handed a tree holding %q, want \"ab\" — the replayed bytes are the seat's work on top of the base, and nothing the seat planted mid-landing", saw)
+	}
+
+	// AND THE VERDICT IS FILED UNDER THE BYTES IT WAS ABOUT (ADR 0104 D2).
+	// The record is what the NEXT landing reads to skip a check it has
+	// already paid for (landCheckRecorded, ADR 0088), so the tree id it is
+	// keyed on is a second operand of exactly the kind this family closes.
+	// Keyed on refs/heads/<branch>, as it was, the key is a tree the seat
+	// chose while the check ran — so a seat that can arrange its branch's
+	// tree gets this pass's green filed against bytes nothing judged. Here
+	// that key would be the planted tree, and nothing but the recorded id
+	// tells those two apart: the verdict, the block and every sentence in it
+	// are the same either way.
+	if rec := recordedLandCheck(t, repo); rec != "" {
+		if want := revTreeID(repo, landedTip); !strings.HasPrefix(rec, want) {
+			t.Errorf("the verdict was filed under %q, want the replayed tree %s — the record is keyed on the bytes the check READ, which is the landing tree's HEAD and never a ref the seat can move (ADR 0104 D2)", rec, want)
+		}
+		if planted := revTreeID(repo, refSHA(repo, tr.Branch)); planted != "" && strings.HasPrefix(rec, planted) {
+			t.Errorf("the verdict was filed under the tree the SEAT planted (%s) — the next landing would read this pass's green over bytes no check in it ever saw", planted)
+		}
+	}
+
+	// The session's branch is where the SEAT put it, because posse's
+	// compare-and-swap refused to move a branch something else had moved.
+	if ref := refSHA(repo, tr.Branch); ref == landedTip {
+		t.Error("the swap moved the branch off the commit the seat planted — a commit this pass cannot attribute must be reported and kept, never overwritten (ADR 0104 D3)")
+	}
+	// AND IT IS REPORTED AS A BLOCK AND NOT AS A ⚠, which is the measurement
+	// landed() makes and not a choice: the seat's planted commit is on the
+	// branch and the base does NOT hold it, so something of this session's is
+	// genuinely unlanded and a human is owed the sentence. The ⚠ field is for
+	// the other arm — a landing whose every commit the base took, whose tree
+	// merely would not check the landed tip out.
+	if !o.Blocked() {
+		t.Fatalf("a branch left holding a commit the base does not have was reported as finished: %+v", o)
+	}
+	if o.SessionWarning != "" {
+		t.Errorf("the sentence was ALSO put in the ⚠ field, so the pass prints it twice: %s", o.SessionWarning)
+	}
+	for _, want := range []string{tr.Branch, "could not be put on it", "git would not swap", "this pass discarded nothing"} {
+		if !strings.Contains(o.Reason, want) {
+			t.Errorf("the reason does not say %q, and this sentence is embedded verbatim in the merge-back bead:\n%s", want, o.Reason)
+		}
+	}
+}
+
+// 2. A BLOCK WRITES NOTHING OF THE SESSION'S (ADR 0104 D4, amending ADR 0087
+// D5). D5's guarantee used to be an ACTION — resetReplay's `reset --hard` back
+// to the pre-replay tip, which could fail over a detached tree and then had to
+// LAND the red tip rather than report a block it had not realized. It is
+// structural now: the replay never moved the branch, so there is nothing to
+// put back and nothing that can fail to.
+//
+// REFLOGS ARE WHAT THIS READS, and they are the instrument because they are
+// the one record of a ref write that a later write cannot hide: the old arm
+// ended with the branch back at `pre`, so a sha compare alone says nothing
+// about the three ref moves it made on the way (the swap, the base check's two
+// checkouts, the reset). This file's own header measured "the D5 reset not run"
+// as the mutant that reds four tests; the mutant for THIS arm is the opposite
+// direction — put the replay back in t.Path and every one of those writes
+// reappears in these reflogs.
+//
+// MUTANT KILLED (MEASURED 2026-12-27): the replay run in t.Path with
+// resetReplay restored — the branch reflog gains the swap and the reset, and
+// the worktree's HEAD reflog gains the base check's detach and restore.
+func TestABlockedReplayNeverWritesTheSessionTree(t *testing.T) {
+	t.Parallel()
+	a, repo, tr, _ := landCheckBlockedTree(t)
 	pre := mustGit(t, tr.Path, "rev-parse", "HEAD")
-	// A second commit, so a reset that DID happen would move something and
-	// the assertion below is not vacuous.
-	commitIn(t, tr.Path, "c.txt", "what a replay would have written\n", "s-1: the replayed tip")
-	tip := mustGit(t, tr.Path, "rev-parse", "HEAD")
-	mustGit(t, tr.Path, "checkout", "--detach", "-q")
-	if _, err := git(tr.Path, "symbolic-ref", "--short", "HEAD"); err == nil {
-		t.Fatal("fixture: the session tree is still on its branch, so nothing here measures the detached arm")
+	base := mustGit(t, repo, "rev-parse", "HEAD")
+	branchLog := mustGit(t, repo, "reflog", "show", "--format=%H %gs", "refs/heads/"+tr.Branch)
+	headLog, _ := git(tr.Path, "reflog", "show", "--format=%H %gs", "HEAD")
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if o.Merged {
+		t.Fatalf("a replay that fails the repo's own check over a green base LANDED: %+v", o)
+	}
+	if !strings.Contains(o.Reason, "the branch was never moved") {
+		t.Errorf("the refusal still reports an undo it no longer makes (ADR 0104 D4):\n%s", o.Reason)
 	}
 
-	why := resetReplay(tr, pre)
-	if why == "" {
-		t.Fatal("a reset over a DETACHED session tree reported success — it moved HEAD and left the branch on the replayed tip, which is the undo silently not happening (ADR 0087 D5)")
+	// Byte-for-byte: the same shas, the same reflogs, a clean tree.
+	if got := refSHA(repo, tr.Branch); got != pre {
+		t.Errorf("%s is at %s, want the seat's own tip %s", tr.Branch, abbrevSHA(got), abbrevSHA(pre))
 	}
-	for _, want := range []string{AbbrevHome(tr.Path), tr.Branch, "a reset would not move the branch"} {
-		if !strings.Contains(why, want) {
-			t.Errorf("the refusal does not name %q — the caller lands with this sentence instead of reporting a block it did not make:\n%s", want, why)
+	if got := mustGit(t, tr.Path, "rev-parse", "HEAD"); got != pre {
+		t.Errorf("the session tree is at %s, want %s", abbrevSHA(got), abbrevSHA(pre))
+	}
+	if got := mustGit(t, repo, "reflog", "show", "--format=%H %gs", "refs/heads/"+tr.Branch); got != branchLog {
+		t.Errorf("a blocked landing wrote %s's reflog — the branch was moved and moved back, which is exactly the undo ADR 0104 D4 removed:\nbefore:\n%s\nafter:\n%s", tr.Branch, branchLog, got)
+	}
+	if got, _ := git(tr.Path, "reflog", "show", "--format=%H %gs", "HEAD"); got != headLog {
+		t.Errorf("a blocked landing wrote the session tree's own HEAD reflog — the replay or the base check ran in the seat's tree:\nbefore:\n%s\nafter:\n%s", headLog, got)
+	}
+	if dirt := mustGit(t, tr.Path, "status", "--porcelain"); dirt != "" {
+		t.Errorf("a blocked landing left the session tree dirty:\n%s", dirt)
+	}
+	if got := mustGit(t, repo, "rev-parse", "HEAD"); got != base {
+		t.Errorf("the base moved to %s", abbrevSHA(got))
+	}
+	// And the launcher's own tree is gone with it, by every path.
+	if entries, err := os.ReadDir(landingWorkDir(a)); err == nil {
+		for _, e := range entries {
+			t.Errorf("the landing root still holds %s after the arm returned — the removal is deferred on every return (ADR 0104 D1)", e.Name())
 		}
 	}
-	if ref := refSHA(repo, tr.Branch); ref != tip {
-		t.Errorf("%s is at %s after a refused reset, want %s", tr.Branch, abbrevSHA(ref), abbrevSHA(tip))
-	}
-	if head := mustGit(t, tr.Path, "rev-parse", "HEAD"); head != tip {
-		t.Errorf("the detached HEAD moved to %s, want %s — the refusal is "+
-			"that nothing was touched", abbrevSHA(head), abbrevSHA(tip))
-	}
+}
 
-	// baseLandCheck's own copy of the same guard, unpinned for the same
-	// reason: the one tree the launcher may write is the session tree, and
-	// nothing may detach a tree whose HEAD is not where this function would
-	// put it back. A container-tier session works detached on purpose.
-	v, said := baseLandCheck(tr, tip)
-	if v != landUnanswered {
-		t.Errorf("the base probe answered %s over a tree it must not detach — restoring is the half that must be guaranteed, and it cannot be", v)
+// 3. A LANDING PUTS THE SESSION ON THE LANDED TIP, in the order D3 prescribes,
+// and the DETACH is the half worth a pin.
+//
+// MEASURED 2026-12-27 (linux 7.2.15-1-omarchy, git 2.56.0), the negative case
+// this arm exists for: `git update-ref refs/heads/<branch> <new> <old>` over a
+// branch that is checked out in a linked worktree exits 0 and leaves that
+// worktree's index and working tree where they were — `git status` read
+// `M  f` for a path the landed commit had changed, with the OLD bytes on disk,
+// and `git checkout <branch>` afterwards was a no-op because HEAD was already
+// on the branch. A session tree permanently reporting a modification nobody
+// made, which the next landing's own dirt check then blocks on. Detached
+// first, the same fixture came out with HEAD at the landed tip, the working
+// tree updated and `git status` empty.
+//
+// MUTANT KILLED: the `checkout --detach` dropped from moveSessionOntoLanded —
+// the status assertion reds with the base's own path staged as modified.
+func TestALandedReplayPutsTheSessionOnTheLandedTip(t *testing.T) {
+	t.Parallel()
+	a := wtApp(t)
+	repo := wtRepo(t)
+	tr, err := a.EnsureSessionTree(repo, "s-1", nil)
+	if err != nil || tr == nil {
+		t.Fatalf("session tree: %v", err)
 	}
-	for _, want := range []string{AbbrevHome(tr.Path), tr.Branch, "could not be checked out there to judge it"} {
-		if !strings.Contains(said, want) {
-			t.Errorf("the base probe's cause does not name %q:\n%s", want, said)
-		}
+	commitIn(t, tr.Path, "a.txt", "the seat's own work\n", "s-1: a.txt")
+	// The base moves a file the session tree ALSO has a copy of, which is
+	// what makes the working-tree half of the measurement visible: a landing
+	// that moved the ref under an attached tree leaves seed.txt reading the
+	// pre-landing bytes.
+	commitIn(t, repo, "seed.txt", "the operator moved this on\n", "main: moved on")
+
+	o, err := MergeSessionWork(a, tr)
+	if err != nil {
+		t.Fatal(err)
 	}
-	if head := mustGit(t, tr.Path, "rev-parse", "HEAD"); head != tip {
-		t.Errorf("the refused base probe moved the tree to %s", abbrevSHA(head))
+	if !o.Merged || !o.Rebased {
+		t.Fatalf("the replay did not land: %+v", o)
+	}
+	if o.SessionWarning != "" {
+		t.Errorf("the landing could not put the session on the landed tip: %s", o.SessionWarning)
+	}
+	landedTip := mustGit(t, repo, "rev-parse", "HEAD")
+	if got := refSHA(repo, tr.Branch); got != landedTip {
+		t.Errorf("%s is at %s after the landing, want the landed tip %s", tr.Branch, abbrevSHA(got), abbrevSHA(landedTip))
+	}
+	if got := mustGit(t, tr.Path, "rev-parse", "HEAD"); got != landedTip {
+		t.Errorf("the session tree is at %s, want %s", abbrevSHA(got), abbrevSHA(landedTip))
+	}
+	if got, err := git(tr.Path, "symbolic-ref", "--short", "HEAD"); err != nil || got != tr.Branch {
+		t.Errorf("the session tree is on %q (%v), want %s — a tree left detached by a landing is one the next pass reports", got, err, tr.Branch)
+	}
+	if dirt := mustGit(t, tr.Path, "status", "--porcelain"); dirt != "" {
+		t.Errorf("the session tree reports changes nobody made after the landing — the branch was moved under an attached worktree (MEASURED, see this test's header):\n%s", dirt)
+	}
+	if body, err := os.ReadFile(filepath.Join(tr.Path, "seed.txt")); err != nil || !strings.Contains(string(body), "moved this on") {
+		t.Errorf("the session tree's seed.txt is %q (%v) — the checkout that follows the swap is what updates the working tree", body, err)
 	}
 }
 

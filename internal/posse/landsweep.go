@@ -318,6 +318,12 @@ func (d *Dispatcher) landClosedTrees(dirFilter string) {
 			if o.LandCheckWarning != "" {
 				d.printf("⚠ %-14s %s\n", id, o.LandCheckWarning)
 			}
+			// And the session the landing could not put on the landed tip
+			// (ADR 0104 D3), in the same place and for the same reason:
+			// main has the commits, so nothing is filed.
+			if o.SessionWarning != "" {
+				d.printf("⚠ %-14s %s\n", id, o.SessionWarning)
+			}
 			if len(o.Dirty) > 0 {
 				d.printf("◑ %-14s %d uncommitted path(s) left in %s — closed, and this part did not land\n",
 					id, len(o.Dirty), AbbrevHome(t.Path))

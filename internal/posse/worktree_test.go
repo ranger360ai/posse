@@ -953,7 +953,11 @@ func TestMergeSessionWorkTellsAConflictFromARebaseThatNeverMerged(t *testing.T) 
 		if o.Merged {
 			t.Fatal("a conflicting branch was reported merged")
 		}
-		if !strings.Contains(o.Reason, "conflicts — the rebase was aborted, so this attempt changed nothing") {
+		// ADR 0104 D1 reworded the tail of this sentence and nothing else
+		// about it: the replay runs in a worktree the launcher owns, which
+		// the arm removes on the way out, so there is no `rebase --abort`
+		// left to report and the discard is what it names.
+		if !strings.Contains(o.Reason, "conflicts — the replay ran in a tree the launcher owns and that tree is discarded, so this attempt changed nothing") {
 			t.Errorf("reason = %q, want the conflict sentence", o.Reason)
 		}
 		// And git's own words are in it either way, which is the witness
@@ -1941,7 +1945,7 @@ func TestMergeSessionWorkTellsACherryPickedBranchFromAStrand(t *testing.T) {
 				}
 				// Unchanged words, so a genuine strand still reads the way
 				// every runbook says it does.
-				if !strings.Contains(o.Reason, "conflicts — the rebase was aborted, so this attempt changed nothing") {
+				if !strings.Contains(o.Reason, "conflicts — the replay ran in a tree the launcher owns and that tree is discarded, so this attempt changed nothing") {
 					t.Errorf("the strand's reason changed: %q", o.Reason)
 				}
 				return

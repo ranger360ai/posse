@@ -403,48 +403,51 @@ func landCheckRecorded(repo string) (string, landVerdict) {
 // a RED replay over a base nobody judged pays the second run, which is why
 // this is not asked unless the first run came back red.
 //
-// THE RUN DETACHES THE SESSION TREE, which is the only tree the launcher may
-// write: `wasAt` checked out detached, the base's check over it, then back to
-// the branch. Not the operator's checkout — that is the one store in this path
-// the launcher lock does not govern (ADR 0011 §1) — and not a scratch clone,
-// which would be a second copy of the repo per landing for a case this rare.
+// THE RUN DETACHES THE LANDING TREE, which is the launcher's own (ADR 0104
+// D1): `wasAt` checked out detached in it, the base's check over that, then
+// the replay's tip back. Not the operator's checkout — that is the one store
+// in this path the launcher lock does not govern (ADR 0011 §1) — and no longer
+// the SESSION tree, which is what it used to detach. That mattered for two
+// reasons and both are closed: the seat could write the bytes its own base
+// check was judged on, which could turn a red-over-green block into "the base
+// was already red, landed unjudged"; and the detach wrote the session tree's
+// git dir on a path that lands nothing, which the retire grace reads (ADR 0058
+// fact 4). A launcher tree has neither property. It is still bounded by what
+// reaches it: a red replay, over a base whose tree is not on record, and the
+// pass that follows skips the whole probe on the record standingMergeBlock
+// reads.
 //
-// It is also the one arm here that writes the session tree for a reason the
-// grace clock reads (ADR 0058 fact 4). It is bounded by what reaches it: a red
-// replay, over a base whose tree is not on record, and the pass that follows
-// skips the whole probe on the record standingMergeBlock reads.
+// THE RESTORE IS BEST EFFORT NOW, and that is the one thing this function
+// gave up with the session tree. It used to be load-bearing — a session tree
+// left detached is a persona's tree in a state they did not choose, so the
+// failure was its own `landUnanswered` sentence naming the command that fixes
+// it. Here the tree is the launcher's and is removed on the way out, so the
+// only consumer of a restored tree is a RETRY of the loop (ADR 0104 D4), whose
+// own `git rebase <base> <from>` checks the tree out for itself and reports
+// anything it will not do. Reporting the verdict as unreadable because a
+// directory posse is about to delete would not go back to a commit is the
+// worse answer: the base WAS judged, and that answer is what the caller's
+// block turns on.
 //
 // EVERY ARM THAT CANNOT FINISH ANSWERS landUnanswered, because the caller's
 // only use for a non-green base is to land — so an unreadable answer costs a
 // ⚠ and never a block.
-func baseLandCheck(t *SessionTree, wasAt string) (landVerdict, string) {
+func baseLandCheck(t *SessionTree, tree, replayed, wasAt string) (landVerdict, string) {
 	baseTree := revTreeID(t.Repo, wasAt)
 	if baseTree == "" {
 		return landUnanswered, fmt.Sprintf("git could not read %s's own tree", abbrevSHA(wasAt))
 	}
-	if tree, v := landCheckRecorded(t.Repo); tree == baseTree && v != landUnanswered {
+	if rec, v := landCheckRecorded(t.Repo); rec == baseTree && v != landUnanswered {
 		return v, "on record from an earlier landing, not re-run"
 	}
-	if cur, err := git(t.Path, "symbolic-ref", "--short", "HEAD"); err != nil || cur != t.Branch {
-		// Nothing detaches a tree whose HEAD is not where this function would
-		// put it back. A container-tier session works detached on purpose
-		// (PrepareSessionHead) and spliceDetachedWork has already run by now;
-		// either way, restoring is the half that must be guaranteed.
-		return landUnanswered, fmt.Sprintf("%s is not on %s, so %s could not be checked out there to judge it", AbbrevHome(t.Path), t.Branch, abbrevSHA(wasAt))
+	// `--force`, and the tree it discards is not the persona's: this is a
+	// worktree the launcher cut for this landing and the only thing that has
+	// written in it is the replay and the check that just ran.
+	if _, err := git(tree, "checkout", "--force", "--detach", wasAt); err != nil {
+		return landUnanswered, fmt.Sprintf("%s could not be checked out in the landing tree (%s)", abbrevSHA(wasAt), gitSaid(err))
 	}
-	if _, err := git(t.Path, "checkout", "--detach", wasAt); err != nil {
-		return landUnanswered, fmt.Sprintf("%s could not be checked out in %s (%s)", abbrevSHA(wasAt), AbbrevHome(t.Path), gitSaid(err))
-	}
-	v, said := runLandCheck(t.Repo, t.Path)
-	// `--force`, and the tree it discards is not the persona's: the dirt check
-	// ran before the replay, so anything in the way was written by the check
-	// that just ran. A restore that fails anyway leaves the tree detached, and
-	// the caller's sentence says so and says the command that fixes it — there
-	// is nothing to be gained by a second attempt at the same command.
-	if _, err := git(t.Path, "checkout", "--force", t.Branch); err != nil {
-		return landUnanswered, fmt.Sprintf("%s was judged, and %s is now DETACHED at %s because git would not put it back on %s (%s) — `git -C %s checkout %s` restores it",
-			abbrevSHA(wasAt), AbbrevHome(t.Path), abbrevSHA(wasAt), t.Branch, gitSaid(err), t.Path, t.Branch)
-	}
+	v, said := runLandCheck(t.Repo, tree)
+	_, _ = git(tree, "checkout", "--force", "--detach", replayed)
 	_ = recordLandCheck(t.Repo, baseTree, v)
 	return v, said
 }
@@ -472,19 +475,27 @@ func baseLandCheck(t *SessionTree, wasAt string) (landVerdict, string) {
 // lands is the tree that was judged. If the base moved during the check the
 // swap fails, and the existing bounded loop replays and judges again.
 //
-// WHAT IS JUDGED IS THE WORKING TREE, and it is the tip's tree because the
-// session tree is clean by the time anything reaches here — the dirt check ran
-// before the replay, and the replay and the generated-index step both COMMIT
-// what they write. A check that writes into the tree it is judging breaks that
-// equality and is out of contract (D1: it is handed the tree to judge, not a
-// scratch directory); what it would cost is a record keyed on a tree id that
-// is not quite the bytes that were read.
-func landCheckGate(t *SessionTree, pre, wasAt string) (blocked bool, said, warning string) {
+// WHAT IS JUDGED IS THE WORKING TREE, and it is `replayed`'s tree because that
+// tree is clean by the time anything reaches here — the replay and the
+// generated-index step both COMMIT what they write. A check that writes into
+// the tree it is judging breaks that equality and is out of contract (D1: it
+// is handed the tree to judge, not a scratch directory); what it would cost is
+// a record keyed on a tree id that is not quite the bytes that were read.
+//
+// AND THE TREE IS THE LAUNCHER'S, WITH THE JUDGED COMMIT NAMED (ADR 0104
+// D1/D2). Both were the session's: the check ran with `cmd.Dir = t.Path` —
+// seconds of wall during which the seat being judged chooses the bytes — and
+// the verdict was recorded against `revTreeID(t.Repo, t.Branch)`, a read of a
+// ref the same seat can move. `tree` is the landing tree and `replayed` is the
+// commit read out of it, so what is judged, what is recorded and what the
+// fast-forward takes are one commit by construction rather than by how short
+// the window is.
+func landCheckGate(t *SessionTree, tree, replayed, wasAt string) (blocked bool, said, warning string) {
 	if !landCheckShipped(t.Repo) {
 		return false, "", ""
 	}
-	v, said := runLandCheck(t.Repo, t.Path)
-	tip := revTreeID(t.Repo, t.Branch)
+	v, said := runLandCheck(t.Repo, tree)
+	tip := revTreeID(t.Repo, replayed)
 	switch v {
 	case landGreen:
 		_ = recordLandCheck(t.Repo, tip, landGreen)
@@ -496,7 +507,7 @@ func landCheckGate(t *SessionTree, pre, wasAt string) (blocked bool, said, warni
 	// Red. The only question left is whose fault it is, and the only answer
 	// that blocks is "this branch's": a base that was already red strands
 	// nobody, and the fix for a red base comes through this same path.
-	bv, bsaid := baseLandCheck(t, wasAt)
+	bv, bsaid := baseLandCheck(t, tree, replayed, wasAt)
 	if bv != landGreen {
 		_ = recordLandCheck(t.Repo, tip, landRed)
 		if bv == landRed {
@@ -507,48 +518,20 @@ func landCheckGate(t *SessionTree, pre, wasAt string) (blocked bool, said, warni
 			t.Branch, t.Base, landCheckScript, said, abbrevSHA(wasAt), bsaid)
 	}
 	// Red over green: the a2327230 shape, and the one case that blocks.
-	if why := resetReplay(t, pre); why != "" {
-		// A BLOCK THAT CANNOT BE REALIZED MUST NOT BE REPORTED AS ONE. The
-		// branch is on the replayed tip, so the next pass would take it by
-		// plain fast-forward — the arm this gate does not judge — and land the
-		// same red tip with nothing said at all. Landing it HERE lands the
-		// identical tree and says so on the pass that did it.
-		_ = recordLandCheck(t.Repo, tip, landRed)
-		return false, "", fmt.Sprintf("the replay of %s onto %s fails %s (%s) where %s passes it, and the replay could not be undone (%s) — so it landed unjudged rather than leaving a replayed tip for the unjudged fast-forward to take (ADR 0087 D5)",
-			t.Branch, t.Base, landCheckScript, said, t.Base, why)
-	}
+	//
+	// AND THE BLOCK IS STRUCTURAL NOW, WITH NO UNDO TO FAIL (ADR 0104 D4,
+	// amending ADR 0087 D5). D5's guarantee — a blocked landing leaves the
+	// branch where the seat left it — used to be an ACTION: the replay had
+	// already rewritten the branch, so resetReplay reset it back to `pre`, and
+	// a reset that would not run (a detached session tree, a git that refused)
+	// left a replayed tip standing on the branch for the next pass's unjudged
+	// fast-forward to take. That arm had to LAND the red tip and say so,
+	// because reporting a block it could not realize was the worse lie.
+	//
+	// Nothing in this arm has moved the branch. The replay ran in the
+	// launcher's own worktree, the fast-forward below it has not run, and the
+	// branch is still at the commit the seat put there — so the guarantee is
+	// what the code does and not what an undo manages, resetReplay is gone,
+	// and so is the sentence that reported its failure.
 	return true, said, ""
-}
-
-// resetReplay is D5: a block leaves the branch where the seat left it.
-// `rebase --abort` already gives that guarantee for a conflict, and a replay
-// that SUCCEEDED has rewritten the branch, so the undo is an explicit reset to
-// the pre-replay tip. "" is "the branch is back"; anything else is why it is
-// not, which the caller lands with rather than reporting a block it did not
-// make.
-//
-// The tree is clean (the dirt check ran before the replay), it is not the
-// shared checkout, and what the reset discards is the launcher's own work: the
-// replayed commits and any generated-index commit made on the far side of them
-// (refreshGeneratedIndex). That is why AGENTS.md's "never reset" is about the
-// shared checkout and not about this call.
-//
-// THE HEAD IS ASKED FIRST, and it is not a formality: `reset --hard` moves
-// whatever HEAD names, so over a DETACHED session tree it would move HEAD and
-// leave the branch on the replayed tip — the undo silently not happening, which
-// is the one outcome worse than not attempting it.
-func resetReplay(t *SessionTree, pre string) string {
-	if pre == "" {
-		return "the tip before the replay was never read"
-	}
-	if cur, err := git(t.Path, "symbolic-ref", "--short", "HEAD"); err != nil || cur != t.Branch {
-		return fmt.Sprintf("%s is not on %s, so a reset would not move the branch", AbbrevHome(t.Path), t.Branch)
-	}
-	if _, err := git(t.Path, "reset", "--hard", pre); err != nil {
-		return gitSaid(err)
-	}
-	if head, err := git(t.Path, "rev-parse", "HEAD"); err != nil || head != pre {
-		return fmt.Sprintf("%s is at %s after the reset, not %s", AbbrevHome(t.Path), abbrevSHA(head), abbrevSHA(pre))
-	}
-	return ""
 }

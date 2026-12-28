@@ -394,79 +394,118 @@ func TestQALandingTipRefusesAnotherCommitTheSameDistancePastTheReadTip(t *testin
 	}
 }
 
-// 8. THE REPLAY ARM'S ACCEPT (ranger-base-x6t0h). The re-read there has two
-// commits it may be at and never both, so both have to be taken or ordinary
-// landings stop: a replay that reproduced nothing must be taken at the tip the
-// rebase left, and one that reproduced an index must be taken at the commit
-// that reproduction made. The refusal arm is below; the sentence is driven by
-// mergeBlockedCases.
-func TestQALandingTipTakesTheReplaysOwnTipAndItsReproduction(t *testing.T) {
+// landTipLandingTree is a launcher tree with a real replay in it, built the
+// way MergeSessionWork builds one: the production substrate
+// (newLauncherRun/add, launchertree.go), detached at the tip the gates read,
+// with `git rebase <base> <tip>` run in it. It answers the tree and the commit
+// the replay left.
+//
+// THE REAL SUBSTRATE AND A REAL REBASE, because what these arms are about is
+// which DIRECTORY the replay's output is read out of — a hand-built detached
+// worktree would pin my arithmetic, and a stubbed sha would pin nothing at
+// all.
+func landTipLandingTree(t *testing.T, repo string, tip, base string) (*launcherTree, string) {
+	t.Helper()
+	lt, done, err := newLauncherRun(repo, filepath.Join(t.TempDir(), "landing"))
+	if err != nil {
+		t.Fatalf("landing tree: %v", err)
+	}
+	t.Cleanup(done)
+	if err := lt.add(tip); err != nil {
+		t.Fatalf("landing tree at %s: %v", abbrevSHA(tip), err)
+	}
+	mustGit(t, lt.Path, "rebase", base, tip)
+	left := mustGit(t, lt.Path, "rev-parse", "HEAD")
+	if left == tip {
+		t.Fatalf("fixture: the replay left %s, the tip it started from, so nothing here was replayed", left)
+	}
+	return lt, left
+}
+
+// 8. THE REPLAY'S OUTPUT IS READ OUT OF THE LAUNCHER'S TREE, ACCEPTED (ADR
+// 0104 D2, ranger-base-mznb1 closing ranger-base-cfg3o).
+//
+// WHAT THIS ARM USED TO BE, because the subject moved rather than went away.
+// It drove `replayTipRefusal`, whose job was to re-read refs/heads/<branch>
+// after the replay and take it only when it was the commit this pass had made
+// — one of TWO commits, the rebase's output or the reproduction's, and never
+// both. Both of those reads are gone: the rebase and the reproduction run in a
+// worktree the launcher owns and move its detached HEAD, so there is one
+// value, posse reads it out of its own directory, and the branch is not
+// involved at all. The old pair of operands has nothing left to disambiguate.
+//
+// The accept is the whole of the ordinary landing: a replay that ran onto the
+// base this attempt read leaves a commit that reaches it, and that commit is
+// what the fast-forward takes.
+func TestQALandingTipTakesTheReplaysOwnTipFromTheLandingTree(t *testing.T) {
 	t.Parallel()
 	_, repo, tr := wtTreeWithWork(t)
 	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
-	made := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "landing: regenerate the index")
+	commitIn(t, repo, "other.txt", "meanwhile\n", "main: moved on")
+	base := mustGit(t, repo, "rev-parse", tr.Base)
+	lt, left := landTipLandingTree(t, repo, tip, base)
 
-	// Nothing reproduced: the tip the rebase left is the one this pass made.
-	if why := replayTipRefusal(tr, tip, tip, ""); why != "" {
-		t.Errorf("a branch standing where the replay left it, with nothing reproduced, is this pass's own tip and must be taken: %s", why)
+	got, why := replayedTip(tr, lt.Path, base)
+	if why != "" {
+		t.Fatalf("the ordinary landing was refused: %s", why)
 	}
-	// Reproduced: the branch is at that commit, which is one past the
-	// replay's tip, and taking it is what keeps main's index current.
-	if why := replayTipRefusal(tr, made, tip, made); why != "" {
-		t.Errorf("a branch standing at the commit the reproduction made is this pass's own commit and must be taken: %s", why)
+	if got != left {
+		t.Errorf("the read answered %s and the replay left %s — the fast-forward would take a commit this pass did not make", got, left)
+	}
+	// And the branch is STILL where the seat left it, which is the half ADR
+	// 0104 D3 rests on: nothing of the session's is written until main has
+	// the commits.
+	if ref := refSHA(repo, tr.Branch); ref != tip {
+		t.Errorf("%s is at %s after the replay, want the seat's own tip %s — reading the replay's output must not move anything", tr.Branch, abbrevSHA(ref), abbrevSHA(tip))
 	}
 }
 
-// 9. THE REPLAY ARM'S REFUSE (ranger-base-x6t0h), and the arm 5 above cannot
-// stand in for: that pin reads the source and asserts the fast-forward takes a
-// local sha rather than the branch NAME, which is true of a sha read from a ref
-// nobody checked. Until this bead the replay arm's re-read was exactly that —
-// `replayed := refSHA(...)`, compared to nothing — so a seat that can write its
-// own refs/heads/<branch> and points it at its own commit between the rebase
-// and that read has the fast-forward take a commit no gate in this pass read.
-// There is no distance operand to satisfy here, which is why the old re-read
-// needed nothing at all: any sha that resolved was taken.
+// 9. AND REFUSED, over the one thing left to check: a HEAD that does not reach
+// the base this attempt replayed onto is not this rebase's output.
 //
-// Both directions, because the arm has two expected tips. A seat's own commit
-// where the replay left its tip is the credential-and-constitution shape; the
-// replay's own tip where the reproduction committed is the OTHER one, and the
-// reason `made` takes precedence — that branch has had the reproduction taken
-// off it, so landing it puts a stale index on main with o.Regenerated claiming
-// otherwise (ranger-base-7h8k4's defect with a report over it).
-func TestQALandingTipRefusesACommitTheReplayDidNotMake(t *testing.T) {
+// IT IS A CHECK ABOUT GIT AND NOT A BIND AGAINST ANYBODY, and the arm says so
+// out loud because the population it used to be about is gone: with the read
+// in the seat's own tree, a seat with object write could `commit-tree` onto
+// the base and satisfy exactly this compare (ranger-base-cfg3o measured the
+// guard and called it a sanity check for that reason). Here nothing but the
+// launcher can write the thing being read, so what the compare still earns is
+// the accident: a directory that is not the tree this attempt replayed in, or
+// a replay whose output somebody else's git left somewhere unexpected.
+//
+// Both refusing arms, because every merge refusal needs a case a fixture can
+// drive and this sentence has two parentheticals: a HEAD that cannot be read
+// at all, and one that is not on the base.
+func TestQALandingTipRefusesATipTheReplayDidNotLeave(t *testing.T) {
 	t.Parallel()
 	_, repo, tr := wtTreeWithWork(t)
 	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
+	commitIn(t, repo, "other.txt", "meanwhile\n", "main: moved on")
+	base := mustGit(t, repo, "rev-parse", tr.Base)
+	lt, left := landTipLandingTree(t, repo, tip, base)
 
-	// The seat's own child of the replayed tip, written straight onto the
-	// branch — `commit-tree` and `update-ref`, the whole of what a shim or
-	// degraded seat needs. Its tree is the replay's, so nothing but the sha
-	// tells it from a landing that would be fine.
-	theirs := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "a seat's own child of the replayed tip")
-	mustGit(t, repo, "update-ref", "refs/heads/"+tr.Branch, theirs)
-	if got := refSHA(repo, tr.Branch); got != theirs {
-		t.Fatalf("fixture: the re-read reads %s and not the seat's commit %s, so this arm would refuse something else", got, theirs)
-	}
-
-	why := replayTipRefusal(tr, theirs, tip, "")
-	if why == "" {
-		t.Fatalf("the re-read took %s, which is a seat's commit and not the %s this pass replayed — a fast-forward would land a commit no gate in this pass read", theirs, tip)
-	}
-	for _, want := range []string{abbrevSHA(theirs), abbrevSHA(tip)} {
-		if !strings.Contains(why, want) {
-			t.Errorf("the refusal does not name %s, so a reader cannot tell which commit the branch is at and which one this pass made: %s", want, why)
+	// A commit on no base of this pass's — the shape a read of the wrong
+	// directory produces.
+	elsewhere := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-m", "a commit on no base of this pass's")
+	for _, c := range []struct{ name, tree, wasAt, says string }{
+		{name: "the replay's own tip could not be read", tree: t.TempDir(), wasAt: base, says: "could not be read at all"},
+		{name: "the tree is not on the base this attempt replayed onto", tree: lt.Path, wasAt: elsewhere, says: "is not on"},
+	} {
+		got, why := replayedTip(tr, c.tree, c.wasAt)
+		if why == "" {
+			t.Errorf("%s: the read answered %s with an operand this pass cannot stand behind", c.name, got)
+			continue
+		}
+		if got != "" {
+			t.Errorf("%s: the refusal also handed back %s — a refusal the caller can act on by mistake", c.name, got)
+		}
+		if !strings.Contains(why, c.says) {
+			t.Errorf("%s: the refusal does not say which operand failed (want %q): %s", c.name, c.says, why)
 		}
 	}
-
-	// The other direction: this pass reproduced an index and the branch is
-	// back at the tip the rebase left, which is the reproduction removed.
-	made := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "landing: regenerate the index")
-	stale := replayTipRefusal(tr, tip, tip, made)
-	if stale == "" {
-		t.Fatalf("the re-read took the replay's tip %s after this pass committed %s onto it — a fast-forward would put a stale index on the base and report it as reproduced", tip, made)
-	}
-	if !strings.Contains(stale, abbrevSHA(made)) {
-		t.Errorf("the refusal does not name the commit this pass made (%s): %s", abbrevSHA(made), stale)
+	// The control inside this arm's own window, without which a function that
+	// refused everything would read exactly like this one.
+	if got, why := replayedTip(tr, lt.Path, base); why != "" || got != left {
+		t.Errorf("the ordinary landing must still be taken: %s (%s)", why, got)
 	}
 }
 
@@ -488,12 +527,20 @@ func TestQALandingTipRefusesACommitTheReplayDidNotMake(t *testing.T) {
 //   - inside refreshGeneratedIndex, `made` is only ever "" or an identifier
 //     bound from commitGeneratedIndex's first result, that identifier is
 //     assigned nowhere else, and the success return hands `made` back;
-//   - at every consumer (regenTip's `want`, replayTipRefusal's `made`) the
-//     operand is the identifier bound from refreshGeneratedIndex's second
-//     result in the same function.
+//   - at every consumer (regenTip's `want`) the operand is the identifier
+//     bound from refreshGeneratedIndex's second result in the same function.
 //
-// It fails closed on the count: a consumer that disappears, or a third one
+// It fails closed on the count: a consumer that disappears, or a second one
 // that appears, is a chain this pin is no longer reading.
+//
+// THERE IS ONE CONSUMER NOW AND NOT TWO (ADR 0104 D2). The second was
+// replayTipRefusal's `made`, on the replay arm, where the reproduction's
+// commit moved the BRANCH and the re-read afterwards had to be told which of
+// two commits to expect. That arm reproduces in a worktree the launcher owns
+// and the commit moves its detached HEAD, so the one read after it takes
+// whatever that HEAD now is and needs no operand at all — the replay arm
+// discards this result (`_`) on purpose. The fast-forward arm is unchanged and
+// is the whole of what this chain is still about.
 func TestQALandingTipOperandIsTheShaTheGeneratedCommitReturned(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
@@ -594,7 +641,7 @@ func TestQALandingTipOperandIsTheShaTheGeneratedCommitReturned(t *testing.T) {
 	}
 
 	// The consumers.
-	consumers := map[string]int{"regenTip": 2, "replayTipRefusal": 3}
+	consumers := map[string]int{"regenTip": 2}
 	seen := map[string]int{}
 	for _, d := range file.Decls {
 		fd, ok := d.(*ast.FuncDecl)
@@ -630,82 +677,31 @@ func TestQALandingTipOperandIsTheShaTheGeneratedCommitReturned(t *testing.T) {
 	}
 }
 
-// 11. THE OPERAND THAT WAS NEVER READ (ranger-base-x6t0h's third answer,
-// found unwitnessed by the verify ranger-base-v01dn). replayTipRefusal says
-// one of three things and arms 8 and 9 drive two of them: take the re-read,
-// and refuse a commit this pass did not make. The third is "the tip the
-// replay left could not be read at all" — `rebased` empty with nothing
-// reproduced — and nothing drove it. MEASURED 2026-12-27 by the verify: that
-// case returning "" instead of its sentence left arms 8 and 9, every
-// mergeBlockedCases row and every landing test in this file green, which is
-// the pre-fix re-read restored for the one population this call site exists
-// for.
+// 11. THE ORDER THE OPERAND IS READ IN (ranger-base-x6t0h's third answer,
+// found unwitnessed by the verify ranger-base-v01dn; re-aimed by ADR 0104 D2).
 //
-// It is not a dead arm. `rebased` is `refSHA` taken straight after a rebase
-// that returned success, so "" there is a ref that went between the two
-// calls — a seat writing its own refs/heads/<branch>, which is
-// ranger-base-jkbol's population exactly, and the re-read below it then
-// resolves whatever that seat put back. With `want` empty the compare has
-// nothing to be against, so the only honest answer is to refuse: this pass
-// cannot say what it replayed.
-func TestQALandingTipRefusesAReplayWhoseOwnTipWasNeverRead(t *testing.T) {
-	t.Parallel()
-	_, repo, tr := wtTreeWithWork(t)
-	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
-
-	why := replayTipRefusal(tr, tip, "", "")
-	if why == "" {
-		t.Fatalf("the re-read took %s with neither operand read — this pass does not know what it replayed, so the fast-forward takes whatever the ref is at (ranger-base-x6t0h)", tip)
-	}
-	if !strings.Contains(why, "could not be read") {
-		t.Errorf("the refusal does not say the tip could not be read, so a reader cannot tell this arm from a branch standing at the wrong commit: %s", why)
-	}
-	// And it must not borrow the wrong-sha arm's wording, which names two
-	// commits: there is only one here, and the second would render empty.
-	for _, borrowed := range []string{"this pass replayed the branch as", "this pass reproduced the generated index as"} {
-		if strings.Contains(why, borrowed) {
-			t.Errorf("the unread-tip refusal says %q, which names a commit this arm never had: %s", borrowed, why)
-		}
-	}
-
-	// The control, inside this arm's own window: an operand that WAS read,
-	// with the branch standing on it, is still taken. Without it a pin that
-	// refused everything would read exactly like this one.
-	if ok := replayTipRefusal(tr, tip, tip, ""); ok != "" {
-		t.Errorf("a branch standing where the replay left it is this pass's own tip and must still be taken: %s", ok)
-	}
-}
-
-// 12. AND THE REPLAY'S OTHER OPERAND IS NOT A RE-READ EITHER (found by the
-// verify ranger-base-v01dn). Arm 10 above pins `made` — the sha the
-// generated-index commit returned — at both consumers, because
-// ranger-base-fejz6 measured that rebuilding it as `refSHA(...)` at the
-// binding left every landing test green: a compare that asks a re-read
-// whether it equals a re-read checks nothing. replayTipRefusal has TWO
-// operands and arm 10 reads one of them.
+// WHAT THIS ARM USED TO BE. replayTipRefusal said one of three things, and
+// arms 8 and 9 drove two of them; the third — "the tip the replay left could
+// not be read at all" — was driven by nothing, and MEASURED 2026-12-27 by the
+// verify: that case returning "" instead of its sentence left every other arm
+// green. The unreadable case is now arm 9's own second row, over a real
+// directory with no HEAD, so what is left to pin here is the half no fixture
+// can reach: WHERE in the arm the one remaining read happens.
 //
-// MEASURED 2026-12-27 by the verify, build-valid and behaviour-silent: one
-// line, `rebased = refSHA(t.Repo, t.Branch)` immediately above the re-read it
-// is compared with, and arms 8 to 11, every mergeBlockedCases row, arm 10
-// itself and the whole landing set stayed green — with the protection gone on
-// the `made == ""` arm, which replayTipRefusal's own comment calls "every
-// landing in a repo that ships no generator and most of the rest". Dropping
-// the operand outright does not need a pin: the compiler says `declared and
-// not used`. Rebuilding it does.
+// WHY THE ORDER IS THE CLAIM. The replay's output is read once, out of the
+// landing tree, and it must be read AFTER the generated-index reproduction:
+// that step commits in the same tree and moves the same detached HEAD, so a
+// read taken before it names a commit the fast-forward will not take and the
+// landing puts a stale index on the base — ranger-base-7h8k4's defect with a
+// report over it. Pinned over the source because the two orders differ by one
+// commit in a repo that ships a generator, and arms 10 and 17 are the standing
+// precedent for reading a chain where the behavioural fixture would pin a
+// race's timing.
 //
-// What this says is the ORDER the two operands sit in, which is the whole of
-// the distinction: the tip the rebase left is taken before the reproduction,
-// and the tip the fast-forward takes is taken after it. Two readings with the
-// reproduction between them are two different questions; two side by side are
-// one question asked twice. Both operands are DERIVED from the call, so
-// renaming either moves this pin with the code.
-//
-// Since ranger-base-ty6di only the second is a reading at all: the replay is
-// handed its starting sha and leaves its output on a detached HEAD, so the
-// branch is moved by replaySwap and the first operand is the sha that call
-// wrote. The order is unchanged and so is the reason for it; what each operand
-// may come FROM is now asserted per operand, below.
-func TestQATheReplayTipOperandIsReadBeforeTheReproductionAndNotAtTheCompare(t *testing.T) {
+// Every name is DERIVED — the reproduction from its own call, the read from
+// its — so a rename moves this pin with the code, and it fails closed on a
+// shape it cannot read.
+func TestQATheReplayTipIsReadAfterTheReproductionAndFromTheLandingTree(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "worktree.go", nil, 0)
@@ -721,128 +717,64 @@ func TestQATheReplayTipOperandIsReadBeforeTheReproductionAndNotAtTheCompare(t *t
 		return ""
 	}
 
-	// The one call, and the names it hands over. Fails closed: arm 10 owns
-	// the count, and a second call site would make "the assignment" below
-	// ambiguous rather than wrong.
+	// The one call, and the function it lives in. Fails closed on the count: a
+	// second call site makes "the read" ambiguous rather than wrong.
 	var host *ast.FuncDecl
-	var call *ast.CallExpr
+	var read *ast.CallExpr
+	n := 0
 	for _, d := range file.Decls {
 		fd, ok := d.(*ast.FuncDecl)
 		if !ok || fd.Body == nil {
 			continue
 		}
-		ast.Inspect(fd.Body, func(n ast.Node) bool {
-			if c, ok := n.(*ast.CallExpr); ok && calleeName(c) == "replayTipRefusal" {
-				host, call = fd, c
+		ast.Inspect(fd.Body, func(node ast.Node) bool {
+			if c, ok := node.(*ast.CallExpr); ok && calleeName(c) == "replayedTip" {
+				host, read = fd, c
+				n++
 			}
 			return true
 		})
 	}
-	if host == nil || call == nil {
-		t.Fatal("no call to replayTipRefusal in worktree.go — this pin is reading nothing")
+	if read == nil {
+		t.Fatal("no call to replayedTip in worktree.go — this pin is reading nothing")
 	}
-	if len(call.Args) != 4 {
-		t.Fatalf("replayTipRefusal is called with %d argument(s) — this pin cannot read that shape", len(call.Args))
+	if n != 1 {
+		t.Fatalf("%d calls to replayedTip in worktree.go, want 1 — a second read of the replay's output is a second answer about what lands", n)
 	}
-	names := make([]string, 3)
-	for i, at := range []int{1, 2, 3} { // moved, rebased, made
-		id, ok := call.Args[at].(*ast.Ident)
-		if !ok {
-			t.Fatalf("replayTipRefusal's argument %d is not an identifier — this pin reads the assignment each operand comes from", at)
-		}
-		names[i] = id.Name
+	if len(read.Args) != 3 {
+		t.Fatalf("replayedTip is called with %d argument(s) — this pin cannot read that shape", len(read.Args))
 	}
-	moved, rebased := names[0], names[1]
 
-	// Where the reproduction is: the call whose results this arm threads.
+	// THE DIRECTORY IT READS, which is the whole of ADR 0104 D1 at this one
+	// line: a selector on the landing tree and never `t.Path`. `t.Path` is the
+	// seat's own worktree, and a walled seat writes its HEAD on every commit
+	// by design (PrepareSessionHead) — which is the read ranger-base-cfg3o was
+	// filed for.
+	tree, ok := read.Args[1].(*ast.SelectorExpr)
+	if !ok {
+		t.Fatalf("worktree.go:%d reads the replay's output from an expression this pin cannot read", fset.Position(read.Pos()).Line)
+	}
+	owner, ok := tree.X.(*ast.Ident)
+	if !ok || owner.Name == "t" {
+		t.Errorf("worktree.go:%d reads the replay's output from the SESSION tree — the replay runs in a worktree the launcher owns, and a seat writes its own tree's HEAD on every commit it makes (ADR 0104 D1, ranger-base-cfg3o)", fset.Position(read.Pos()).Line)
+	}
+
+	// And where it sits: after the reproduction in the same tree.
 	repro := token.NoPos
-	ast.Inspect(host.Body, func(n ast.Node) bool {
-		if as, ok := n.(*ast.AssignStmt); ok && len(as.Rhs) == 1 && calleeName(as.Rhs[0]) == "refreshGeneratedIndex" {
-			repro = as.Pos()
+	ast.Inspect(host.Body, func(node ast.Node) bool {
+		if as, ok := node.(*ast.AssignStmt); ok && len(as.Rhs) == 1 && calleeName(as.Rhs[0]) == "refreshGeneratedIndex" {
+			if repro == token.NoPos || as.Pos() > repro {
+				repro = as.Pos()
+			}
 		}
 		return true
 	})
 	if repro == token.NoPos {
-		t.Fatalf("no refreshGeneratedIndex assignment in %s — the two reads this pin orders have nothing between them", host.Name.Name)
+		t.Fatalf("no refreshGeneratedIndex assignment in %s — this pin orders the read against it", host.Name.Name)
 	}
-
-	// Every assignment to either operand, with what it was assigned from.
-	type bind struct {
-		pos token.Pos
-		rhs string
-	}
-	binds := map[string][]bind{}
-	ast.Inspect(host.Body, func(n ast.Node) bool {
-		as, ok := n.(*ast.AssignStmt)
-		if !ok {
-			return true
-		}
-		// One call into several names is the shape the swap below uses, and
-		// the census in mergereasonfloor_qa_test.go reads it the same way:
-		// the callee is the single RHS whichever target is being read.
-		for i, l := range as.Lhs {
-			id, ok := l.(*ast.Ident)
-			if !ok || (id.Name != moved && id.Name != rebased) {
-				continue
-			}
-			switch {
-			case len(as.Rhs) == len(as.Lhs):
-				binds[id.Name] = append(binds[id.Name], bind{as.Pos(), calleeName(as.Rhs[i])})
-			case len(as.Rhs) == 1:
-				binds[id.Name] = append(binds[id.Name], bind{as.Pos(), calleeName(as.Rhs[0])})
-			default:
-				t.Errorf("worktree.go:%d assigns %s in a shape this pin cannot read (%d values into %d targets)",
-					fset.Position(as.Pos()).Line, id.Name, len(as.Rhs), len(as.Lhs))
-			}
-		}
-		return true
-	})
-
-	// WHAT EACH OPERAND MAY COME FROM, and they are no longer the same thing
-	// (ranger-base-ty6di). The tip the fast-forward takes is a READ and can be
-	// nothing else — it is asked after everything this pass does to the ref,
-	// and its whole job is to say where the branch ended up. The tip the
-	// replay left was a read too, for as long as an attached rebase moved the
-	// branch itself and posse had no sha of its own; the replay is handed one
-	// now and leaves its output detached, so the branch is moved by
-	// replaySwap's compare-and-swap and that call ANSWERS the sha it wrote.
-	// Taking the value instead of re-reading the ref it was written to is this
-	// pin's own argument applied one operand over: a compare between two reads
-	// of the same ref checks nothing. refSHA here would be exactly that, and
-	// it is what this arm now refuses.
-	from := map[string]string{rebased: "replaySwap", moved: "refSHA"}
-	for _, name := range []string{rebased, moved} {
-		got := binds[name]
-		if len(got) != 1 {
-			for _, b := range got {
-				t.Logf("  worktree.go:%d assigns %s from %s()", fset.Position(b.pos).Line, name, b.rhs)
-			}
-			t.Errorf("%s is assigned %d time(s) in %s, want 1 — a second read of the same ref makes this compare ask a re-read whether it equals a re-read, which is ranger-base-fejz6's defect on the other operand",
-				name, len(got), host.Name.Name)
-			continue
-		}
-		if got[0].rhs != from[name] {
-			t.Errorf("worktree.go:%d assigns %s from %s(), want %s — %s",
-				fset.Position(got[0].pos).Line, name, got[0].rhs, from[name],
-				map[string]string{
-					"refSHA":     "this operand is a reading of the branch ref and nothing else",
-					"replaySwap": "this operand is the sha the swap put on the branch, and a re-read of the ref in its place is ranger-base-fejz6's defect rebuilt here (ranger-base-ty6di)",
-				}[from[name]])
-		}
-	}
-	if len(binds[rebased]) != 1 || len(binds[moved]) != 1 {
-		return
-	}
-
-	// The order, which is the claim: the rebase's tip before the
-	// reproduction, the tip that lands after it.
-	if !(binds[rebased][0].pos < repro) {
-		t.Errorf("worktree.go:%d reads %s at or after the reproduction (worktree.go:%d) — the tip the rebase left can only be taken where the rebase left it, and a read taken later is a read of whatever moved the ref since",
-			fset.Position(binds[rebased][0].pos).Line, rebased, fset.Position(repro).Line)
-	}
-	if !(binds[moved][0].pos > repro) {
-		t.Errorf("worktree.go:%d reads %s at or before the reproduction (worktree.go:%d) — the tip the fast-forward takes has to be read after everything this pass does to the ref",
-			fset.Position(binds[moved][0].pos).Line, moved, fset.Position(repro).Line)
+	if !(read.Pos() > repro) {
+		t.Errorf("worktree.go:%d reads the replay's output at or before the reproduction (worktree.go:%d) — the reproduction commits in the same tree and moves the same HEAD, so a read taken first names a commit the fast-forward will not take and the base gets a stale index (ranger-base-7h8k4)",
+			fset.Position(read.Pos()).Line, fset.Position(repro).Line)
 	}
 }
 
@@ -950,126 +882,26 @@ func TestQALandingTipRefusesAReplayOfCommitsNoGateRead(t *testing.T) {
 	}
 }
 
-// 15. THE SWAP THAT PUTS THE BRANCH ON THE REPLAY, ACCEPTED
-// (ranger-base-ty6di). The ordinary landing is the whole of the accept: the
-// replay was handed the tip the gates read, the branch is still at it, and
-// what the rebase left is a commit on the base this attempt replayed onto — so
-// the swap takes it, the branch moves to it, and the tree comes back onto the
-// branch for resetReplay and the reproduction to find.
+// 15 and 16 WERE THE SWAP, accepted and refused (ranger-base-ty6di), and they
+// are gone with it (ADR 0104 D3, ranger-base-mznb1). `replaySwap` put the
+// session branch on the replay's output BEFORE the fast-forward and learned
+// that output by reading `t.Path`'s HEAD — the seat's own tree. Nothing moves
+// the session branch before the base takes the commits now, so there is no
+// swap at that site to accept or refuse.
 //
-// The rebase here is the real one, run the way the code runs it: with the
-// start NAMED, which leaves HEAD detached and the branch where it was. That is
-// the state replaySwap exists to resolve, and a fixture that hand-built it
-// would be pinning my arithmetic rather than git's behaviour.
-func TestQALandingTipSwapsTheBranchOntoWhatTheReplayLeft(t *testing.T) {
-	t.Parallel()
-	_, repo, tr := wtTreeWithWork(t)
-	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
-	commitIn(t, repo, "other.txt", "meanwhile\n", "main: moved on")
-	base := mustGit(t, repo, "rev-parse", tr.Base)
-
-	mustGit(t, tr.Path, "rebase", base, tip)
-	left := mustGit(t, tr.Path, "rev-parse", "HEAD")
-	if got := refSHA(repo, tr.Branch); got != tip {
-		t.Fatalf("fixture: the named replay moved the branch to %s — it is supposed to leave it at %s and detach", got, tip)
-	}
-	if left == tip {
-		t.Fatalf("fixture: the replay left %s, the tip it started from, so this arm would swap nothing", left)
-	}
-
-	swapped, why := replaySwap(tr, tip, base)
-	if why != "" {
-		t.Fatalf("the ordinary landing was refused: %s", why)
-	}
-	if swapped != left {
-		t.Errorf("the swap answered %s and the replay left %s — the operand the compare below it uses would name a commit this pass did not write", swapped, left)
-	}
-	if got := refSHA(repo, tr.Branch); got != left {
-		t.Errorf("%s is at %s after the swap, want the replay at %s — ranger-base-wg4z1 measured what a fast-forward does with a branch the replay never reached", tr.Branch, got, left)
-	}
-	if got, err := git(tr.Path, "symbolic-ref", "--short", "HEAD"); err != nil || got != tr.Branch {
-		t.Errorf("the tree is on %q after the swap (%v), want %s — resetReplay's undo refuses over a detached tree and lands unjudged instead", got, err, tr.Branch)
-	}
-	if dirty := mustGit(t, tr.Path, "status", "--porcelain"); dirty != "" {
-		t.Errorf("the re-attach dirtied the tree, which the next pass reads as uncommitted work:\n%s", dirty)
-	}
-}
-
-// 16. THE SWAP, REFUSED (ranger-base-ty6di), and the arm that says why arms 13
-// and 14 cannot stand in for it. Those are asked ONCE, above the attempt loop,
-// of a sha that was read; the rebase below them named no commit at all, so the
-// range it replayed was resolved from the ref again at its own invocation and
-// a seat looping `update-ref refs/heads/<branch>` was replayed whatever the
-// compare had said. Naming the start to git is what closes that, and this is
-// the other half: the branch the replay was supposed to come from is moved by
-// nobody this pass can attribute, so the swap refuses rather than carrying the
-// replay onto a ref that holds somebody else's commit.
-//
-// The population is the one ranger-base-jkbol names, and `commit-tree` plus
-// `update-ref` is the whole of what such a seat needs.
-func TestQALandingTipRefusesToSwapOntoABranchSomethingElseMoved(t *testing.T) {
-	t.Parallel()
-	_, repo, tr := wtTreeWithWork(t)
-	tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
-	commitIn(t, repo, "other.txt", "meanwhile\n", "main: moved on")
-	base := mustGit(t, repo, "rev-parse", tr.Base)
-
-	mustGit(t, tr.Path, "rebase", base, tip)
-	left := mustGit(t, tr.Path, "rev-parse", "HEAD")
-
-	// The seat's own child of the tip the gates read, written onto the branch
-	// after the replay was handed its start — the window this swap closes.
-	theirs := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "a seat's own child of the read tip")
-	mustGit(t, repo, "update-ref", "refs/heads/"+tr.Branch, theirs)
-
-	swapped, why := replaySwap(tr, tip, base)
-	if why == "" {
-		t.Fatalf("the swap took %s onto a branch standing at %s, so the fast-forward lands a commit no gate in this pass read", left, theirs)
-	}
-	if swapped != "" {
-		t.Errorf("the refusal answered %s as the tip the branch is on — a refusal that also hands back an operand is one the caller can act on by mistake", swapped)
-	}
-	if !strings.Contains(why, abbrevSHA(tip)) {
-		t.Errorf("the refusal does not name the tip the replay started from, so a reader cannot tell what the swap expected: %s", why)
-	}
-	// A REFUSAL AND NOT A RESET: the commit this pass cannot attribute is
-	// still on the branch, and the replay is still reachable from the tree.
-	if got := refSHA(repo, tr.Branch); got != theirs {
-		t.Errorf("%s is at %s after the refusal, want the seat's own commit %s — the one thing the launcher must never throw away is work it cannot attribute", tr.Branch, got, theirs)
-	}
-	if got := mustGit(t, tr.Path, "rev-parse", "HEAD"); got != left {
-		t.Errorf("the tree's HEAD is at %s after the refusal, want the replay at %s — the next pass reads this tree and says the two hold different work", got, left)
-	}
-
-	// THE OTHER TWO ARMS, which arm 11 is the standing reason to drive: an
-	// operand this call cannot read, and a HEAD that is not on the base this
-	// attempt replayed onto. Left to the swap instead of asked above it, the
-	// first hands git an empty new value and the second carries whatever the
-	// seat left in its own tree onto the branch.
-	elsewhere := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-m", "a commit on no base of this pass's")
-	for _, c := range []struct {
-		name, wasAt, says string
-		path              string
-	}{
-		{name: "the replay's own tip could not be read", wasAt: base, says: "could not be read at all", path: t.TempDir()},
-		{name: "the replay left a commit that is not on the base", wasAt: elsewhere, says: "is not on"},
-	} {
-		broken := *tr
-		if c.path != "" {
-			broken.Path = c.path
-		}
-		got, said := replaySwap(&broken, tip, c.wasAt)
-		if said == "" {
-			t.Errorf("%s: the swap answered %s with an operand this pass could not stand behind", c.name, got)
-			continue
-		}
-		if !strings.Contains(said, c.says) {
-			t.Errorf("%s: the refusal does not say which operand failed (want %q): %s", c.name, c.says, said)
-		}
-	}
-}
+// WHERE THE TWO CLAIMS WENT, said here rather than left to be rediscovered:
+// the compare-and-swap is still made, by moveSessionOntoLanded, AFTER the base
+// has fast-forwarded — and both of its answers are driven over real objects in
+// landcheck_test.go (arm 2's `TestALandedReplayPutsTheSessionOnTheLandedTip`
+// for the accept, with the detach the MEASUREMENT showed it needs, and
+// `TestTheReplayIsJudgedInATreeTheSeatCannotWrite` for the refusal, where a
+// seat moves its own branch mid-landing and keeps the commit it made). They
+// live there because what they are now about is a landing that HAPPENED, which
+// is that file's subject, and because the seam they are driven through is the
+// repo's own land check.
 
 // 17. AND THE START IS NAMED TO GIT (ranger-base-ty6di), which is the half no
+
 // fixture over real objects can show: the defect was that NO posse-side value
 // named the rebase's operand, so there is nothing to hand a refusal and
 // nothing to compare. The only reading that tells the fixed code from the
@@ -1081,15 +913,19 @@ func TestQALandingTipRefusesToSwapOntoABranchSomethingElseMoved(t *testing.T) {
 //
 //   - the replay is `gitAsLauncher(<dir>, "rebase", <base>, <start>)` — four
 //     arguments, and the start an identifier;
+//   - <dir> is NOT the session tree, which is ADR 0104 D1 at this one line:
+//     the replay rewrites commits in a worktree the launcher owns, so neither
+//     its input nor its output is a thing the seat being judged can write
+//     (ranger-base-cfg3o);
 //   - every assignment to that identifier is from one of the two operands this
 //     pass already holds and checked: the tip handed to replayStartRefusal
-//     (the first attempt) and the re-read handed to replayTipRefusal (every
-//     attempt after it, which is the half a compare asked once above the loop
-//     cannot answer for).
+//     (the first attempt) and the commit replayedTip read out of the landing
+//     tree (every attempt after it, which is the half a compare asked once
+//     above the loop cannot answer for).
 //
-// Both operand names are DERIVED from those two calls, so renaming anything
-// moves this pin with the code; it fails closed on a rebase this pin cannot
-// read at all.
+// Both operand names are DERIVED — one from the call that checks it, one from
+// the assignment that binds it — so renaming anything moves this pin with the
+// code; it fails closed on a rebase this pin cannot read at all.
 func TestQATheLandingReplayIsHandedTheCommitItReplays(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
@@ -1148,9 +984,18 @@ func TestQATheLandingReplayIsHandedTheCommitItReplays(t *testing.T) {
 	if !ok {
 		t.Fatalf("worktree.go:%d hands the replay a start this pin cannot read — it reads the assignments the operand comes from", fset.Position(replay.Pos()).Line)
 	}
+	// THE DIRECTORY THE REPLAY RUNS IN (ADR 0104 D1). A selector, and never on
+	// `t` — `t.Path` is the seat's own worktree.
+	dir, ok := replay.Args[0].(*ast.SelectorExpr)
+	if !ok {
+		t.Fatalf("worktree.go:%d runs the replay in a directory this pin cannot read", fset.Position(replay.Pos()).Line)
+	}
+	if owner, ok := dir.X.(*ast.Ident); !ok || owner.Name == "t" {
+		t.Errorf("worktree.go:%d replays in the SESSION tree — every operand of the replay then exists only where the seat being judged can write it, which is the whole of ranger-base-cfg3o (ADR 0104 D1)", fset.Position(replay.Pos()).Line)
+	}
 
-	// The two operands this pass holds, derived from the calls that check
-	// them: replayStartRefusal(t, pre, tip) and replayTipRefusal(t, moved, ...).
+	// The two operands this pass holds: the tip replayStartRefusal checks, and
+	// the commit replayedTip reads out of the landing tree.
 	held := map[string]string{}
 	for _, c := range []struct {
 		fn   string
@@ -1158,7 +1003,6 @@ func TestQATheLandingReplayIsHandedTheCommitItReplays(t *testing.T) {
 		what string
 	}{
 		{"replayStartRefusal", 2, "the tip every content gate in this pass read"},
-		{"replayTipRefusal", 1, "the re-read this pass checked against the sha the swap wrote"},
 	} {
 		found := false
 		ast.Inspect(host.Body, func(node ast.Node) bool {
@@ -1174,6 +1018,23 @@ func TestQATheLandingReplayIsHandedTheCommitItReplays(t *testing.T) {
 		if !found {
 			t.Fatalf("no readable call to %s in %s — this pin derives what the replay may be handed from the operands this pass checks", c.fn, host.Name.Name)
 		}
+	}
+	// And the other, from the ASSIGNMENT that binds it: `replayed, why :=
+	// replayedTip(...)`. Derived from the call rather than named, so a rename
+	// moves this pin; its first result is the commit the landing takes.
+	found := false
+	ast.Inspect(host.Body, func(node ast.Node) bool {
+		as, ok := node.(*ast.AssignStmt)
+		if !ok || len(as.Rhs) != 1 || calleeName(as.Rhs[0]) != "replayedTip" || len(as.Lhs) == 0 {
+			return true
+		}
+		if id, ok := as.Lhs[0].(*ast.Ident); ok {
+			held[id.Name], found = "the commit replayedTip read out of the landing tree", true
+		}
+		return true
+	})
+	if !found {
+		t.Fatalf("no readable `… := replayedTip(…)` in %s — this pin derives the later attempts' operand from it", host.Name.Name)
 	}
 
 	assigned := 0
@@ -1206,37 +1067,33 @@ func TestQATheLandingReplayIsHandedTheCommitItReplays(t *testing.T) {
 	}
 }
 
-// 18. AND THE SWAP ANSWERS THE SHA IT WROTE (ranger-base-eomk4, from the
-// verify of ranger-base-ty6di). Arm 12 requires that `rebased` is assigned
-// from replaySwap() and not from refSHA(), and its own failure message says
-// why: "this operand is the sha the swap put on the branch, and a re-read of
-// the ref in its place is ranger-base-fejz6's defect rebuilt here". It reads
-// the ASSIGNMENT, so the re-read can simply move one frame IN — a replaySwap
-// whose success return is `refSHA(t.Repo, t.Branch)` satisfies arm 12's
-// spelling and makes its claim false.
+// 18. AND THE READ ANSWERS WHAT IT READ, ONCE (ranger-base-eomk4, from the
+// verify of ranger-base-ty6di; re-aimed by ADR 0104 D2).
 //
-// MEASURED 2026-12-27 (linux 7.2.15-1-omarchy, go1.27.3), `return left, ""`
-// replaced by `return refSHA(t.Repo, t.Branch), ""` at worktree.go:4290 and
-// nothing else: `go test -tags posse_arm2 ./internal/posse -count=1 -run
-// 'TestQALandingTip|TestQATheLandingReplay|TestQATheReplayTip|TestQAEveryLandingFastForward|TestQAEveryMergeRefusalSentenceHasACase|TestQAEveryMergeBlockedCase'`
-// read ok with all 14 arms green. Arm 15 cannot reach it either: after a
-// successful update-ref the ref holds the value the swap just wrote, so in
-// every fixture the re-read answers the same sha. The population it opens for
-// is this family's own — a seat looping `update-ref refs/heads/<branch> <its
-// commit>` moves the ref again between the swap and the re-read, `rebased`
-// then names the seat's commit, and the fast-forward takes it as a sha (arm 5).
+// WHAT THIS ARM USED TO BE, and why it still exists. It read replaySwap:
+// arm 12 required that the landing's operand was assigned from replaySwap()
+// and not from refSHA(), and because that reads the ASSIGNMENT at the call
+// site, a re-read could move one frame IN — a swap whose success return was
+// `refSHA(t.Repo, t.Branch)` satisfied arm 12's spelling and made its claim
+// false. MEASURED 2026-12-27 (linux 7.2.15-1-omarchy, go1.27.3): that one-line
+// mutant left all 14 arms of this file green.
+//
+// The swap is gone (ADR 0104 D3) and the operand is read out of the landing
+// tree instead, so the SAME mutation is available one function over:
+// replayedTip that answers `refSHA(tree, "HEAD")` a second time instead of the
+// value it checked. What that buys is smaller than it was — nothing but the
+// launcher writes that HEAD — but it is the same defect and it costs one line
+// to refuse: a function that checks one reading and returns another has
+// checked nothing, which is ranger-base-fejz6's whole lesson.
 //
 // WHAT IT READS, and every name is derived so a rename brings it along:
 //
-//   - replaySwap makes one `update-ref` call, `git(<dir>, "update-ref", <ref>,
-//     <new>, <old>)` — git's own compare-and-swap, five arguments;
-//   - <new> is an identifier, and the swap's SUCCESS return (the one whose
-//     second result is the empty refusal) returns that same identifier — the
-//     value handed back is the value written, not a question asked again;
-//   - that identifier is assigned exactly once, from refSHA, and the
-//     assignment is ABOVE the swap. One read, before the write: a second one
-//     anywhere is arm 12's own argument one frame in.
-func TestQATheReplaySwapAnswersTheShaItWroteAndNotAReReadOfTheRef(t *testing.T) {
+//   - replayedTip assigns its operand exactly once, from refSHA, and the
+//     assignment is above every return;
+//   - the SUCCESS return (the one whose second result is the empty refusal)
+//     hands back that same identifier — the value checked is the value
+//     answered, not a question asked again.
+func TestQATheReplayedTipAnswersTheHeadItReadAndNotASecondReading(t *testing.T) {
 	t.Parallel()
 	fset := token.NewFileSet()
 	file, err := parser.ParseFile(fset, "worktree.go", nil, 0)
@@ -1260,45 +1117,19 @@ func TestQATheReplaySwapAnswersTheShaItWroteAndNotAReReadOfTheRef(t *testing.T) 
 		return ""
 	}
 
-	var swap *ast.FuncDecl
+	var fn *ast.FuncDecl
 	for _, d := range file.Decls {
-		if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil && fd.Recv == nil && fd.Name.Name == "replaySwap" {
-			swap = fd
+		if fd, ok := d.(*ast.FuncDecl); ok && fd.Body != nil && fd.Recv == nil && fd.Name.Name == "replayedTip" {
+			fn = fd
 		}
 	}
-	if swap == nil {
-		t.Fatal("no replaySwap in worktree.go — this pin is reading nothing")
-	}
-
-	// The compare-and-swap, and the two shas it names to git.
-	var write *ast.CallExpr
-	n := 0
-	ast.Inspect(swap.Body, func(node ast.Node) bool {
-		c, ok := node.(*ast.CallExpr)
-		if !ok || calleeName(c) != "git" || len(c.Args) < 2 || literal(c.Args[1]) != "update-ref" {
-			return true
-		}
-		write, n = c, n+1
-		return true
-	})
-	if write == nil {
-		t.Fatal("no `git(..., \"update-ref\", ...)` in replaySwap — the ref move is what this pin reads the return against")
-	}
-	if n != 1 {
-		t.Fatalf("%d update-ref calls in replaySwap, want 1 — a second one makes \"the sha the swap wrote\" ambiguous rather than wrong", n)
-	}
-	if len(write.Args) != 5 {
-		t.Fatalf("worktree.go:%d moves the ref with %d argument(s), want 5 — `update-ref <ref> <new> <old>` is git's own compare-and-swap, and without the <old> this pass does not name what it expected the branch to be (ranger-base-ty6di)",
-			fset.Position(write.Pos()).Line, len(write.Args))
-	}
-	wrote, ok := write.Args[3].(*ast.Ident)
-	if !ok {
-		t.Fatalf("worktree.go:%d names the sha it writes with an expression this pin cannot follow to the return — it reads the identifier the swap puts on the branch and hands back", fset.Position(write.Pos()).Line)
+	if fn == nil {
+		t.Fatal("no replayedTip in worktree.go — this pin is reading nothing")
 	}
 
 	// The success return: two results, the second of them the empty refusal.
 	var answers []*ast.ReturnStmt
-	ast.Inspect(swap.Body, func(node ast.Node) bool {
+	ast.Inspect(fn.Body, func(node ast.Node) bool {
 		r, ok := node.(*ast.ReturnStmt)
 		if !ok || len(r.Results) != 2 {
 			return true
@@ -1309,28 +1140,24 @@ func TestQATheReplaySwapAnswersTheShaItWroteAndNotAReReadOfTheRef(t *testing.T) 
 		return true
 	})
 	if len(answers) != 1 {
-		t.Fatalf("%d return(s) in replaySwap carry the empty refusal, want 1 — this pin reads the one answer that says the branch was moved", len(answers))
+		t.Fatalf("%d return(s) in replayedTip carry the empty refusal, want 1 — this pin reads the one answer that says the replay's output was taken", len(answers))
 	}
 	got, ok := answers[0].Results[0].(*ast.Ident)
 	if !ok {
-		t.Fatalf("worktree.go:%d answers the landing with an expression and not with the sha it wrote. A re-read of the ref here is ranger-base-fejz6's defect rebuilt one frame in from where arm 12 refuses it: arm 12 reads the ASSIGNMENT at the call site, so a swap that re-reads its own ref satisfies that arm and makes its claim false. A seat looping `update-ref refs/heads/<branch> <its commit>` moves the ref between the write and the read, and the fast-forward then takes the seat's commit as a sha (ranger-base-ty6di, ranger-base-eomk4).",
+		t.Fatalf("worktree.go:%d answers the landing with an expression and not with the HEAD it checked. A second reading here is ranger-base-fejz6's defect one frame in from where the call site refuses it: a function that checks one reading and returns another has checked nothing (ranger-base-eomk4).",
 			fset.Position(answers[0].Pos()).Line)
 	}
-	if got.Name != wrote.Name {
-		t.Errorf("worktree.go:%d answers with %s and worktree.go:%d wrote %s — the tip this pass hands the fast-forward has to be the one it put on the branch, and any other value is a second question about a ref a seat can write (ranger-base-eomk4)",
-			fset.Position(answers[0].Pos()).Line, got.Name, fset.Position(write.Pos()).Line, wrote.Name)
-	}
 
-	// And it is read ONCE, before the write.
+	// And it is read ONCE, from refSHA, above every return.
 	reads := 0
-	ast.Inspect(swap.Body, func(node ast.Node) bool {
+	ast.Inspect(fn.Body, func(node ast.Node) bool {
 		as, ok := node.(*ast.AssignStmt)
 		if !ok {
 			return true
 		}
 		for i, l := range as.Lhs {
 			id, isID := l.(*ast.Ident)
-			if !isID || id.Name != wrote.Name {
+			if !isID || id.Name != got.Name {
 				continue
 			}
 			reads++
@@ -1339,17 +1166,17 @@ func TestQATheReplaySwapAnswersTheShaItWroteAndNotAReReadOfTheRef(t *testing.T) 
 				rhs = as.Rhs[i]
 			}
 			if calleeName(rhs) != "refSHA" {
-				t.Errorf("worktree.go:%d assigns %s from %s(), want refSHA() — the sha the swap writes is the tip the replay left on the tree's detached HEAD, read there and nowhere else",
-					fset.Position(as.Pos()).Line, wrote.Name, calleeName(rhs))
+				t.Errorf("worktree.go:%d assigns %s from %s(), want refSHA() — the commit this landing takes is the tip the replay left on the landing tree's detached HEAD, read there and nowhere else (ADR 0104 D2)",
+					fset.Position(as.Pos()).Line, got.Name, calleeName(rhs))
 			}
-			if as.Pos() > write.Pos() {
-				t.Errorf("worktree.go:%d assigns %s at or after the swap (worktree.go:%d) — the value handed back would then be a reading of the ref taken after the write, which is a compare between two reads of the same ref and checks nothing",
-					fset.Position(as.Pos()).Line, wrote.Name, fset.Position(write.Pos()).Line)
+			if as.Pos() > answers[0].Pos() {
+				t.Errorf("worktree.go:%d assigns %s after the answer at worktree.go:%d — this pin cannot read that order",
+					fset.Position(as.Pos()).Line, got.Name, fset.Position(answers[0].Pos()).Line)
 			}
 		}
 		return true
 	})
 	if reads != 1 {
-		t.Errorf("%s is assigned %d time(s) in replaySwap, want 1 — a second assignment is a second reading of a ref a seat can write between them, and the later one is what the landing would take (ranger-base-fejz6)", wrote.Name, reads)
+		t.Errorf("%s is assigned %d time(s) in replayedTip, want 1 — a second assignment is a second reading of the same HEAD, and the later one is what the landing would take (ranger-base-fejz6)", got.Name, reads)
 	}
 }

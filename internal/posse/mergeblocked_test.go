@@ -847,32 +847,37 @@ func mergeBlockedCases() []mergeBlockedCase {
 		},
 		{
 			// The same question on the REPLAY arm (ranger-base-x6t0h,
-			// worktree.go's replayTipRefusal). The rebase and the reproduction
-			// behind it both move the ref after every content gate has read,
-			// so that tip is re-read too — and taken only when it is the
-			// commit this pass made: the reproduction's, or the one the rebase
-			// left when there was nothing to reproduce.
+			// re-aimed by ADR 0104 D2, worktree.go's replayedTip). The replay
+			// and the reproduction behind it both move a HEAD after every
+			// content gate has read, so the commit this landing takes is read
+			// after both — and taken only when it is a commit that could have
+			// come out of this attempt's own replay, which means one that
+			// REACHES the base the attempt replayed onto.
+			//
+			// It used to re-read refs/heads/<branch> and check that against
+			// the sha the swap had written or the sha the reproduction had
+			// committed. Both of those are gone with the swap: the replay runs
+			// in a worktree the launcher owns, so there is one value, it is
+			// read out of posse's own directory, and the session's branch is
+			// not written until the base has the commits.
 			//
 			// Called directly, for the reason the row above gives: reaching it
-			// through MergeSessionWork means moving the branch between two
-			// consecutive git calls in one goroutine, inside the launcher lock,
-			// which is a fixture that pins a race's timing rather than this
-			// sentence. The operands are what it reads — the branch as the
-			// re-read found it, the tip the rebase left, and the sha the
-			// reproduction committed — so handing it a branch tip, that same
-			// tip as the replay's, and a DIFFERENT commit as the
-			// reproduction's is the state exactly: the pass committed an index
-			// and the branch is not at it. landingtip_qa_test.go's arms 8 and 9
-			// drive the decision over real objects.
-			name: "the branch moved while the replay was judged",
-			arm:  "at a commit this pass did not make",
+			// through MergeSessionWork means standing a launcher-owned tree at
+			// a commit the launcher did not put it at, between two of its own
+			// git calls. The operands are the whole of what it reads — a tree
+			// and the base this attempt replayed onto — so a tree whose HEAD
+			// is not on that base is the state exactly.
+			// landingtip_qa_test.go's arms 8 and 9 drive the decision over
+			// real objects, with a real rebase in front of them.
+			name: "the replay left a tip this attempt did not produce",
+			arm:  "could not be taken from the tree it ran in",
 			reason: func(t *testing.T) string {
 				_, repo, tr := wtTreeWithWork(t)
-				base := mustGit(t, repo, "rev-parse", "main")
 				tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
-				why := replayTipRefusal(tr, tip, tip, base)
+				elsewhere := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-m", "a commit on no base of this pass's")
+				got, why := replayedTip(tr, tr.Path, elsewhere)
 				if why == "" {
-					t.Fatalf("fixture: the re-read accepted %s, so this arm was not reached", tip)
+					t.Fatalf("fixture: the read accepted %s, so this arm was not reached", got)
 				}
 				return why
 			},
@@ -909,34 +914,73 @@ func mergeBlockedCases() []mergeBlockedCase {
 			},
 		},
 		{
-			// The FOURTH operand on the same call path (ranger-base-ty6di,
-			// worktree.go's replaySwap), and the one the three rows above
-			// cannot reach: the commit the rebase is HANDED. `git rebase
-			// <base>` named none, so it resolved the ref again at its own
-			// invocation and the compare above the loop was a sample. The
-			// start is named to git now, which leaves the replay detached —
-			// so the branch is moved onto it by git's own compare-and-swap,
-			// from the sha this pass handed over, and a branch something else
-			// moved meanwhile is refused here.
+			// THE TREE THE REPLAY NEEDS (ADR 0104 D1, worktree.go's
+			// landingTreeRefusal). This row was the swap that put the branch
+			// on the replay's output before the fast-forward
+			// (ranger-base-ty6di's replaySwap); that swap is gone, because
+			// nothing moves the session's branch until the base has the
+			// commits, and its two answers are driven over real objects in
+			// landcheck_test.go where they are now about a landing that
+			// HAPPENED.
 			//
-			// Called directly, for the reason the three rows above give in the
-			// same words: reaching it through MergeSessionWork means moving
-			// the branch between two of the launcher's own git calls, inside
-			// the launcher lock. The operands are what it reads — the tip the
-			// replay started from, the base this attempt replayed onto, and
-			// the tree's own HEAD — so a branch pointed at a commit that is
-			// neither is the state exactly. landingtip_qa_test.go's arms 15
-			// and 16 drive the decision, the ref and the tree over real
-			// objects, with a real rebase in front of them.
-			name: "the branch moved under the replay",
-			arm:  "could not be moved onto what the replay left",
+			// What this arm is instead is the one new way the replay can fail
+			// before it starts: the launcher cuts a worktree of its own for
+			// every landing, under its state dir, and a landing that cannot
+			// have one has nowhere to replay that the seat being judged cannot
+			// write — so it reports rather than falling back to that seat's
+			// tree.
+			//
+			// Reached through MergeSessionWork, not called directly, because
+			// it is reachable: a file standing where the landing root's
+			// directory goes is a run dir that cannot be made, and that is a
+			// full disk or a stray path in one spelling a fixture can hold
+			// still.
+			name: "the launcher could not cut a tree to replay in",
+			arm:  "needs a worktree of its own",
+			reason: func(t *testing.T) string {
+				a, repo, tr := wtTreeWithWork(t)
+				commitIn(t, repo, "elsewhere.txt", "meanwhile\n", "main: moved on")
+				if err := os.MkdirAll(a.StateDir, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				// A regular FILE where the root's directory belongs: MkdirAll
+				// fails on it and MkdirTemp inside it fails next, which is the
+				// shape newLauncherRun reports.
+				write(t, landingWorkDir(a), "not a directory\n")
+				return mergeBlockedReason(t, a, tr)
+			},
+		},
+		{
+			// THE SESSION THAT COULD NOT BE PUT ON THE LANDED TIP (ADR 0104
+			// D3, worktree.go's moveSessionOntoLanded). The base takes the
+			// replay first and the session's own branch and tree are written
+			// afterwards, by a compare-and-swap from the sha this pass handed
+			// the rebase — so a branch something else moved while the landing
+			// ran is refused rather than overwritten, and the sentence says
+			// main landed, the session did not follow, and nothing was
+			// discarded.
+			//
+			// Called directly, for the reason the rows above give: reaching it
+			// through MergeSessionWork needs a seat that writes its own branch
+			// inside the landing, which landcheck_test.go drives through the
+			// repo's own land check — the one program posse runs at exactly
+			// that moment — and which is a fixture about a landing rather than
+			// about this sentence. The operands are the whole of what it reads
+			// — the commit that landed and the sha the swap expects — so a
+			// branch standing at neither is the state exactly.
+			name: "the session could not be put on the landed tip",
+			arm:  "could not be put on it",
 			reason: func(t *testing.T) string {
 				_, repo, tr := wtTreeWithWork(t)
-				base := mustGit(t, repo, "rev-parse", "main")
 				tip := mustGit(t, repo, "rev-parse", "refs/heads/"+tr.Branch)
-				swapped, why := replaySwap(tr, base, base)
+				// A seat's own child of the tip the gates read, written
+				// straight onto the branch: `commit-tree` plus `update-ref`,
+				// the whole of what a shim or degraded seat needs.
+				theirs := mustGit(t, repo, "commit-tree", tip+"^{tree}", "-p", tip, "-m", "a seat's own child of the read tip")
+				mustGit(t, repo, "update-ref", "refs/heads/"+tr.Branch, theirs)
+				why := moveSessionOntoLanded(tr, tip, tip)
 				if why == "" {
-					t.Fatalf("fixture: the swap took %s onto a branch at %s, so this arm was not reached", swapped, tip)
+					t.Fatalf("fixture: the swap moved %s off the seat's own commit %s, so this arm was not reached", tr.Branch, theirs)
 				}
 				return why
 			},
@@ -955,8 +999,13 @@ func mergeBlockedCases() []mergeBlockedCase {
 			},
 		},
 		{
-			name: "the replay conflicts and is aborted",
-			arm:  "the rebase was aborted, so this attempt changed nothing",
+			// ADR 0104 D1 reworded this arm: the replay conflicts in a tree
+			// the launcher owns, which the arm removes on its way out —
+			// MEASURED, `git worktree remove --force` takes a conflicted
+			// rebase's state with it — so there is no `rebase --abort` to
+			// report and the sentence names the discard instead.
+			name: "the replay conflicts and the launcher's tree is discarded",
+			arm:  "that tree is discarded, so this attempt changed nothing",
 			reason: func(t *testing.T) string {
 				a, repo, tr := wtTreeWithWork(t)
 				commitIn(t, tr.Path, "clash.txt", "the session's line\n", "s-1: mine")
@@ -969,7 +1018,7 @@ func mergeBlockedCases() []mergeBlockedCase {
 			// correct with nothing holding it: the close edited this
 			// sentence and pinned a different one.
 			name: "the replay never reached a merge",
-			arm:  "failed before any merge",
+			arm:  "so there are no conflicts to resolve",
 			reason: func(t *testing.T) string {
 				a, repo, tr := wtTreeWithWork(t)
 				commitIn(t, repo, "elsewhere.txt", "meanwhile\n", "main: moved on")
@@ -1085,10 +1134,15 @@ func mergeBlockedCases() []mergeBlockedCase {
 			arm:  "this is not a conflict",
 			reason: func(t *testing.T) string {
 				_, _, tr := wtTreeWithWork(t)
-				return rebaseHangReason(tr, &GitHangError{
-					Argv: []string{"git", "-C", tr.Path, "rebase", tr.Base},
-					Dir:  tr.Path, Limit: GitTimeout, Waited: GitTimeout, Mutation: true,
-				}, nil)
+				// The landing tree the replay was signalled in (ADR 0104 D1):
+				// a directory, because that is all the sentence reads it for,
+				// and the session tree is named by the sentence as the thing
+				// the arm did NOT touch.
+				landing := t.TempDir()
+				return rebaseHangReason(tr, landing, &GitHangError{
+					Argv: []string{"git", "-C", landing, "rebase", tr.Base},
+					Dir:  landing, Limit: GitTimeout, Waited: GitTimeout, Mutation: true,
+				})
 			},
 		},
 		// The seat-store import and the landing gate (ranger-base-xcucy).

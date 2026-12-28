@@ -39,6 +39,7 @@ package posse
 // clock is timed from between them (ADR 0088 D6.2).
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"runtime"
@@ -77,7 +78,12 @@ const (
 // are refused as a seat's write grant (refuseLauncherTreeGrant): the root
 // has to be namable before the pass that cuts trees under it exists, or the
 // refusal arrives one slice after the directory does.
-func landingWorkDir(a *App) string { return filepath.Join(a.StateDir, launcherTreeRootLanding) }
+func landingWorkDir(a *App) string {
+	if a == nil || a.StateDir == "" {
+		return "" // launcherTreeRoots' guard, and newLauncherRun refuses it
+	}
+	return filepath.Join(a.StateDir, launcherTreeRootLanding)
+}
 
 // launcherTreeRoots is every root a launcher tree is cut under. nil for an
 // App with no state dir — a relative root would be read against whatever cwd
@@ -133,6 +139,17 @@ type launcherTree struct {
 // claim while the landing is still using it. Fail closed — make no tree —
 // rather than make one nothing can recognise.
 func newLauncherRun(repo, root string) (*launcherTree, func(), error) {
+	// A ROOT THAT IS NOT ABSOLUTE IS REFUSED, and it is refused here rather
+	// than at either caller because what it costs is the same for both and it
+	// is not an error either of them can see: `os.MkdirTemp("", …)` falls back
+	// to `$TMPDIR`, so a root composed from an App with no state dir ("" —
+	// launcherTreeRoots' own guard, and newApp's refusal, ranger-base-a3t1)
+	// would put the launcher's tree in a directory outside every root
+	// refuseLauncherTreeGrant knows about, silently and with a zero exit. The
+	// same reasoning as WorktreeRoot's absolute-path rule, one directory over.
+	if !filepath.IsAbs(root) {
+		return nil, func() {}, fmt.Errorf("the launcher's work root is %q, which is not an absolute path — posse will not cut a worktree somewhere a relative path resolves to", root)
+	}
 	_ = os.MkdirAll(root, 0o755)
 	run, err := os.MkdirTemp(root, "run-")
 	if err != nil {

@@ -330,9 +330,15 @@ func TestQAMergeHangReasonSaysWhatItReadBack(t *testing.T) {
 }
 
 // A replay posse stopped hearing from is not a conflicted one. The old
-// wording would have been printed over it verbatim — "the rebase was
-// aborted, so this attempt changed nothing" — which is a promise about a
-// tree whose state is exactly what is unknown.
+// wording would have been printed over it verbatim — "this attempt changed
+// nothing in <tree>" — which is a promise about a tree whose state is exactly
+// what is unknown.
+//
+// SINCE ADR 0104 THE TREE IT IS SIGNALLED IN IS THE LAUNCHER'S, so the
+// sentence names what became of THAT and promises nothing about the session's
+// — which it may now do, because nothing in this arm has written the session
+// tree at all. The claims asserted absent below are unchanged and still the
+// point: what this arm knows is one question asked of one directory.
 func TestQARebaseHangReasonIsNotAConflictReport(t *testing.T) {
 	t.Parallel()
 	a := wtApp(t)
@@ -343,7 +349,11 @@ func TestQARebaseHangReasonIsNotAConflictReport(t *testing.T) {
 		t.Fatal(err)
 	}
 	hang := &GitHangError{Argv: []string{"git", "rebase", "main"}, Limit: GitTimeout, Mutation: true}
-	r := rebaseHangReason(tr, hang, nil)
+	// The landing tree this replay was signalled in. A directory with no
+	// rebase state is the "already finished or never started" arm; the
+	// session tree is handed in beside it only so the sentence can say it was
+	// not touched.
+	r := rebaseHangReason(tr, t.TempDir(), hang)
 
 	for _, want := range []string{"signalled with no answer", "this is not a conflict", "Nothing was retried"} {
 		if !strings.Contains(r, want) {
@@ -353,22 +363,25 @@ func TestQARebaseHangReasonIsNotAConflictReport(t *testing.T) {
 	// The two sentences the old arms print, asserted ABSENT — and grepped
 	// for as they are spelled in MergeSessionWork today, because an
 	// assertion of absence dies silently when the wording moves.
-	for _, absent := range []string{"conflicts — the rebase was aborted", "so there are no conflicts to resolve"} {
+	for _, absent := range []string{"onto it conflicts", "so there are no conflicts to resolve"} {
 		if strings.Contains(r, absent) {
 			t.Errorf("a signalled replay is reported in the conflict arm's words (%q):\n%s", absent, r)
 		}
 	}
-	if !strings.Contains(r, "no rebase is in progress") {
-		t.Errorf("the reason does not say what the tree reads as after the abort:\n%s", r)
+	if !strings.Contains(r, "already finished or never started") {
+		t.Errorf("the reason does not say what the landing tree read as:\n%s", r)
 	}
-	// And it says only that. "no rebase in progress" is one question asked
-	// of the tree; "the work is where it was" is a different one nobody
-	// asked, and this sentence outlives the pass that wrote it. The same
-	// claims blockedPromise refuses (mergeblocked_test.go, arm 2 — spelled
-	// again here rather than reached across an arm tag).
-	for _, claim := range []string{"untouched", "still holds", "still there", "still on the branch"} {
+	// And it says only that. Whether the LANDING tree was mid-rebase is one
+	// question asked of one directory, and "the work is where it was" is a
+	// different one. What the sentence may now assert about the SESSION is
+	// that it is as the seat left it, because ADR 0104 D1 makes that a
+	// property of the code — so the claims refused below are the ones about
+	// the directory nobody read, spelled as the arms used to spell them.
+	// (The same claims blockedPromise refuses in mergeblocked_test.go, arm 2
+	// — spelled again here rather than reached across an arm tag.)
+	for _, claim := range []string{"untouched by the replay", "still holds", "still there", "still on the branch"} {
 		if strings.Contains(strings.ToLower(r), claim) {
-			t.Errorf("the reason promises the tree still holds the work (%q) — the abort was attempted, not verified:\n%s", claim, r)
+			t.Errorf("the reason promises something it did not read (%q):\n%s", claim, r)
 		}
 	}
 }
@@ -409,7 +422,7 @@ func TestQAMergeSessionWorkRefusesToRetryAHungMerge(t *testing.T) {
 	if n := strings.Count(body, "IsGitHang(err)"); n < 3 {
 		t.Errorf("MergeSessionWork guards %d of its git children on IsGitHang, want 3 — the two fast-forwards and the replay", n)
 	}
-	for _, want := range []string{"mergeHangReason(t, err)", "rebaseHangReason(t, err,"} {
+	for _, want := range []string{"mergeHangReason(t, err)", "rebaseHangReason(t, lt.Path, err)"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("MergeSessionWork never calls %s, so a signalled child is reported in some other arm's words", want)
 		}

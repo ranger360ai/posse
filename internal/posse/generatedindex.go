@@ -239,12 +239,22 @@ func differsFromHEAD(tree, path string) bool {
 // is re-read downstream (regenTip, worktree.go) — and a re-read can only be
 // trusted against the commit THIS call made. Read straight after the commit
 // and before clearHookLeftovers, which stages and unstages but never moves
-// HEAD; HEAD is the branch tip here because refreshGeneratedIndex asked
-// `symbolic-ref HEAD` before calling at all. An unreadable HEAD is an error
+// HEAD; HEAD is the commit refreshGeneratedIndex resolved before it called at
+// all, having established which ref — if any — that HEAD names. An unreadable
+// HEAD is an error
 // and not an empty sha passed on: the caller restores and refuses, by the rule
 // every gate above it keeps — nothing lands on a commit nobody read.
-func commitGeneratedIndex(t *SessionTree, path string) (string, error) {
-	if _, err := git(t.Path, "add", "--", path); err != nil {
+//
+// THE TREE IS A PARAMETER AND THE HEAD IT MOVES IS THAT TREE'S (ADR 0104 D1).
+// On the fast-forward arm it is the session tree with the branch checked out,
+// so this commit moves the BRANCH and regenTip re-reads it. On the replay arm
+// it is the launcher's landing tree on a detached HEAD, so the commit moves
+// that HEAD and no ref at all — which is what makes the replay's output a
+// value posse holds instead of a ref a seat can write (ranger-base-cfg3o).
+// The subject still names the session's branch either way: that is whose
+// landing it is, and it is where `git log --grep` looks.
+func commitGeneratedIndex(t *SessionTree, tree, path string) (string, error) {
+	if _, err := git(tree, "add", "--", path); err != nil {
 		return "", err
 	}
 	subject := "landing: regenerate " + path + " (" + t.Branch + ")"
@@ -256,15 +266,15 @@ func commitGeneratedIndex(t *SessionTree, path string) (string, error) {
 	if t.Bead != "" {
 		body += "\nBead: " + t.Bead + "\n"
 	}
-	before := stagedPaths(t.Path)
-	if _, err := gitPosseAuthored(t.Path, "commit", "-m", subject, "-m", body, "--", path); err != nil {
+	before := stagedPaths(tree)
+	if _, err := gitPosseAuthored(tree, "commit", "-m", subject, "-m", body, "--", path); err != nil {
 		return "", err
 	}
-	sha, err := git(t.Path, "rev-parse", "HEAD")
+	sha, err := git(tree, "rev-parse", "HEAD")
 	if err != nil {
 		return "", err
 	}
-	clearHookLeftovers(t.Path, before)
+	clearHookLeftovers(tree, before)
 	return sha, nil
 }
 
@@ -372,12 +382,19 @@ func conflictedPaths(dir string) []string {
 // persona's own index-only commit whose content main already holds — is
 // skipped rather than continued, because git refuses an empty `--continue`
 // ("No changes") and the commit genuinely has nothing left to say.
-func continuePastGeneratedIndex(t *SessionTree) bool {
-	if !generatorIsTheTreesOwn(t.Repo, t.Path) {
+//
+// THE TREE IS A PARAMETER AND IT IS THE LANDING'S, NEVER THE SEAT'S (ADR
+// 0104 D1): every call here resolves a conflict and writes a commit, and the
+// one caller is MergeSessionWork's replay arm, which runs the whole replay in
+// a launcher-owned worktree the seat cannot write. It is handed the tree
+// rather than reading `t.Path` so that the thing it resolves in and the thing
+// the rebase ran in cannot be two directories.
+func continuePastGeneratedIndex(t *SessionTree, tree string) bool {
+	if !generatorIsTheTreesOwn(t.Repo, tree) {
 		return false // not this landing's program to run (see the header)
 	}
 	for i := 0; i < notesIndexContinues; i++ {
-		paths := conflictedPaths(t.Path)
+		paths := conflictedPaths(tree)
 		if len(paths) == 0 {
 			return false // not a conflict this knows how to read
 		}
@@ -386,14 +403,14 @@ func continuePastGeneratedIndex(t *SessionTree) bool {
 				return false // something a person has to resolve
 			}
 		}
-		if err := regenerateNotesIndex(t.Repo, t.Path); err != nil {
+		if err := regenerateNotesIndex(t.Repo, tree); err != nil {
 			return false
 		}
-		if _, err := git(t.Path, "add", "--", notesIndexPath); err != nil {
+		if _, err := git(tree, "add", "--", notesIndexPath); err != nil {
 			return false
 		}
 		verb := "--continue"
-		if staged, err := git(t.Path, "diff", "--cached", "--name-only", "HEAD"); err == nil && strings.TrimSpace(staged) == "" {
+		if staged, err := git(tree, "diff", "--cached", "--name-only", "HEAD"); err == nil && strings.TrimSpace(staged) == "" {
 			verb = "--skip"
 		}
 		// AS THE LAUNCHER, like the rebase this is continuing
@@ -401,11 +418,11 @@ func continuePastGeneratedIndex(t *SessionTree) bool {
 		// commit whose conflict was just resolved, so the committer is
 		// posse's and not the operator's. `--skip` writes nothing and is the
 		// same call either way.
-		if _, err := gitAsLauncher(t.Path, "-c", "core.editor=true", "rebase", verb); err != nil {
+		if _, err := gitAsLauncher(tree, "-c", "core.editor=true", "rebase", verb); err != nil {
 			// Stopped again on the next commit is this loop's own business;
 			// anything else — a signalled child, a rebase that ended — is the
 			// caller's to report, and it reads the tree for itself.
-			if IsGitHang(err) || !rebaseStopped(t.Path) {
+			if IsGitHang(err) || !rebaseStopped(tree) {
 				return false
 			}
 			continue
@@ -429,9 +446,15 @@ func continuePastGeneratedIndex(t *SessionTree) bool {
 // bytes, which is the form that also works mid-replay. Asked in the three-dot
 // form, like the belt, so a base carrying somebody else's fragment is not this
 // branch's to answer for.
-func branchChangedIndexInputs(t *SessionTree) (touched, ok bool) {
-	head, have := workHead(t)
-	if !have {
+//
+// THE COMMIT IS THE CALLER'S, AND IT IS THE TREE'S OWN HEAD (ADR 0104 D1).
+// This asked workHead — the SESSION tree's HEAD — while the replay arm's
+// question is about the commit the replay left in the LANDING tree, which is
+// the commit the fast-forward behind it takes. refreshGeneratedIndex resolves
+// that commit before it asks anything, so the diff is read over the commit
+// whose index is being reproduced and never over a second tree's.
+func branchChangedIndexInputs(t *SessionTree, head string) (touched, ok bool) {
+	if head == "" {
 		return false, false
 	}
 	out, err := git(t.Repo, "diff", "--name-only", "-z", "--no-renames", t.Base+"..."+head)
