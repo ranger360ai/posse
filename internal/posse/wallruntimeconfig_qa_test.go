@@ -888,6 +888,69 @@ func TestQAWallRuntimeConfigCodexMemoriesDBCarvedOnlyWhenPresent(t *testing.T) {
 	}
 }
 
+// ranger-base-mwdaq: a name at codex's memories db that is not a regular file
+// refuses BOTH renders. The carve-out absResolves what it is handed, so a link
+// there used to put its target on the deny list and leave the name a writable
+// link; skipping it would leave the name just as writable. A dangling link and
+// a directory are refused the same way, and a regular file still renders
+// (TestQAWallRuntimeConfigCodexMemoriesDBCarvedOnlyWhenPresent).
+func TestQAWallRuntimeConfigCodexMemoriesDBNonRegularNameRefuses(t *testing.T) {
+	// No t.Parallel: the fixture sets HOME and the CLI home variables.
+	f := wrcFixtureIn(t, t.TempDir())
+	h := absResolve(filepath.Join(f.home, ".codex"))
+	db := filepath.Join(h, codexMemoriesDBName)
+	planted := filepath.Join(f.dir, "planted.sqlite")
+	if err := os.WriteFile(planted, []byte("x"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	rt := wrcRuntime("codex")
+
+	// The fixture's own baseline: nothing at the name renders.
+	if _, err := f.a.bwrapRender(f.ag, rt, f.dir, f.gates); err != nil {
+		t.Fatalf("baseline bwrap render: %v", err)
+	}
+	if _, err := f.a.RenderSeatbelt(f.ag, f.dir, rt.StateDirs...); err != nil {
+		t.Fatalf("baseline seatbelt render: %v", err)
+	}
+
+	for _, tc := range []struct {
+		name  string
+		plant func() error
+	}{
+		{"symlink to a seat-writable file", func() error { return os.Symlink(planted, db) }},
+		{"dangling symlink", func() error { return os.Symlink(filepath.Join(f.dir, "nowhere.sqlite"), db) }},
+		{"directory", func() error { return os.Mkdir(db, 0o755) }},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			if err := tc.plant(); err != nil {
+				t.Fatal(err)
+			}
+			t.Cleanup(func() { _ = os.Remove(db) })
+			r, err := f.a.bwrapRender(f.ag, rt, f.dir, f.gates)
+			if err == nil || !strings.Contains(err.Error(), "ranger-base-mwdaq") {
+				t.Errorf("bwrap render over a %s at %s: err=%v, want the mwdaq refusal\n argv: %q", tc.name, db, err, r.Argv)
+			}
+			if _, err := f.a.RenderSeatbelt(f.ag, f.dir, rt.StateDirs...); err == nil || !strings.Contains(err.Error(), "ranger-base-mwdaq") {
+				t.Errorf("seatbelt render over a %s at %s: err=%v, want the mwdaq refusal", tc.name, db, err)
+			}
+			w := f.a.SeatbeltWritable(f.ag, f.dir, f.gates, rt.StateDirs...)
+			c := f.a.SeatbeltCarveOut(f.ag, f.dir, f.gates, w, rt.StateDirs...)
+			if containsString(c.Deny, planted) || containsString(c.DenyFile, planted) {
+				t.Errorf("the carve names the link's target %s: deny=%v", planted, c.Deny)
+			}
+		})
+	}
+
+	// A grok seat on the same box is not refused over codex's name: no grant
+	// of its reaches it.
+	if err := os.Symlink(planted, db); err != nil {
+		t.Fatal(err)
+	}
+	if err := codexMemoriesDBRefusal([]string{"~/.grok"}); err != nil {
+		t.Errorf("a grok seat is refused over codex's db: %v", err)
+	}
+}
+
 // Shape B, live: a memories db that codex itself made is bound read-only by
 // the rendered wall. The seat cannot write it, and the real codex still
 // completes a turn under the wall and leaves the db byte-identical. No turn

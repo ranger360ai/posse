@@ -2173,8 +2173,11 @@ func (a *App) SeatbeltCarveOut(ag *AgentFile, cwd, gatesDir string, writable []s
 	}
 	// codex's memories db: a read-only deny when it is there at launch, never
 	// seeded, with no carve over -wal or -shm (ranger-base-sj78i;
-	// codexMemoriesDBName has the measurement).
-	for _, f := range codexMemoriesDB(wallHome(), rtGrants) {
+	// codexMemoriesDBName has the measurement). A name that is not a regular
+	// file carves nothing HERE and is refused by both renders
+	// (codexMemoriesDBRefusal, ranger-base-mwdaq).
+	dbs, _ := codexMemoriesDB(wallHome(), rtGrants)
+	for _, f := range dbs {
 		add(&c.Deny, f)
 		add(&c.DenyFile, f)
 	}
@@ -3112,6 +3115,9 @@ func (a *App) renderSeatbeltInto(w wallWrite, ag *AgentFile, cwd string, stateDi
 	}
 	withRexNodeReadDeny(&carve)
 	if err := keepLeafRefusal(carve.Keep); err != nil {
+		return "", err
+	}
+	if err := codexMemoriesDBRefusal(stateDirs); err != nil {
 		return "", err
 	}
 	// The launcher's own landing trees are in no seat's write set, at this

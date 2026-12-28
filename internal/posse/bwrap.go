@@ -3676,6 +3676,11 @@ func (a *App) bwrapRender(ag *AgentFile, rt *Runtime, cwd, gatesDir string) (bwr
 	}
 	writable := a.SeatbeltWritable(ag, cwd, gatesDir, stateDirs...)
 	r := bwrapRendered{Carve: a.SeatbeltCarveOut(ag, cwd, gatesDir, writable, stateDirs...)}
+	// A non-regular file at codex's memories db name: the carve-out carved
+	// nothing over it, so the render refuses (ranger-base-mwdaq).
+	if err := codexMemoriesDBRefusal(stateDirs); err != nil {
+		return bwrapRendered{}, err
+	}
 	// The runtime dir's control endpoints (ranger-base-ludpp), and the
 	// host's crash stores (ranger-base-s7tkc). Here and not in
 	// SeatbeltCarveOut, because seatbelt has no spelling for it.

@@ -609,18 +609,44 @@ func codexEphemeralDirs(home string, stateGrants []string) (dirs []string) {
 const codexMemoriesDBName = "memories_1.sqlite"
 
 // codexMemoriesDB names codex's memories db for the codex home a seat's
-// state grant reaches, following CODEX_HOME, when a file is there now, or
-// nothing. The caller marks it file-shaped and never seeds it.
-func codexMemoriesDB(home string, stateGrants []string) []string {
+// state grant reaches, following CODEX_HOME, when a REGULAR file is there
+// now, or nothing. The caller marks it file-shaped and never seeds it.
+//
+// ANYTHING ELSE AT THE NAME IS AN ERROR, never a skip (ranger-base-mwdaq).
+// The carve-out absResolves what it is handed, so a link at the name put
+// its TARGET on the deny list: bwrap bound the target over itself, SBPL
+// denied the target, and the name itself stayed a writable link inside the
+// writable codex home. A seat that once found the db absent could plant
+// that link and keep the carve off for good, and an uncaged codex would
+// follow it to wherever the seat pointed. Skipping the name leaves it just
+// as writable, so the renders refuse instead (codexMemoriesDBRefusal), the
+// way the mask arm refuses a non-file at a masked name. A dangling link is
+// a link and is refused the same way.
+func codexMemoriesDB(home string, stateGrants []string) ([]string, error) {
 	h := cliEphemeralHome(home, codexHomeIn, stateGrants)
 	if h == "" {
-		return nil
+		return nil, nil
 	}
 	p := filepath.Join(h, codexMemoriesDBName)
-	if _, err := os.Lstat(p); err != nil {
-		return nil
+	fi, err := os.Lstat(p)
+	switch {
+	case os.IsNotExist(err):
+		return nil, nil
+	case err != nil:
+		return nil, Die("posse cannot carve codex's memories db %s read-only: lstat: %v — a name that cannot be asked about is not certified to be the db (ranger-base-mwdaq)", p, err)
+	case !fi.Mode().IsRegular():
+		return nil, Die("posse cannot carve codex's memories db %s read-only: it is a %s, not a regular file, so a read-only mount would land on whatever it names and leave the name writable. Remove it on the host and relaunch; codex recreates it as a file (ranger-base-mwdaq)", p, fi.Mode().Type())
 	}
-	return []string{p}
+	return []string{p}, nil
+}
+
+// codexMemoriesDBRefusal is codexMemoriesDB's error for a launch with these
+// state dirs, asked by BOTH renders before they emit anything. The carve-out
+// itself has no error to return, so it carves nothing on that error and the
+// render refuses.
+func codexMemoriesDBRefusal(stateDirs []string) error {
+	_, err := codexMemoriesDB(wallHome(), runtimeStateGrants(stateDirs))
+	return err
 }
 
 // cliEphemeralHome is the CLI home a seat's state grant reaches, resolved,
