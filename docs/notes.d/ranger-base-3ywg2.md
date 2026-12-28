@@ -100,6 +100,29 @@ as the streaming read.
 need more than 64 MB, the census is holding something it should be
 streaming, and raising the budget is the wrong repair.
 
+## The same walk, on the live store
+
+The fixture is a fixture, so the shipped path was also read once against the
+census that produced the bead. MEASURED 2026-12-28 on the crew box, the
+child half of the pin pointed at this instance's live store:
+
+```
+BEADLOSS-STREAM removed=4216 heapsys=53805056 totalalloc=92742032 peakrss=69558272
+```
+
+**66 MB of peak RSS**, 66.4s, against the **2.33 GB** the slurp took over
+the same history — and the census still finds its removals (4,216 distinct
+ids; the 10,352 in the table above is `-{` LINES, which the map dedupes by
+id). That 66 MB is mostly internal/posse's test binary, which is what the
+child is; the dispatch binary does not carry it, and the heap the walk
+actually took is the 51 MB of `heapsys` — a cold Go heap plus the 8 MB line
+cap.
+
+`totalalloc` is the churn, 88 MB of it: every removed line in the history
+gets a `json.Unmarshal`, which is why TotalAlloc is the wrong reading for
+this pin and HeapSys is the right one. Streaming does not reduce the churn
+and was never meant to — the defect was retention.
+
 ## Not closed here
 
 `ReopensFromGit` (`internal/posse/scorecard.go`) is the same class and worse
