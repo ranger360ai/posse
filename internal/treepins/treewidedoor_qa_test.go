@@ -180,6 +180,21 @@ package treepins
 //	                                              make doc-check
 //	                                              (both ranger-base-q749c)
 //
+// and one more into that same door, the same class as its neighbour
+// TestQANoCodeStringCallsTheDarwinCredentialsFileAStaleLeftover and found by
+// trying to falsify the close that corrected it (ranger-base-otytw, from the
+// ranger-base-bykfz verify): a shipped COMMENT that still describes a grant
+// the wall stopped giving. ranger-base-6akzw took posse's state dir out of
+// SeatbeltWritable and left four comments calling it session-writable; they
+// were found by hand 46 days later and corrected by ranger-base-dckz1, with
+// nothing to stop a third pass. Unlike its neighbour it bans no word — the
+// adjective is true of other things in this tree — so it holds the CLAIM:
+// a comment block that names `state/` and a clause that does not retire it:
+//
+//	TestQANoCodeCommentCallsPosseStateDirSessionWritable
+//	                                              make doc-check
+//	                                              (ranger-base-otytw)
+//
 // Their two siblings are not in this class and need no door: the gate's RULE
 // is a pure function (bwrapNestDecision, read by
 // TestQAWallVenueGateRuleIsADR0097D4s with no wall and no
@@ -1637,7 +1652,7 @@ package treepins
 // eleven rows are NOT counted as pins, because the pin count is the union of
 // the door variables and an exclusion is not a membership.
 //
-// and `make tree-check` is all of them — one hundred and sixty-nine pins
+// and `make tree-check` is all of them — one hundred and seventy pins
 // and fourteen doors,
 // 49-52s over three warm runs since this package went parallel (MEASURED
 // 2026-12-26, ranger-base-a3ntx: 52s, 52s then 49s in that order, at a
