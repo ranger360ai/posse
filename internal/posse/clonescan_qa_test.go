@@ -406,6 +406,140 @@ func TestCloneScanARootThatIsAWorkingTreeCostsItsSubtreeAndTheScopeSaysSo(t *tes
 	}
 }
 
+// THE FOURTH CLASS (ranger-base-ds3m9), and the one the three pins above could
+// not have caught: a `clone_roots:` entry NESTED inside an earlier root used to
+// be recorded as "inside ~/X, already walked", and that claim was false by
+// exactly this root's own depth. The descent's budget is counted from the OUTER
+// root, so the named root's subtree is reached only as far as the outer root's
+// REMAINING budget — and "already walked" is the one sentence on that line an
+// operator acts on, so it says the edit bought nothing because the ground was
+// covered. It bought nothing; the ground was not covered.
+//
+// THREE READINGS IN ONE WALK, which is what makes a miss attributable here:
+// the CONTROL at depth 2 under the outer root is found, the MISS at depth 2
+// below the NAMED root (depth 4 from the outer one) is not — and the
+// COUNTERFACTUAL at the end plants the identical tree at the identical depth
+// below a root that is NOT nested and watches it be found, which is what says
+// the depth is the cause and not the fixture.
+func TestCloneScanANestedRootsRowPricesTheDepthItCostAndNotZero(t *testing.T) {
+	a, _, root := csFixture(t)
+
+	// THE CONTROL: a clone the outer walk plainly does find.
+	plain := csClone(t, t.TempDir(), "plain")
+	csTree(t, plain, filepath.Join(root, "plain", "seat-1"), "seat-1")
+
+	// THE NAMED ROOT, two levels inside the session worktree root — the
+	// ordinary shape, `clone_roots:` with both a directory and something
+	// under it, the second added precisely because depth was wanted there.
+	named := filepath.Join(root, "a", "b")
+	if err := os.MkdirAll(named, 0o755); err != nil {
+		t.Fatal(err)
+	}
+
+	// THE MISS: a working tree two levels below the named root. Walked AS a
+	// root, `named` reaches it with a level to spare; reached from the outer
+	// root it is at depth 4 and the budget is 3.
+	buried := csClone(t, t.TempDir(), "buried")
+	csTree(t, buried, filepath.Join(named, "c", "d"), "seat-1")
+
+	cfg, err := os.ReadFile(a.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(a.ConfigPath, append(cfg, []byte("clone_roots:\n  - "+named+"\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	s := a.SweepHookWall()
+	if s.Scan.Capped || len(s.Scan.Unreadable) != 0 {
+		t.Fatalf("the fixture hit the cap or an unreadable directory, so the miss below would not be attributable: capped=%v unreadable=%v", s.Scan.Capped, s.Scan.Unreadable)
+	}
+	if len(s.Undeclared) != 1 || !samePath(s.Undeclared[0].Dir, plain) {
+		t.Fatalf("%d undeclared repo(s), want only the control %s — the fixture is not measuring what it says: %+v", len(s.Undeclared), plain, s.Undeclared)
+	}
+
+	out, found := hwsReport(t, a, "pin")
+	if !found {
+		t.Fatalf("the control produced no finding, so this pin is reading the clean path:\n%s", out)
+	}
+	if strings.Contains(out, AbbrevHome(buried)) {
+		t.Fatalf("%s WAS reported — the outer root's budget reaches it after all, and this fixture no longer measures the shortfall it is about:\n%s", buried, out)
+	}
+	// THE RETIRED CLAIM, named exactly. A row that says this and nothing
+	// about the cost is the bug, whatever else the line goes on to say.
+	if strings.Contains(out, "already walked") {
+		t.Fatalf("the nested root's row still claims the ground was covered, and the tree at %s says it was not:\n%s", AbbrevHome(buried), out)
+	}
+	// AND THE PRICE, both numbers, derived from the constant so that a change
+	// to the depth budget reds this pin rather than silently re-prices it.
+	for _, want := range []string{
+		AbbrevHome(named) + " (config clone_roots:; NOT walked — inside ",
+		fmt.Sprintf("this root sits %d level(s) below it", 2),
+		fmt.Sprintf("leaving at most %d of the descent's %d levels for its own subtree", cloneScanMaxDepth-2, cloneScanMaxDepth),
+		fmt.Sprintf("%d shallower than naming this root buys", 2),
+	} {
+		if !strings.Contains(out, want) {
+			t.Fatalf("the nested root's row does not say %q, so a reader cannot tell what the skip cost:\n%s", want, out)
+		}
+	}
+
+	// THE COUNTERFACTUAL: the same tree at the same depth below a root that
+	// is not nested under anything. Found — so the depth from the OUTER root
+	// is what decided above.
+	b, _, _ := csFixture(t)
+	standalone := filepath.Join(t.TempDir(), "standalone")
+	free := csClone(t, t.TempDir(), "free")
+	csTree(t, free, filepath.Join(standalone, "c", "d"), "seat-1")
+	cfg2, err := os.ReadFile(b.ConfigPath)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(b.ConfigPath, append(cfg2, []byte("clone_roots:\n  - "+standalone+"\n")...), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	s2 := b.SweepHookWall()
+	if len(s2.Undeclared) != 1 || !samePath(s2.Undeclared[0].Dir, free) {
+		t.Fatalf("the counterfactual tree under a root NAMED at its own depth was not found, so this pin's two halves are not comparable: %+v", s2.Undeclared)
+	}
+}
+
+// The two arithmetic branches the fixture above cannot reach, read straight off
+// the reason builder: a root AT the depth budget, and one past it. Both are
+// ordinary `clone_roots:` spellings — `~/src` beside `~/src/a/b/c` — and both
+// used to read "already walked", which in the second case is a claim about a
+// directory the descent never arrived at.
+func TestCloneScanANestedRootPastTheDepthBudgetSaysNothingOfItWasWalked(t *testing.T) {
+	t.Parallel()
+	outer := t.TempDir()
+	at := filepath.Join(append([]string{outer}, csDepthNames(cloneScanMaxDepth)...)...)
+	past := filepath.Join(at, "one-more", "and-another")
+
+	atRow := cloneScanNestedSkip(outer, at)
+	if !strings.Contains(atRow, fmt.Sprintf("%d level(s) below it, which is the whole of the descent's depth %d", cloneScanMaxDepth, cloneScanMaxDepth)) ||
+		!strings.Contains(atRow, "reaches this root and NOTHING under it") {
+		t.Fatalf("a root exactly at the depth budget reads %q — the descent arrives there and enumerates nothing, and the row has to say so", atRow)
+	}
+	pastRow := cloneScanNestedSkip(outer, past)
+	if !strings.Contains(pastRow, fmt.Sprintf("the descent from there stops at depth %d — %d level(s) above this root", cloneScanMaxDepth, 2)) ||
+		!strings.Contains(pastRow, "nothing of it was walked at all") {
+		t.Fatalf("a root BELOW the depth budget reads %q — the descent never reached it, so a row claiming it was walked is false outright", pastRow)
+	}
+	if strings.Contains(atRow, "already walked") || strings.Contains(pastRow, "already walked") {
+		t.Fatalf("the retired claim is back in one of the arithmetic branches:\n  at:   %s\n  past: %s", atRow, pastRow)
+	}
+}
+
+// csDepthNames is n directory components, so a fixture path's depth is the
+// constant it is about rather than a hand-counted literal that a change to
+// cloneScanMaxDepth would leave standing.
+func csDepthNames(n int) []string {
+	out := make([]string, 0, n)
+	for i := 0; i < n; i++ {
+		out = append(out, fmt.Sprintf("d%d", i))
+	}
+	return out
+}
+
 // THE CHOICE ITSELF, candidate (a) over (b). With no key the walk is the
 // session worktree root alone, which on the measured box named one unwalled
 // clone and missed the other; the key is what closes that, and it is the

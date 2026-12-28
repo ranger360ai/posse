@@ -12,6 +12,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-ldpxm](ranger-base-ldpxm.md) — ranger-base-ldpxm — the state-dir pin's retirement marker let a re-assertion through — 2026-12-28
 - [ranger-base-fntws](ranger-base-fntws.md) — A pin graded against itself: the mutant that aims at the code the pin was written against (ranger-base-fntws) — 2026-12-28
 - [ranger-base-f3upg](ranger-base-f3upg.md) — The thirteenth delegated `posse upgrade`: a replay fix driven through the binary, with the kept binary as its control (ranger-base-f3upg) — 2026-12-28
+- [ranger-base-ds3m9](ranger-base-ds3m9.md) — ranger-base-ds3m9 — the clone scan's nested-root row said "already walked", and the fourth hand-written clause is the last one — 2026-12-28
 - [ranger-base-yq5bx](ranger-base-yq5bx.md) — ranger-base-yq5bx — the temp-root census reads a name in its own scope — 2026-12-27
 - [ranger-base-x6t0h](ranger-base-x6t0h.md) — ranger-base-x6t0h — the replay arm's re-read names the commits this pass made — 2026-12-27
 - [ranger-base-x15fs](ranger-base-x15fs.md) — The twelfth delegated `posse upgrade`: the first range whose judge could not name one of its rows, and the pre-flight that settled it in four seconds (ranger-base-x15fs) — 2026-12-27

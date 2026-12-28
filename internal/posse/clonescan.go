@@ -1,6 +1,7 @@
 package posse
 
 import (
+	"fmt"
 	"os"
 	"path/filepath"
 	"sort"
@@ -126,7 +127,10 @@ func (s CloneScan) Walked() []CloneScanRoot {
 //
 // A root that is absent, is not a directory, or sits inside an earlier root is
 // RECORDED with its reason rather than dropped. A dropped root is a root the
-// reader believes was walked.
+// reader believes was walked — and a root recorded with a reason that overstates
+// what the walk bought is the same failure wearing a row (ranger-base-ds3m9:
+// the nested-root reason used to read "already walked" flat, which is false by
+// exactly that root's own depth; cloneScanNestedSkip prices it now).
 func (a *App) cloneScanRoots() []CloneScanRoot {
 	var roots []CloneScanRoot
 	add := func(dir, from string) {
@@ -140,7 +144,7 @@ func (a *App) cloneScanRoots() []CloneScanRoot {
 				return // one root, however many spellings name it
 			}
 			if r.Skip == "" && underSameDir(r.Dir, dir) {
-				roots = append(roots, CloneScanRoot{Dir: dir, From: from, Skip: "inside " + AbbrevHome(r.Dir) + ", already walked"})
+				roots = append(roots, CloneScanRoot{Dir: dir, From: from, Skip: cloneScanNestedSkip(r.Dir, dir)})
 				return
 			}
 		}
@@ -164,6 +168,74 @@ func (a *App) cloneScanRoots() []CloneScanRoot {
 		add(v, "config clone_roots:")
 	}
 	return roots
+}
+
+// cloneScanNestedSkip is the reason row for a root that sits inside an earlier
+// one, and it says what the drop COST rather than that there was none.
+//
+// WHY IT IS NOT "already walked" (ranger-base-ds3m9, the fourth class of
+// omission found in this one report). The descent's depth budget is counted
+// from the OUTER root — `walk(s.Roots[i].Dir, 0)` against cloneScanMaxDepth —
+// so the subtree of a root nested n levels down is reached only as far as the
+// outer root's REMAINING budget, which is shallower than naming it would have
+// bought by exactly n. MEASURED 2026-12-28, this box: with `clone_roots:`
+// naming `<worktree root>/a/b` and a working tree at `<worktree root>/a/b/c/d`,
+// the tree was missed while the identical tree under a root that is NOT nested
+// was found — and the row said "already walked". "Already walked" is the one
+// sentence on that line a reader acts on, and it told the operator their edit
+// bought nothing because the ground was covered. It bought nothing; the ground
+// was not covered.
+//
+// AT MOST, in the first sentence, and not "exactly": the descent also stops at
+// a working tree and skips a dot-prefixed or symlinked entry, so an ancestor
+// between the outer root and this one can cost the whole subtree while the
+// depth arithmetic here still reads levels to spare. Those three are named in
+// the report's own scope clause (hookfresh.go's reportUndeclared); this number
+// is the depth and claims to be nothing else.
+//
+// AND IT NEVER SAYS "walked", in any branch: reportUndeclared prefixes every
+// reason with `NOT walked — `, so a reason that opens "which was walked" reads
+// as its own contradiction on the one line the operator is looking at.
+func cloneScanNestedSkip(outer, nested string) string {
+	n, ok := cloneScanNestedDepth(outer, nested)
+	if !ok {
+		// The containment test said yes and the climb cannot say how far,
+		// which leaves the honest claim with no number in it. Reachable only
+		// where underSameDir's string arm and its identity climb disagree —
+		// a case-insensitive volume is the measured one (underDir's comment).
+		return "inside " + AbbrevHome(outer) + ", and reached only by the descent from there, which is shallower than naming this root buys"
+	}
+	switch reach := cloneScanMaxDepth - n; {
+	case reach > 0:
+		return fmt.Sprintf("inside %s, and reached only by the descent from THERE — this root sits %d level(s) below it, leaving at most %d of the descent's %d levels for its own subtree, %d shallower than naming this root buys",
+			AbbrevHome(outer), n, reach, cloneScanMaxDepth, n)
+	case reach == 0:
+		return fmt.Sprintf("inside %s, %d level(s) below it, which is the whole of the descent's depth %d — so that descent reaches this root and NOTHING under it",
+			AbbrevHome(outer), n, cloneScanMaxDepth)
+	default:
+		return fmt.Sprintf("inside %s, %d level(s) below it, and the descent from there stops at depth %d — %d level(s) above this root, so nothing of it was walked at all",
+			AbbrevHome(outer), n, cloneScanMaxDepth, -reach)
+	}
+}
+
+// cloneScanNestedDepth counts the hops from nested up to outer by the SAME
+// climb underSameDir makes — samePath at each step, filepath.Dir to ascend — so
+// the number in the row cannot disagree with the containment test that produced
+// the row. It answers ok=false when that climb does not reach outer, which is
+// underSameDir's own `parent == cur` stop.
+func cloneScanNestedDepth(outer, nested string) (int, bool) {
+	d := absResolve(outer)
+	n := 0
+	for cur := absResolve(nested); ; n++ {
+		if samePath(cur, d) {
+			return n, true
+		}
+		parent := filepath.Dir(cur)
+		if parent == cur {
+			return 0, false
+		}
+		cur = parent
+	}
 }
 
 // ScanClones walks the roots and returns the repos whose working trees are

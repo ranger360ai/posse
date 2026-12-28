@@ -686,6 +686,27 @@ func reportUndeclared(w io.Writer, where string, s HookWallSweep) {
 	// bought by how the operator spelled a root. Behaviour is unchanged and
 	// was never wrong; what was wrong is only that the report claimed a scope
 	// it does not have.
+	//
+	// THE FOURTH is ranger-base-ds3m9, and it is not in this sentence on
+	// purpose: it is a claim the ROOTS LINE made rather than one this clause
+	// omitted. A `clone_roots:` entry nested inside an earlier root was
+	// recorded as "inside ~/X, already walked", which is false by exactly that
+	// root's own depth — the descent's budget is counted from the OUTER root,
+	// so the named root's subtree is reached only as far as what is left of it
+	// (MEASURED 2026-12-28, this box: `clone_roots:` naming `<root>/a/b`, a
+	// working tree at `<root>/a/b/c/d` missed, the identical tree under a root
+	// that is NOT nested found). cloneScanNestedSkip prices that row in levels
+	// now.
+	//
+	// AND THE FIFTH IS NOT TYPED HERE. Four readers found four omissions in
+	// this one sentence, each by reading ScanClones and writing down what they
+	// saw, which is a list whose completeness is a property of the last
+	// reader's care. ranger-base-ds3m9 replaced that with a census:
+	// clonescandrops_qa_test.go holds every branch of the root list and the
+	// descent against either a clause printed here or a priced row, and reds
+	// on a branch nobody priced, a row that outlived its branch, and a clause
+	// this report stopped printing. Add a clause below when a new branch needs
+	// one — but the thing that will tell you it needs one is that pin.
 	scope := fmt.Sprintf("roots %s, depth %d, not entering a dot-prefixed directory entry, not following a symlink to a directory, and stopping the descent at a working tree — so a clone whose own working tree is inside another clone's working tree, or under a root that is itself a checkout, is not reached",
 		strings.Join(roots, "; "), cloneScanMaxDepth)
 	if len(roots) == 0 {
