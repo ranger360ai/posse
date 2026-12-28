@@ -169,6 +169,69 @@ func TestScopeKeepsEveryLabelNoRegisteredArmNames(t *testing.T) {
 	}
 }
 
+// ScopeSet is the same answer as a SET — sorted and deduped — which is what
+// D6b's partition key needs and what Scope deliberately is not (ADR 0102 D6b,
+// bead ranger-base-ela93; verifyRoundGroups is the caller).
+//
+// THE SORT is the group's own claim: two closes carrying one set in opposite
+// orders are one group, or they are two verify beads decided by whichever
+// order bd happened to list. verifyafterscope_test.go reads that end to end;
+// here it is the identity.
+//
+// THE DEDUPE is the key's half of labelsWith's promise. A bead carrying one
+// label twice is not a bead posse has ever filed — labelsWith is why — but bd
+// is not the only writer of a label list, and a close that carried one would
+// otherwise key a group of its own and batch with nothing, so the duplicate
+// would cost a verify bead rather than a wrong label. It is the one claim here
+// that no end-to-end arm can red, because no fixture can get a duplicate past
+// the filer that made it.
+func TestScopeSetIsTheSortedDedupedSet(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	if err := os.WriteFile(a.ConfigPath, []byte("tier_by_label:\n  doc: strong\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writePersona(t, a, "ranger", "[orchestration]")
+
+	for _, tc := range []struct {
+		name   string
+		labels BeadLabels
+		want   string
+	}{
+		{"nothing at all", nil, ""},
+		{"routed labels alone have no scope", BeadLabels{MergeBlockedLabel.String(), "doc", "orchestration"}, ""},
+		{"one label is itself", BeadLabels{"code", "posse"}, "posse"},
+		{
+			"a set the bead listed one way",
+			BeadLabels{"code", "posse", "some-other-repo"},
+			"posse,some-other-repo",
+		},
+		{
+			"and the same set it listed the other way",
+			BeadLabels{"some-other-repo", "code", "posse"},
+			"posse,some-other-repo",
+		},
+		{
+			"a label carried twice is carried once",
+			BeadLabels{"posse", "code", "  posse  ", "posse"},
+			"posse",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := strings.Join(tc.labels.ScopeSet(a), ","); got != tc.want {
+				t.Errorf("ScopeSet(%q) = %q, want %q", tc.labels, got, tc.want)
+			}
+		})
+	}
+	// Scope itself is UNCHANGED and keeps the bead's order, which is what its
+	// four D6a callers copy: a second method is the whole point, so a sort
+	// that leaked into Scope would be this bead breaking that one.
+	if got := (BeadLabels{"some-other-repo", "code", "posse"}).Scope(a); strings.Join(got, ",") != "some-other-repo,posse" {
+		t.Errorf("Scope = %q, want the bead's own order — ScopeSet is where the set lives", got)
+	}
+}
+
 // ─── labelsWith: the filing-side composition ─────────────────────────────────
 
 // The class labels keep the front of the list byte for byte, the scope

@@ -5,7 +5,11 @@ ADR 0029 §3 (PAUSE) with a scoped form; D1-D2 landed 2026-12-26
 (ranger-base-miei8), D3 with D5's gate the same day (ranger-base-6moz5), so a
 freeze is a stop, D2's key rule amended the same day (ranger-base-r2l4r), and
 D4 the same day (ranger-base-wpiwa), so the chain the incident ran through is
-covered end to end. D5's governance half is the bead named under Lineage*
+covered end to end. D6 added 2026-12-26 (ranger-base-73hl5) and implemented
+2026-12-28: D6a over the ten non-verify filers (ranger-base-1kklf) and D6b
+over the eleventh (ranger-base-ela93), so the chain is covered before a freeze
+is armed and not only after. D5's governance half is the bead named under
+Lineage, and D6c is ranger-base-egech*
 
 ## Context
 
@@ -346,6 +350,41 @@ internal/posse (eleven, in eight files) stamps only its own class label.
   freeze carries no label: D3 freezes it through its parents, but the
   findings filed from it are two hops from the label, so they leak. That is
   the incident again, and the arming judgment exists only to cover it.
+
+  *Realized 2026-12-28 (ranger-base-ela93), `internal/posse/verifyafter.go` —
+  `verifyRoundGroups` partitioning on (round, scope set, frozen set) and
+  `fileVerifyBead` putting the group's labels on the bead through
+  `labelsWith`, with `BeadLabels.ScopeSet` as the one reading.* Three things
+  the paragraph implies and does not say.
+
+  The scope set is SORTED, where D4's frozen set got its order from
+  `ReadFreezes`. The source here is the bead itself, so there is no sorted
+  reading to borrow and the sort is explicit — and it is the same argument D4
+  made: a group is a rendering, and two closes carrying one set in opposite
+  orders must not become two verify beads decided by whichever order bd
+  listed. `ReadFreezes` is sorted by label too, so the two orders agree on the
+  frozen subset and every D4 arm reads unchanged. `Scope` keeps the bead's own
+  order and is untouched, because D6a's four filers each copy onto one bead,
+  where there is no set for two readings to disagree about.
+
+  The frozen set is STILL HALF THE KEY, beside the scope set, because the
+  subset claim above is a property of how a freeze is armed and not an
+  invariant: `posse freeze` refuses a routing label (D2), so a frozen label is
+  a scope label — but a freeze file written past that refusal is a frozen
+  label that routes, and `Scope` drops it. Keying on both means D6b never
+  narrows D4's promise, and on every freeze the verb would accept the two
+  halves name the same partition and the key is the same key.
+
+  The held-partial-batch line names the SCOPE as well, for D4's own reason one
+  key out: each group holds its own tail, one beads store serves several
+  repositories — this ADR's own incident had 173 in-scope beads in one store
+  and one `Dir` — so without it the pass prints one repo's line once per
+  repository with nothing saying which is which. It names only what the frozen
+  clause does not, so a group whose scope set is exactly its frozen set reads
+  as it read before D6b. The FILED line is unchanged: the stop is news and the
+  repo label is not, and it is on the bead either way.
+  `docs/notes.d/ranger-base-ela93.md` has the mutation check.
+
 - **D6c — the work prompt renders the bead's scope labels into every `bd
   create` it teaches** (SPIKE, ASK, HANDOFF), as literal `-l` flags. This
   makes "a finding takes that bead's repo label" something the seat copies
@@ -436,3 +475,4 @@ gate. The labels it leaves are ordinary labels. It holds no state hostage.
 | 2026-12-26 | ranger-base-r2l4r | D2 AMENDED: "must not appear in any agent's `labels:`" widened to "this shop must not route or classify on it", because five such labels (`question`, `risk`, `debt`, `project`, `vuln-private`, plus `ci-red` unprobed) are carried by no PID and were being accepted — see D2's Amended note, which also corrects the Realized note's coordinator sentence; docs/notes.d/ranger-base-r2l4r.md has the readings and the mutation check |
 | 2026-12-26 | ranger-base-u376z | D2/D6a membership residual decided by ADR 0103 (labels read back are `Route` values built only by registered arms; the pin makes `BeadLabels` the boundary); the hand table was found missing the `tier_by_label:` arm |
 | 2026-12-28 | ranger-base-1kklf | D6a implemented over the ten non-verify `bd.Create` sites: `RepoLabel` and `labelsWith` beside `BeadLabels.Scope` in `internal/posse/labelroute.go` (not `freeze.go` — ADR 0103 moved the predicate to the registry's own file), the four source-bead filers copying `Scope` and the four repo filers stamping `RepoLabel`. Three things worth naming. `RepoLabel` resolves the directory to its REPO first (`repoRootOfTree`), because D6a's "the directory's base name" is the seat and not the repository for wall-watch, whose dir is a session worktree. It answers `""` rather than a label it cannot stand behind — a base that is no label token, and a base whose `-repo` form routes as well — and a filer that gets `""` files what it filed before. And wall-watch's label is resolved by the LAUNCH and passed on the sidecar's argv (`--repo-label`, carried into the per-seat record for the dispatch backstop), because that process reads no config and `RepoLabel` needs an `*App`. The eleventh site is the verify bead, which is D6b's (ranger-base-ela93); the residual that a filer added tomorrow is held to none of this is ranger-base-d86f7. docs/notes.d/ranger-base-1kklf.md has the seven mutations |
+| 2026-12-28 | ranger-base-ela93 | D6b implemented, and with it the eleventh `bd.Create` site: `verifyRoundGroups` partitions on (round, scope SET, frozen set) and `fileVerifyBead` puts the group's labels on the bead through `labelsWith`, with `BeadLabels.ScopeSet` — `Scope` sorted and deduped — as the one reading. See the Realized note for why the set is sorted where D4's came pre-sorted from `ReadFreezes`, why the frozen set is still half the key (a freeze armed past D2's refusal is a frozen label `Scope` drops), and why the held-batch line names the scope but the filed line does not. The residual it found is ranger-base-as7x8: `tier:<x>` is read back by a PREFIX rule and a `Route` is a label equality, so `ScopeSet` copies one and all five of D6a's filers do — 1 bead of 4,808 carries such a label. docs/notes.d/ranger-base-ela93.md has the twelve mutations |

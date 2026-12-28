@@ -95,13 +95,16 @@ package posse
 // `*.md` anywhere (a PID under examples/agents/ is markdown whose deny list
 // a process reads), no glob knob, no docs label, no suite-green clause.
 //
-// A FREEZE in force groups the batch as well (ADR 0102 D4): a close carrying
-// a frozen label is batched only with closes carrying the same set, and the
-// verify bead filed for such a group carries those labels — which is what
-// keeps the verifier's finding one hop from a frozen bead instead of two
-// (verifyRoundGroups). verify-after still FILES under a freeze; filing is not
-// spend, and a thaw releases verification that was held rather than
-// verification that was lost.
+// THE SCOPE LABELS a close carries group the batch as well (ADR 0102 D6b): a
+// close is batched only with closes carrying the same set of labels nothing
+// routes on, and the verify bead filed for such a group carries that set —
+// which is what keeps the verifier's finding one hop from a labelled bead
+// instead of two (verifyRoundGroups). D4 is that rule with a freeze in force,
+// which is the case it was written for and is now its subset: a close
+// carrying a frozen label is batched only with closes carrying the same
+// frozen labels, and the bead carries those too. verify-after still FILES
+// under a freeze; filing is not spend, and a thaw releases verification that
+// was held rather than verification that was lost.
 //
 // It is one query per repo per pass and one rule. It is not a workflow
 // engine: the verify bead never holds the close, and nothing here reopens
@@ -912,11 +915,12 @@ func (a *App) verifyAfterRepo(bd Bd, dir string, pol verifyPolicy, out, errw io.
 
 	// One verify bead per pol.Batch closes, in close order, LIKE WITH LIKE:
 	// the pending closes are grouped by the rounds their lineages have
-	// already spent AND by the frozen labels they carry, and the batch loop
+	// already spent AND by the scope labels they carry, and the batch loop
 	// runs inside each group (ADR 0006 §3, amended ranger-base-rffxq; ADR
-	// 0102 D4 — verifyRoundGroups says why the groups are the other half of
-	// the bound, and why a frozen close cannot share a bead with an unfrozen
-	// one). The trailing partial batch of EACH group
+	// 0102 D4 and D6b — verifyRoundGroups says why the groups are the other
+	// half of the bound, why a frozen close cannot share a bead with an
+	// unfrozen one, and why one repository's closes cannot share a bead with
+	// another's). The trailing partial batch of EACH group
 	// is HELD rather than filed short — filing it would make N a ceiling and
 	// reproduce the 1:1 gate under a config key — until its oldest close
 	// reaches pol.MaxAge, which is what keeps a shop that goes quiet
@@ -925,15 +929,15 @@ func (a *App) verifyAfterRepo(bd Bd, dir string, pol verifyPolicy, out, errw io.
 	// zero rounds, so there is exactly one group and every byte of this is
 	// what it was before the grouping existed.
 	filed := 0
-	for _, g := range verifyRoundGroups(cands, pending, chain, pol.Freeze) {
+	for _, g := range verifyRoundGroups(a, cands, pending, chain, pol.Freeze) {
 		for off := 0; off < len(g.Pending); off += pol.Batch {
 			end := off + pol.Batch
 			if end > len(g.Pending) {
 				end = len(g.Pending)
 				age := pol.Now.Sub(*cands[g.Pending[off]].ClosedAt)
 				if age < pol.MaxAge {
-					fmt.Fprintf(out, "~ %-14s %d close(s) held for a verify batch of %d (oldest %s)%s%s\n",
-						AbbrevHome(dir), end-off, pol.Batch, age.Round(time.Minute), verifyRoundNote(g.Round), verifyFrozenNote(g.Frozen))
+					fmt.Fprintf(out, "~ %-14s %d close(s) held for a verify batch of %d (oldest %s)%s%s%s\n",
+						AbbrevHome(dir), end-off, pol.Batch, age.Round(time.Minute), verifyRoundNote(g.Round), verifyScopeNote(g.Scope, g.Frozen), verifyFrozenNote(g.Frozen))
 					break
 				}
 			}
@@ -941,7 +945,7 @@ func (a *App) verifyAfterRepo(bd Bd, dir string, pol verifyPolicy, out, errw io.
 			for _, i := range g.Pending[off:end] {
 				group = append(group, cands[i])
 			}
-			qid, err := a.fileVerifyBead(bd, dir, group, g.Frozen, verifyChainHead(group, chain, pol.ChainMax), rules, already, errw)
+			qid, err := a.fileVerifyBead(bd, dir, group, g.Carry(), verifyChainHead(group, chain, pol.ChainMax), rules, already, errw)
 			if err != nil {
 				fmt.Fprintf(errw, "verify-after: %s: %v\n", verifyIDList(group), err)
 				for _, i := range g.Pending[off:end] {
@@ -1022,34 +1026,119 @@ func (a *App) verifyAlreadyFiled(bd Bd, dir string, is BdIssue, already map[stri
 //     (ranger-base-rffxq) ───────────────────────────────────────────────────
 
 // verifyRoundGroup is one group's worth of pending closes: the indices into
-// `cands` of the closes that agree on both of the things a batch must not
-// mix — the verify rounds their lineages have spent, and the frozen labels
-// they carry — still in close order.
+// `cands` of the closes that agree on all of the things a batch must not
+// mix — the verify rounds their lineages have spent, the scope labels they
+// carry and the frozen labels they carry — still in close order.
 type verifyRoundGroup struct {
 	Round int
+	// Scope is the scope labels EVERY close in this group carries, sorted
+	// (BeadLabels.ScopeSet) — ADR 0102 D6b, which generalises D4's Frozen
+	// below. Nil for a group whose closes carry nothing but routing labels,
+	// which is every group on a shop that labels no bead.
+	Scope []string
 	// Frozen is the frozen labels EVERY close in this group carries, in
 	// ReadFreezes' order (ADR 0102 D4). Nil for the ordinary group, which is
 	// every group on an unfrozen shop.
+	//
+	// It is kept BESIDE Scope rather than read back out of it, and it is
+	// still half the key, because the subset D6b rests on is a property of
+	// how a freeze is ARMED and not an invariant: `posse freeze` refuses a
+	// routing label (D2), so a frozen label is a scope label — but a freeze
+	// file written past that refusal is a frozen label that routes, and then
+	// Scope drops it. verifyafterfreeze_test.go's `vaFrozenByHand` is that
+	// case, on `debt`. Keying on both means D4's promise — a frozen close
+	// shares a bead only with closes under the same freezes — is never
+	// narrowed by D6b, and on every freeze the verb would accept the two
+	// halves say the same thing and the key is the same key.
 	Frozen  []string
 	Pending []int
 }
 
 // Key is the group a close belongs to, as the one string the partition is
 // built on. Rendered rather than compared field by field because a []string
-// is not a map key, and rendered here so the two halves cannot drift: the
-// round and the labels are the whole of what a batch must not mix.
+// is not a map key, and rendered here so the halves cannot drift: the round
+// and the two label sets are the whole of what a batch must not mix.
 //
-// The separator is a comma, and the labels cannot contain one
-// (ValidFreezeLabel is ValidName's answer — freeze.go), so two different
-// label sets cannot render to one key.
+// The FIELD separator is a newline and the within-set separator a comma,
+// which is what keeps two sets from rendering to one key. A freeze label
+// cannot hold either (ValidFreezeLabel is ValidName's answer — freeze.go); a
+// scope label is any label nothing routes, so it is only bd's own
+// normalization that keeps a comma out of one, and the newline is there
+// because `a,b` and `a` + `b` must not collide across the two fields when
+// that normalization is the only promise. The key is a map key and is never
+// printed, so the spelling costs a reader nothing.
 func (g verifyRoundGroup) Key() string {
-	return strconv.Itoa(g.Round) + " " + strings.Join(g.Frozen, ",")
+	return strconv.Itoa(g.Round) + "\n" + strings.Join(g.Scope, ",") + "\n" + strings.Join(g.Frozen, ",")
 }
 
-// verifyRoundGroups splits the pending closes by the two things a batch must
-// not mix: the rounds already counted on their lineages — 0 up to
-// ChainMax-1, since a close AT the bound left as an escalation before this —
-// and the frozen labels they carry. Ascending round order, then group key.
+// Carry is the labels the verify bead filed for this group carries beside
+// its class (fileVerifyBead): the scope set, then any frozen label the scope
+// set does not already hold.
+//
+// Frozen second and not first, so that on every freeze `posse freeze` would
+// accept — where the frozen set is a subset of the scope set — it adds
+// nothing at all and the label list is ScopeSet's sorted one. What it covers
+// is the Frozen field's own case: a freeze armed past the refusal, on a label
+// that routes, which Scope drops and D4 still has to put on the bead.
+// Deduping is labelsWith's, which is where every other filer's is.
+func (g verifyRoundGroup) Carry() []string {
+	return append(append([]string(nil), g.Scope...), g.Frozen...)
+}
+
+// verifyRoundGroups splits the pending closes by the things a batch must not
+// mix: the rounds already counted on their lineages — 0 up to ChainMax-1,
+// since a close AT the bound left as an escalation before this — and the
+// SCOPE labels they carry, beside the frozen labels D4 keyed on (which the
+// scope set holds too, on every freeze `posse freeze` would accept: the
+// Frozen field says where that stops being true). Ascending round order,
+// then group key.
+//
+// ─── the scope half (ADR 0102 D6b, ranger-base-ela93) ───
+//
+// D4 below partitions on the frozen labels a close carries and puts them on
+// the bead it files. D6b is that rule with the predicate widened by one step:
+// the key is the close's SCOPE labels — every label on it that no registered
+// arm names (BeadLabels.ScopeSet, ADR 0103 D2) — and the verify bead carries
+// them whether or not a freeze is in force at all.
+//
+// THE REASON IS THE SAME CHAIN, READ ONE DAY EARLIER. A verify bead filed
+// before a freeze is armed carries no repo label, so when the freeze goes on
+// D3 freezes that bead through its closes — one hop, which is a measurement —
+// but the FINDING filed from it is two hops from the only labelled bead in
+// the lineage and leaks. That is ADR 0102's Context exactly, and the arming
+// judgment the Consequences still calls a judgment exists only to cover it.
+// MEASURED 2026-12-26 (ADR 0102 D6): 6 of the 12 open beads carrying no repo
+// label were verify beads, hours after every live bead had been labelled by
+// hand — because this filer is the one that files while nobody is watching.
+//
+// So the two halves are one rule and D4 is its special case: a shop with no
+// freeze and no repo labels gets the single group it always got, a shop that
+// labels its beads gets one verify bead per repository, and a shop that then
+// arms a freeze on one of those labels gets the split D4 asked for without
+// any of its closes moving between groups.
+//
+// WHAT IT COSTS IS A ROSTER WALK PER LABEL PER PENDING CLOSE: freezeRoutes
+// loads every PID and reads three config keys for each label it is asked
+// about, and ScopeSet asks it once per label. There is NO MEMO, and the one
+// written here was removed rather than kept: keying it needs the close's
+// label list as a string, which is a bead's labels read outside this type's
+// methods and is what ADR 0103 D3(a)'s pin refuses — and `Display` would key
+// it on a rendering that two different lists can share, which is a wrong
+// answer traded for file reads nobody has measured as a cost. ASSUMED rather
+// than measured, which is why it is written as the reason and not as a
+// number: this shop's roster is a dozen PIDs, so the walk is a dozen small
+// reads per label — no bd call, and nothing inside the launcher lock that was
+// not already there. If it ever becomes a cost, the memo belongs behind the
+// type and not in front of it.
+//
+// THE RESIDUAL IS A LABEL posse READS BY PREFIX, named here rather than
+// hidden: `tier:<x>` is read back by BeadTier (dispatch.go) and a prefix
+// rule cannot be a Route, which compares labels whole — so ScopeSet copies
+// one, and a close labelled `tier:fast` files a verify bead the dispatcher
+// then hires at that tier. It is D6a's gap and not D6b's (all five of D6a's
+// copying filers have it), but this is the filer that has it most often, so
+// it is filed as ranger-base-as7x8 and said here. MEASURED 2026-12-28 over
+// this box's store: 1 bead of 4,808 carries such a label.
 //
 // ─── the frozen half (ADR 0102 D4, ranger-base-wpiwa) ───
 //
@@ -1125,11 +1214,15 @@ func (g verifyRoundGroup) Key() string {
 //
 // When the bound is off nothing has counted a round, so there is one group
 // and the filing is byte for byte what it was before this existed.
-func verifyRoundGroups(cands []BdIssue, pending []int, chain map[string][]verifyChainHop, fs *FreezeScope) []verifyRoundGroup {
+func verifyRoundGroups(a *App, cands []BdIssue, pending []int, chain map[string][]verifyChainHop, fs *FreezeScope) []verifyRoundGroup {
 	byKey := map[string]*verifyRoundGroup{}
 	var keys []string
 	for _, i := range pending {
-		g := verifyRoundGroup{Round: len(chain[cands[i].ID]), Frozen: fs.FrozenLabels(cands[i].Labels)}
+		g := verifyRoundGroup{
+			Round:  len(chain[cands[i].ID]),
+			Scope:  cands[i].Labels.ScopeSet(a),
+			Frozen: fs.FrozenLabels(cands[i].Labels),
+		}
 		k := g.Key()
 		if _, seen := byKey[k]; !seen {
 			byKey[k] = &g
@@ -1138,10 +1231,11 @@ func verifyRoundGroups(cands []BdIssue, pending []int, chain map[string][]verify
 		byKey[k].Pending = append(byKey[k].Pending, i)
 	}
 	// Ascending round first, so the ordinary first-round filing still goes
-	// out before any deeper one; then the key, which orders the frozen groups
-	// among themselves and puts the UNFROZEN group of a round first (an empty
-	// join sorts before any label). Sorted rather than first-seen so that two
-	// passes over the same closes file in the same order.
+	// out before any deeper one; then the key, which orders the scoped and
+	// frozen groups among themselves and puts the UNSCOPED, UNFROZEN group of
+	// a round first (two empty joins sort before any label). Sorted rather
+	// than first-seen so that two passes over the same closes file in the
+	// same order.
 	sort.Slice(keys, func(x, y int) bool {
 		gx, gy := byKey[keys[x]], byKey[keys[y]]
 		if gx.Round != gy.Round {
@@ -1154,6 +1248,32 @@ func verifyRoundGroups(cands []BdIssue, pending []int, chain map[string][]verify
 		out = append(out, *byKey[k])
 	}
 	return out
+}
+
+// verifyScopeNote says which SCOPE a group of closes is, for the same hold
+// line, and it exists for the same reason one key further out (ADR 0102 D6b):
+// one beads store serves several repositories — ADR 0102's own incident had
+// 173 in-scope beads in one store and one Dir — so with D6b each repository's
+// tail holds as its own partial batch, and without this note the pass prints
+// the same line once per repository with nothing saying which is which.
+//
+// It names only the scope labels the frozen clause does NOT already name, so
+// a group whose scope set is exactly its frozen set reads exactly as it read
+// before D6b: on every freeze `posse freeze` would accept, the frozen set is
+// a subset of the scope set, so the residue is the labels the stop does not
+// cover and the two clauses never say one label twice. "" when the residue is
+// empty, which is every group on a shop that labels no bead.
+func verifyScopeNote(scope, frozen []string) string {
+	var rest []string
+	for _, l := range scope {
+		if !hasLabel(frozen, l) {
+			rest = append(rest, l)
+		}
+	}
+	if len(rest) == 0 {
+		return ""
+	}
+	return ", each scoped to " + strings.Join(rest, ", ")
 }
 
 // verifyFrozenNote says which freeze a group of closes is under, for the line
@@ -1623,11 +1743,12 @@ func verifyChainHead(group []BdIssue, chain map[string][]verifyChainHop, max int
 // edges are the write that may not land at all (verifyMarkerPrefix), and
 // with N of them the walk that fails to terminate has N chances to start.
 //
-// `frozen` is the frozen labels every close in the group carries, which the
-// filed bead carries too (ADR 0102 D4, and verifyRoundGroups for why the
-// label and not merely the inherited freeze). It is EVERY close's, which the
-// grouping guarantees, so there is no choice to make here and none is made.
-func (a *App) fileVerifyBead(bd Bd, dir string, group []BdIssue, frozen []string, head string, rules map[string]string, already map[string]bool, errw io.Writer) (string, error) {
+// `carry` is the labels every close in the group shares beside its class —
+// its scope labels, and its frozen labels (verifyRoundGroup.Carry; ADR 0102
+// D6b and D4, and verifyRoundGroups for why the label and not merely the
+// inherited freeze). It is EVERY close's, which the grouping guarantees, so
+// there is no choice to make here and none is made.
+func (a *App) fileVerifyBead(bd Bd, dir string, group []BdIssue, carry []string, head string, rules map[string]string, already map[string]bool, errw io.Writer) (string, error) {
 	title, desc := verifyGroupTitle(group), head+a.verifyGroupDescription(dir, group, rules)
 	// The cheap half of the visibility guard (rangerhq-hrz): this bead is
 	// built out of OTHER beads' titles and descriptions, so it inherits
@@ -1649,17 +1770,15 @@ func (a *App) fileVerifyBead(bd Bd, dir string, group []BdIssue, frozen []string
 		}
 	}
 	labels, beadType := verifyClassFields(class)
-	// The freeze labels, appended AFTER the class fields so the ordinary
-	// filing's label list is unchanged (ADR 0102 D4). Deduped against what is
-	// already there rather than trusted not to collide: D2 keeps a freeze
-	// label off every PID, which is not the same promise as keeping it off
-	// `qa` and `debt`, and a bead carrying one label twice is a bd write
-	// nobody wants to debug.
-	for _, l := range frozen {
-		if !hasLabel(labels, l) {
-			labels = append(labels, l)
-		}
-	}
+	// The group's own labels, appended AFTER the class fields so the ordinary
+	// filing's label list is unchanged in front of them (ADR 0102 D4, D6b) —
+	// through labelsWith, which is the one filing-side composition every D6a
+	// site reads (labelroute.go) and which dedupes against what is already
+	// there rather than trusting it not to collide. D2 keeps a freeze label
+	// off every PID and the registry keeps a scope label out of it, which is
+	// not the same promise as keeping either off `qa` and `debt`, and a bead
+	// carrying one label twice is a bd write nobody wants to debug.
+	labels = labelsWith(labels, carry...)
 	qid, err := bd.Create(dir, BdNew{
 		Title:       title,
 		Description: desc,

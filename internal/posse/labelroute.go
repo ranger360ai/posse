@@ -193,6 +193,45 @@ func (bl BeadLabels) Scope(a *App) []string {
 	return out
 }
 
+// ScopeSet is Scope as a SET: the same labels, sorted and deduped. It is
+// D6b's partition key and the labels the bead filed for that partition
+// carries (verifyRoundGroups, fileVerifyBead), and the ORDER is the whole of
+// why it is a second method rather than a sort at the one call site.
+//
+// A GROUP IS A SET AND A BEAD'S LABEL ORDER IS NOT ONE. verify-after batches
+// closes that agree on their scope labels, so two closes carrying `posse` and
+// `frozen-upstream` in opposite orders are one group — or they are two verify
+// beads where the shop meant one, decided by whichever order bd happened to
+// list. FrozenLabels makes that argument one level down and answers it by
+// walking a sorted source (ReadFreezes) instead of the bead; here the source
+// IS the bead, so the sort is explicit. The two orders therefore agree on the
+// frozen subset, which is what lets ADR 0102 D4's arms read unchanged across
+// D6b: ReadFreezes is sorted by label too.
+//
+// Scope itself keeps the bead's own order and is deliberately not changed.
+// Its four callers (D6a) each copy onto ONE bead they file, where there is no
+// set for two readings to disagree about, and reordering their label lists
+// would be a change to a landed filing for no reason at all.
+//
+// Deduped because a set is, and because the key is a rendering: a bead
+// carrying one label twice would otherwise key a group of its own and batch
+// with nothing. labelsWith dedupes the bead's labels regardless, so this is
+// the key's half of the same promise and not a second one.
+func (bl BeadLabels) ScopeSet(a *App) []string {
+	out := bl.Scope(a)
+	if len(out) < 2 {
+		return out
+	}
+	sort.Strings(out)
+	kept := out[:1]
+	for _, l := range out[1:] {
+		if l != kept[len(kept)-1] {
+			kept = append(kept, l)
+		}
+	}
+	return kept
+}
+
 // RepoLabel is the OTHER half of D6a, for the filers that have no source
 // bead to copy from: the repo label of the directory whose state they report
 // (ADR 0102 D6/D6a, bead ranger-base-1kklf). ci-watch, landed health, landed

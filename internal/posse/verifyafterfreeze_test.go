@@ -350,6 +350,12 @@ func TestVerifyAfterUnderAFreezeNoCloseCarriesFilesWhatItAlwaysDid(t *testing.T)
 //
 // A nil scope and a scope over a freeze no close carries must both give the
 // single group the function gave before D4 existed.
+//
+// The `*App` it takes is D6b's (ranger-base-ela93): the THIRD key is the
+// close's scope labels, read off the roster and config live. Every close here
+// carries `code`, which is a static Route, so each has an empty scope set and
+// this arm reads what it read before D6b — which is the claim, not an
+// accident. The scope key's own arms are verifyafterscope_test.go.
 func TestVerifyRoundGroupsPartitionsByRoundAndFrozenSet(t *testing.T) {
 	t.Parallel()
 	a := NewAppAt(t.TempDir())
@@ -400,7 +406,7 @@ func TestVerifyRoundGroupsPartitionsByRoundAndFrozenSet(t *testing.T) {
 		{9, "", "p-r9"},
 		{10, "", "p-r10"}, // and not before round 9, which the key alone would do
 	}
-	got := verifyRoundGroups(cands, pending, chain, scope)
+	got := verifyRoundGroups(a, cands, pending, chain, scope)
 	if len(got) != len(want) {
 		t.Fatalf("got %d groups, want %d: %s", len(got), len(want), vaGroupDump(cands, got))
 	}
@@ -429,7 +435,7 @@ func TestVerifyRoundGroupsPartitionsByRoundAndFrozenSet(t *testing.T) {
 			return NewFreezeScope(elsewhere, Bd{})
 		}(),
 	} {
-		gs := verifyRoundGroups(plain, []int{0, 1}, map[string][]verifyChainHop{}, fs)
+		gs := verifyRoundGroups(a, plain, []int{0, 1}, map[string][]verifyChainHop{}, fs)
 		if len(gs) != 1 || len(gs[0].Pending) != 2 || len(gs[0].Frozen) != 0 {
 			t.Errorf("%s must give one unfrozen group of both closes, got %s", name, vaGroupDump(plain, gs))
 		}
