@@ -12,6 +12,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-w1fvh](ranger-base-w1fvh.md) — Two pins that were wrong about what they measure (ranger-base-w1fvh) — 2026-12-28
 - [ranger-base-sj78i](ranger-base-sj78i.md) — codex's memories db, carved read-only only when present (ranger-base-sj78i) — 2026-12-28
 - [ranger-base-qywy1](ranger-base-qywy1.md) — The relaunch's unlink destroys the seat too, and a failed destroy refuses (ranger-base-qywy1) — 2026-12-28
+- [ranger-base-pk9pd](ranger-base-pk9pd.md) — The reopen census reads each revision's delta, not its content (ranger-base-pk9pd) — 2026-12-28
 - [ranger-base-mwdaq](ranger-base-mwdaq.md) — codex's memories db: a non-regular name refuses the render (ranger-base-mwdaq) — 2026-12-28
 - [ranger-base-ldpxm](ranger-base-ldpxm.md) — ranger-base-ldpxm — the state-dir pin's retirement marker let a re-assertion through — 2026-12-28
 - [ranger-base-jwue1](ranger-base-jwue1.md) — The type becomes the boundary: ADR 0103 D3's pin, and the thirty-one gradings that hold it (ranger-base-jwue1) — 2026-12-28

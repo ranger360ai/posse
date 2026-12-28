@@ -242,8 +242,9 @@ func addScore(a, b Score) Score {
 // ReopensFromGit counts closed→not-closed transitions per issue id across
 // the git history of the census JSONL bd actually reads for dir — the
 // redirect target's when .beads/redirect names one, dir's own otherwise.
-// Returns nil when there is no git or no history — callers treat that as
-// "unknown", not zero.
+// Returns nil when there is no git, no history, or a history this process
+// could not finish reading — callers treat all three as "unknown", not
+// zero, and ScoreIssues keys ReposWithHistory on exactly this nil.
 //
 // The redirect hop is beadsHome's (beadloss.go), and for the same reason:
 // under ADR 0012 D3-C the one `beads:` entry tracks no jsonl at all, so
@@ -252,45 +253,149 @@ func addScore(a, b Score) Score {
 // unknown rather than a lie, but closed-no-reopen is a crew metric and it
 // stops being measurable at cut-over.
 //
-// Both commands run from inside the resolved .beads directory, so no repo
-// root has to be derived from the redirect target — `git -C` finds
-// whichever checkout the directory belongs to. A `log` pathspec is
-// cwd-relative already; `git show <rev>:<path>` is repo-root-relative
-// unless the path begins with "./", which is what makes the blob read
-// follow the same cwd (gitrevisions, "<rev>:./<path>").
+// git runs from inside the resolved .beads directory, so no repo root has
+// to be derived from the redirect target — `git -C` finds whichever
+// checkout the directory belongs to, and a `log` pathspec is cwd-relative
+// already.
+//
+// IT READS EACH REVISION'S DELTA AND NOT ITS CONTENT (ranger-base-pk9pd).
+// The loop this replaced ran `git show <sha>:./issues.jsonl` per revision
+// through `.Output()` and then strings.Split over the result: 2,286
+// revisions of a 41.2 MB census, so 94.2 GB read and re-parsed per `posse
+// scorecard`, with the whole blob and a whole string copy of it live at
+// every step. The diffs answer the same question, which is what
+// removedBeads now does for the same reason and through the same reader
+// (gitBeadLines, beadloss.go); this is ranger-base-3ywg2's defect off the
+// dispatch path.
+//
+// What the walk holds is the running status map, which IS the algorithm's
+// state and is bounded by the number of BEADS, plus one commit's changed
+// lines beside it, which is at worst that same number again. Neither grows
+// with the 2,286 revisions, and that is the whole of the fix.
+//
+// MEASURED 2026-12-28 on the crew box, both walks over this instance's own
+// census, which is the history that produced the bead:
+//
+//	                  wall     heap from OS   peak RSS   allocated   reopens
+//	per-revision     570.1s        290.8 MB   262.1 MB    219.2 GB         7
+//	streamed          80.6s         11.4 MB    24.9 MB     1.76 MB         7
+//
+// 7.1x the wall, 25.5x the heap and 124,000x the churn, for the SAME seven
+// reopens over the same seven ids — which is also the equivalence argument
+// below, checked against a real 2,286-revision history with real merges in
+// it rather than against a fixture.
+//
+// Note which way round this census's bulk sits, because it is the opposite
+// of what the bead-loss walk's fixture assumes: 41.2 MB over 4,835 LINES is
+// ~8.5 KB a line, so the store is long records and not many of them. That
+// is why the running map is cheap here and why the thing worth not holding
+// is the line.
+//
+// Equivalence with the content walk, for the record: only a line that
+// CHANGED can carry a transition — an id whose line is untouched has the
+// same status in both revisions — and a changed line is exactly a `-`/`+`
+// pair in the diff, so comparing a commit's `+` lines against the running
+// map counts what comparing two whole revisions counted. A `-` with no `+`
+// for that id is the line LEAVING the file, which the content walk saw as
+// the id dropping out of its map; without that arm a bead deleted while
+// closed and re-filed open later would score a reopen the content walk
+// never scored.
+//
+// Two shapes the census does not have are not equivalent, and both are
+// bd-export bugs rather than reopen counts. An id on two lines of one
+// revision: the content walk took the file's last such line, this takes the
+// commit's last such `+` line, which differs only if the other copy went
+// unchanged in that commit. And a commit that deletes the census outright:
+// the content walk's `git show` failed and it silently kept the previous
+// revision's map, where this empties it, which is what the file says.
+//
+// Ordering is `--reverse` over git's own output, as it was. For a linear
+// history that is parent before child and the delta chain reconstructs every
+// revision exactly; a branchy one was already approximate here, because the
+// content walk chained whatever two shas git printed next to each other as
+// though they were parent and child. `--diff-merges=first-parent` is what
+// keeps a merge's net change in the walk at all (rangerhq-boco), and the
+// running map having already applied the side branch's own commits is what
+// keeps it from counting that change a second time.
 func ReopensFromGit(dir string) map[string]int {
-	home := beadsHome(dir)
-	revs, err := gitBead(home, "log", "--format=%H", "--reverse", "--", beadsJSONL)
-	if err != nil {
-		return nil
-	}
-	shas := strings.Fields(string(revs))
-	if len(shas) < 2 {
-		return nil
-	}
 	out := map[string]int{}
 	prev := map[string]string{}
-	for _, sha := range shas {
-		blob, err := gitBead(home, "show", sha+":./"+beadsJSONL)
-		if err != nil {
-			continue
-		}
-		cur := map[string]string{}
-		for _, ln := range strings.Split(string(blob), "\n") {
-			var rec struct {
-				ID     string `json:"id"`
-				Status string `json:"status"`
-			}
-			if json.Unmarshal([]byte(ln), &rec) == nil && rec.ID != "" {
-				cur[rec.ID] = rec.Status
-			}
-		}
-		for id, st := range cur {
+	// One commit's changed lines, resolved at its end: plus is id→status
+	// for the lines the commit WROTE, last one winning as the content
+	// walk's last line did; minus is the ids whose lines it dropped.
+	// Cleared rather than reallocated, which keeps the capacity for the
+	// commit that is the whole projection — the one that creates the file,
+	// and any sync that restamps every line. MEASURED, an ordinary sync
+	// commit here changes a handful of lines and not the projection, which
+	// is why the streamed walk's whole churn over 2,286 revisions is 1.76 MB.
+	plus := map[string]string{}
+	minus := map[string]bool{}
+	commits := 0
+	flush := func() {
+		for id, st := range plus {
 			if prev[id] == "closed" && st != "closed" {
 				out[id]++
 			}
+			prev[id] = st
 		}
-		prev = cur
+		for id := range minus {
+			if _, rewritten := plus[id]; !rewritten {
+				delete(prev, id)
+			}
+		}
+		clear(plus)
+		clear(minus)
+	}
+	run, scan := gitBeadLines(beadsHome(dir), func(line []byte) bool {
+		if len(line) > 0 && line[0] == 0 {
+			flush() // the commit that just ended, before this one begins
+			commits++
+			return true
+		}
+		// One JSON object per line, so a census line is exactly "-{…}" or
+		// "+{…}". Requiring the brace is also what keeps the diff's own
+		// `---`/`+++` headers out of the count.
+		if len(line) < 2 || line[1] != '{' {
+			return true
+		}
+		add := line[0] == '+'
+		if !add && line[0] != '-' {
+			return true
+		}
+		var rec struct {
+			ID     string `json:"id"`
+			Status string `json:"status"`
+		}
+		// json.Unmarshal COPIES into rec's strings, which is what makes
+		// keeping them legal: line is the scanner's buffer and the next
+		// line overwrites it.
+		if json.Unmarshal(line[1:], &rec) != nil || rec.ID == "" {
+			return true
+		}
+		if add {
+			plus[rec.ID] = rec.Status
+		} else {
+			minus[rec.ID] = true
+		}
+		return true
+	}, "log", "--format=%x00%H", "--reverse", "-p",
+		"--diff-merges=first-parent", "--no-renames", "--", beadsJSONL)
+	if run != nil {
+		return nil // not a checkout, or git has never seen this jsonl
+	}
+	// A line over the scanner's cap ends the walk mid-history, so what is in
+	// `out` is a fragment of the census rather than the census. There is no
+	// error channel on this function and a partial count would render as a
+	// whole one, so it goes back as the "?" it really is.
+	if scan != nil {
+		return nil
+	}
+	flush() // the last commit, which no header follows
+	if commits < 2 {
+		// Fewer than two revisions is nothing to compare, and a caller must
+		// not read that as "no reopens" — the guard the per-revision sha
+		// list carried as `len(shas) < 2`.
+		return nil
 	}
 	return out
 }

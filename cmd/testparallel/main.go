@@ -292,6 +292,9 @@ func main() {
 		// phase's own bookkeeping would be inside it
 		// (ranger-base-3ywg2).
 		"TestQABeadLossStreamChild": "child of a cross-process test; its line is a heap reading",
+		// And the same for the reopen census's child, for the same two
+		// reasons (ranger-base-pk9pd).
+		"TestQAScorecardReopenStreamChild": "child of a cross-process test; its line is a heap reading",
 		// Tests that assert on flock ACQUISITION. Two of them side by side
 		// read a released lock as still held, on lock files that are per
 		// test — 3-6 failures in 60 at -parallel 8 over launchlock_test.go
