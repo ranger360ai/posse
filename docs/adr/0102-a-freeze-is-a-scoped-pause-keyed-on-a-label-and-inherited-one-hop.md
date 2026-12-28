@@ -342,6 +342,53 @@ internal/posse (eleven, in eight files) stamps only its own class label.
   state they report: ci-watch, landed health, landed file and wall-watch.
   That label is the directory's base name, with D6's `-repo` rule applied
   by the same predicate.
+
+  *Amended 2026-12-28 (ranger-base-wfd25): "a label `posse freeze` would
+  accept" is BOTH of that verb's refusals, and the copy set ran only one of
+  them.* `posse freeze` refuses on two counts, in this order: the label is not
+  a name token (`ValidFreezeLabel` — the label becomes a path element), and
+  something routes it (`freezeRoutes`). `BeadLabels.Scope` asked only the
+  second, so a label bd accepts and the verb does not came back as scope.
+  `RepoLabel`, D6a's other half, has asked both since it landed — which is the
+  disagreement: one half of one decision said a path-shaped name is no label
+  and the other copied it.
+
+  MEASURED 2026-12-28 over this box's store, 4,816 beads and 59 distinct
+  labels: six labels fail the token check and five of those are live scope
+  spellings. bd accepts a label holding a SPACE, and `-l "code debt"` is how
+  one is filed. The harm is D6c's, because D6c renders a scope label as a
+  literal `-l <label>` into a `bd create` a persona is told to type: a seat
+  reading `-l code debt` files a bead labelled `code` — the developer lane —
+  with a stray positional `debt` and no repo label at all. That is D6's own
+  leak arriving through the text that teaches the rule, and the richer reading
+  is the same one: the label comes from a store any seat can write, and the
+  work prompt is posse's trusted framing.
+
+  Such a label is DROPPED and not quoted. Quoting would keep a label no freeze
+  can be armed on, which is no scope however the argv spells it, and dropping
+  is what `RepoLabel` already answers for a repository whose directory name is
+  not a token. The predicate is spelled once now (`freezeAccepts`,
+  `internal/posse/freeze.go`), and `WriteFreeze` still spells its two refusals
+  itself because each prints a different reason — the agreement between the
+  verb and the predicate is held by a test rather than by a comment. One
+  divergence is deliberate and pinned: the verb trims its argument, the
+  predicate does not, because every caller has trimmed and a predicate that
+  trimmed would call `"  posse  "` acceptable when that is not the string a
+  filer would copy. `docs/notes.d/ranger-base-wfd25.md` has the eight
+  mutations.
+
+  Residual, named here because the measurement found it: a repository whose
+  directory name is not a name token had no repo-label spelling at all under
+  D6 — the `-repo` suffix cannot fix a bad character, so both spellings are
+  refused, `RepoLabel` answers `""`, and as of this amendment `Scope` drops a
+  hand-filed one as well. Its beads therefore carried nothing `posse freeze`
+  can be armed on and its seats were taught no repo label. One such label is
+  live on this box's store today. What spelling such a repository gets was
+  D6's to decide and not this bead's: it was filed as ranger-base-17ajg and
+  **D6d answers it** — the name is folded to a token first and D6's routing
+  rule then runs on the fold. D6d is a derivation from a DIRECTORY name, so
+  it does not reach a label filed by hand: a hand-filed non-token label is
+  still no scope, which is this amendment's rule and stands.
 - **D6b — verify-after groups by scope set, not by frozen set.** D4
   partitions closes by the frozen labels they carry. Here the partition
   key is the scope labels, and the verify bead carries them whether or not
@@ -574,3 +621,4 @@ gate. The labels it leaves are ordinary labels. It holds no state hostage.
 | 2026-12-28 | ranger-base-egech | D6c implemented, which is the twelfth filer and the first that is a person: `scopeFlags` in `internal/posse/dispatch.go` renders `BeadLabels.Scope`'s answer as the `-l` flags the SPIKE, ASK and HANDOFF rungs teach, carried from `promptContext` on `PromptContext.Scope`. See the Realized note for why the flags land after the last `-l` each rung already spells rather than at the end of the line, why it is `Scope` and not `ScopeSet` where D6b took the sort, and why the dedupe comes from `labelsWith` with a nil base. It inherits ranger-base-as7x8 as a sixth consumer — a bead carrying `tier:<x>` has that prefix taught as a flag too — and the prompt is the one copy of the rule a seat in another repository can read at all, since those seats read their own AGENTS.md and never posse's. docs/notes.d/ranger-base-egech.md has the seven mutations |
 | 2026-12-28 | ranger-base-d86f7 | D6a's residual closed — a filer added TOMORROW is held to the composition: `internal/treepins/bdnewlabels_qa_test.go` grades every `BdNew` composite literal in this module's non-test Go against four clauses (it has a `Labels:` field; the value is a DIRECT `labelsWith` call; the call carries at least one scope argument; and outside package `posse` the literal is itself the finding, `labelsWith` being unexported). Parse-only and build-constraint-blind, so a filer in a `_darwin.go` file or behind a `//go:build` arm is read on any box, and the file set is discovered, which puts it inside `make treepins-check` with nothing to register (ADR 0098). Two things worth naming. Clause (3) exists because `labelsWith(labelsOf(MyLabel))` returns exactly what the defect returns, so a pin reading the callee alone would wave the defect through under its own name. And `fileVerifyBead` now spells the call IN the literal rather than composing into a local three lines above it — one line in `internal/posse/verifyafter.go` — because the census that can read the local needs a dataflow walk with a residual, and the census that cannot needs an exemption naming that one function, which moves the drift instead of removing it (ADR 0098 D4). docs/notes.d/ranger-base-d86f7.md has the ten mutations |
 | 2026-12-28 | ranger-base-17ajg | D6d added: a repository directory name that is no label token (`my.repo`) had no spelling under D6, because `-repo` answers only the routing refusal. Such a name is now folded first (each run of non-token characters becomes one `-`, then `-` is trimmed from both ends), and D6's routing rule runs on the fold. A token name is unchanged. A fold collision over-holds and never leaks. A config alias is rejected and kept as the exit hatch. Implementation is the `-l code` bead named in ranger-base-17ajg's closing comment |
+| 2026-12-28 | ranger-base-wfd25 | D6a amended — "a label `posse freeze` would accept" is BOTH of that verb's refusals, and `BeadLabels.Scope` ran only the routing one: `freezeAccepts` in `internal/posse/freeze.go` spells the token check and the routing check once, in `WriteFreeze`'s order, and `Scope` and `RepoLabel` — D6a's two halves, which until now disagreed about whether a path-shaped name is a label — both read it. MEASURED over this box's store (4,816 beads, 59 labels): six labels fail the token check, five of them live scope spellings, because bd accepts a label holding a SPACE. The harm was D6c's, since a scope label is rendered as a literal `-l <label>` into a `bd create` a persona types: `-l code debt` files a bead labelled `code` with a stray positional and no repo label, which is D6's leak arriving through the text that teaches the rule. Dropped and not quoted — a label no freeze can be armed on is no scope whatever the argv does with it. Three things worth naming. The agreement between the predicate and the verb is held by a test, because `WriteFreeze` still spells its two refusals itself (each prints a different reason), and the one deliberate divergence — the verb trims, the predicate does not — is pinned rather than left silent. The prefix arm (ranger-base-as7x8) keeps one of its two reasons: `Scope` no longer reaches it for `tier:`, whose ':' the token check refuses first, so its pin moved down to `freezeRoutes` itself, where a prefix spelled in freeze-able characters would still be the only thing that caught it. And the measurement found D6's residual, filed as ranger-base-17ajg and answered by D6d in the row above: a repository whose directory name is not a token had no spelling under D6 at all, because `-repo` cannot fix a bad character. docs/notes.d/ranger-base-wfd25.md has the eight mutations |

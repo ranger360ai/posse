@@ -936,6 +936,42 @@ func TestWorkPromptFilingRungsCarryTheBeadsRepoLabel(t *testing.T) {
 	}
 }
 
+// End to end for ranger-base-wfd25: the label the ladder MUST NOT teach.
+//
+// The arm above proves a ROUTING label is not copied; this one proves the
+// other half of `posse freeze`'s refusal is applied too. `code debt` is a
+// live spelling on this box's store (bd accepts a label holding a space), and
+// rendered as ` -l ` + label it teaches `-l code debt` — a `bd create` that
+// files into the developer lane with a stray positional, carrying no repo
+// label. Asserted through promptContext rather than on EscalationLadder
+// alone, because the defect was never in the renderer: it was in what the
+// bead handed it.
+func TestWorkPromptTeachesNoFlagForALabelAFreezeCannotHold(t *testing.T) {
+	t.Parallel()
+	b, _ := newTestBackend(t)
+	bd := Bd{Bin: fakeBinFor(t, "bd")}
+	repo := t.TempDir()
+
+	is := RepoIssue{BdIssue: BdIssue{ID: "b-1", Title: "t", Labels: []string{"code debt", "posse"}}, Dir: repo}
+	ctx := b.App.promptContext(bd, is, "claude", "standard", "", nil, LaunchShare{})
+	if strings.Join(ctx.Scope, ",") != "posse" {
+		t.Fatalf("scope keeps only the labels a freeze can be armed on: %v", ctx.Scope)
+	}
+	p := workPrompt(is, ctx)
+	if strings.Contains(p, "-l code debt") {
+		t.Errorf("the prompt taught a flag a seat cannot type as shown:\n%s", p)
+	}
+	if !strings.Contains(p, "`bd create \"<title>\" -l <their label> -l posse --deps discovered-from:b-1`") {
+		t.Errorf("…and still teaches the repo label:\n%s", p)
+	}
+	// The head PRINTS it, exactly as it prints a routing label: what the bead
+	// carries is the bead's business, and D6c decides only what is taught as
+	// an argv.
+	if !strings.Contains(p, "labels: code debt, posse") {
+		t.Errorf("the head still prints the bead's own labels:\n%s", p)
+	}
+}
+
 // End to end: a bug-typed bead's assembled work prompt carries `-t bug` in
 // its SPIKE and ASK rungs, proving the class travels from the bead through
 // workPrompt/BeadClass into the rendered ladder, not just through

@@ -194,6 +194,27 @@ func (bl BeadLabels) Display() string { return strings.Join(bl, ", ") }
 // share's class. A second derivation is a second answer, and this one would
 // disagree in exactly the cases the inversion was written for.
 //
+// IT IS THE COMPLEMENT OF THE WHOLE REFUSAL AND NOT OF HALF OF IT
+// (ranger-base-wfd25). `posse freeze` refuses on two counts — the label is
+// not a token, and something routes it — and this ran only the second until
+// freezeAccepts existed, so a label bd accepts and the verb does not came
+// back as scope. The live spellings are labels holding a SPACE, five of them
+// on this box's store, and `bd create -l "code debt"` is where they come
+// from: Scope handed one to D6c's `scopeFlags`, which renders a scope label
+// as a literal ` -l ` + label into the `bd create` the work prompt's SPIKE,
+// ASK and HANDOFF rungs teach, and a seat typing `-l code debt` as shown
+// files a bead labelled `code` with a stray positional `debt`. That is a
+// misroute into the developer lane and a bead carrying no repo label, which
+// is the leak D6 exists to close.
+//
+// A LABEL THAT FAILS THE TOKEN CHECK IS DROPPED AND NOT QUOTED, because
+// quoting would preserve a label no freeze can be armed on: `posse freeze`
+// stores the label as a path element and refuses every spelling that is not
+// a name token (ValidFreezeLabel), so such a label is no scope whatever the
+// argv does with it. Dropping is also what RepoLabel already answers for a
+// repository whose directory name is not a token — it returns "" rather than
+// a label it cannot stand behind — so the two halves of D6a now agree.
+//
 // Its consumer is ranger-base-1kklf, which waits on D3's pin.
 func (bl BeadLabels) Scope(a *App) []string {
 	var out []string
@@ -201,7 +222,7 @@ func (bl BeadLabels) Scope(a *App) []string {
 		if l = strings.TrimSpace(l); l == "" {
 			continue
 		}
-		if freezeRoutes(a, l) == "" {
+		if freezeAccepts(a, l) {
 			out = append(out, l)
 		}
 	}
@@ -284,15 +305,23 @@ func (bl BeadLabels) ScopeSet(a *App) []string {
 //   - `<base>-repo` routes as well. Then both spellings are refused and
 //     copying either would move the bead to another lane, which is the
 //     misroute this whole predicate exists to prevent.
+//
+// BOTH CASES ARE ONE PREDICATE ASKED TWICE as of ranger-base-wfd25
+// (freezeAccepts), where this used to spell the token check as an early
+// return above a routing check asked twice. The answer is the same for every
+// input and the sentence above is why: appending `-repo` adds only
+// characters ValidName allows, and at the END, so it can fix neither an
+// empty base, nor a bad first character, nor a bad character anywhere — a
+// base the token check refuses has a suffixed form it refuses too. What the
+// change buys is that this and `Scope` — D6a's two halves — now read one
+// spelling of "a label `posse freeze` would accept", which is the disagreement
+// wfd25 was filed about.
 func RepoLabel(a *App, dir string) string {
 	base := filepath.Base(repoRootOfTree(dir))
-	if !ValidFreezeLabel(base) {
-		return ""
-	}
-	if freezeRoutes(a, base) == "" {
+	if freezeAccepts(a, base) {
 		return base
 	}
-	if suffixed := base + repoLabelSuffix; freezeRoutes(a, suffixed) == "" {
+	if suffixed := base + repoLabelSuffix; freezeAccepts(a, suffixed) {
 		return suffixed
 	}
 	return ""

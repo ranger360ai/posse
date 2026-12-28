@@ -137,10 +137,16 @@ func ValidFreezeLabel(label string) bool { return ValidName(label) }
 // FOR `tier:` ITSELF WriteFreeze NEVER REACHES THIS LINE, and saying so is
 // the honest half: ':' is no ValidName character, so refusal 1 (the label is
 // not a token) fires first and prints the token reason. The arm is not
-// therefore decoration. Scope reaches it for every label on every bead a
-// D6a filer copies from, which is where the live defect was; and the arm is
-// what a prefix spelled in freeze-able characters would be caught by, which
-// a rule living only in Scope would not be.
+// therefore decoration — but what keeps it is now ONE of the two reasons it
+// was written with, and the other has expired (ranger-base-wfd25). It used
+// to say "Scope reaches it for every label on every bead a D6a filer copies
+// from, which is where the live defect was". Scope runs refusal 1 first now,
+// exactly as WriteFreeze does (freezeAccepts), so a `tier:` label is dropped
+// there as an unspellable label and never reaches this function at all. What
+// stands is the second reason, and it stands alone: a prefix spelled in
+// freeze-able characters — `tier-<x>`, were one declared tomorrow — is caught
+// here and would be caught nowhere else, because the token check waves it
+// through and no equality can see it.
 func freezeRoutes(a *App, label string) string {
 	if r, ok := rosterRouteFor(a, label); ok {
 		return r.why
@@ -154,6 +160,42 @@ func freezeRoutes(a *App, label string) string {
 		return r.why
 	}
 	return ""
+}
+
+// freezeAccepts is "a label `posse freeze` would accept" as one predicate —
+// D6a's own words for its copy set (ADR 0102 D6a), spelled once so that the
+// copy set and the refusal cannot be two different derivations.
+//
+// IT IS BOTH OF WriteFreeze's REFUSALS AND IN WriteFreeze's ORDER, which is
+// the whole of ranger-base-wfd25. The refusal is two checks — the label is a
+// token (ValidFreezeLabel), and nothing routes it (freezeRoutes) — and until
+// this existed `BeadLabels.Scope` ran only the SECOND. So a label bd accepts
+// and `posse freeze` does not was copied onto every bead a D6a filer files
+// and taught as a literal `-l` flag by the work prompt's filing rungs (D6c),
+// where it is no scope at all: a freeze cannot be armed on it. MEASURED
+// 2026-12-28 over this box's store, 4,816 beads and 59 distinct labels: six
+// labels fail the token check and five of them are live scope spellings
+// (`bd` accepts a label containing a space). `RepoLabel` — D6a's other half,
+// for the filers with no source bead to copy from — has run both checks in
+// this order since it landed, so what this closes is the two halves of one
+// decision disagreeing about what a scope label is.
+//
+// The order is WriteFreeze's and for WriteFreeze's stated reason: a label
+// that cannot be a filename cannot be compared to anything useful, and the
+// roster walk behind freezeRoutes reads every PID off disk. A boolean cannot
+// say WHICH refusal fired, which is why WriteFreeze still spells the two
+// itself — its two refusals print different reasons, and an operator reading
+// one needs to be told whether to pick another label or respell this one.
+// That leaves one agreement to keep by hand, and it is kept by a test rather
+// than by a comment: TestFreezeAcceptsAgreesWithTheVerbItNames pins this
+// against WriteFreeze's own verdict over both refusal classes, so a third check
+// added to the verb reds here.
+//
+// It does NOT trim: every caller has already trimmed (Scope, and RepoLabel's
+// path base), and a predicate that trimmed would answer yes for `" posse "`,
+// which is not the string the caller would then copy.
+func freezeAccepts(a *App, label string) bool {
+	return ValidFreezeLabel(label) && freezeRoutes(a, label) == ""
 }
 
 // freezeRoutingPID answers which persona's `labels:` carries this label, and

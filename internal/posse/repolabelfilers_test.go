@@ -27,6 +27,8 @@ package posse
 // at. So every arm below plants one and asserts it did NOT travel.
 
 import (
+	"fmt"
+	"io"
 	"os"
 	"path/filepath"
 	"strings"
@@ -239,9 +241,17 @@ func TestScopeSetIsTheSortedDedupedSet(t *testing.T) {
 // where BeadTier then read it and hired that bead's seat at that tier.
 // MEASURED 2026-12-28 over this box's store: 1 bead of 4,808 carried one.
 //
-// A separate test from the one above, and not another row in it, because the
-// mutant that matters here is the ARM: deleting the prefix arm from
-// freezeRoutes leaves every arm above green and reds this by name.
+// THE ARM IS NO LONGER WHAT THIS KILLS, and that sentence is a correction
+// (ranger-base-wfd25). It used to read "the mutant that matters here is the
+// ARM: deleting the prefix arm from freezeRoutes leaves every arm above green
+// and reds this by name", and that stopped being true the day `Scope` began
+// running `posse freeze`'s token check as well: ':' is no ValidName
+// character, so every `tier:` row below is now dropped before freezeRoutes is
+// asked at all, and deleting the arm leaves this green too. The rows still
+// pin the OUTCOME — which is the thing D6a's filers depend on and the reason
+// the test was written — and the arm's own mutant moved one level down to
+// TestFreezeRoutesStillConsultsEveryPrefixArm, which calls freezeRoutes
+// directly and so is not behind the token check.
 //
 // THE `tier` ROW IS THE POINT AS MUCH AS THE `tier:fast` ONE. A rule that
 // dropped every label merely MENTIONING a tier would pass the positive rows
@@ -269,6 +279,156 @@ func TestScopeNeverCopiesALabelReadBackByAPrefix(t *testing.T) {
 	// repo's verify beads by the tier somebody once pinned a close at.
 	if got := labels.ScopeSet(a); strings.Join(got, ",") != "posse,tier,tiers-and-why" {
 		t.Errorf("ScopeSet = %q, want the same complement sorted — the prefix arm answers for the partition key too", got)
+	}
+}
+
+// ─── Scope is the complement of the WHOLE refusal (ranger-base-wfd25) ────────
+
+// A label `posse freeze` could not be armed on is dropped, not quoted —
+// ADR 0102 D6a's "a scope label is a label `posse freeze` would accept",
+// which the copy set took to mean the ROUTING half of that verb's refusal and
+// not the TOKEN half.
+//
+// THE LIVE SPELLING HOLDS A SPACE. bd accepts one: MEASURED 2026-12-28 over
+// this box's store, 4,816 beads and 59 distinct labels, six of which fail the
+// token check. `bd create -l "code debt"` is where they come from, and the
+// harm is D6c's: `scopeFlags` renders a scope label as a literal ` -l ` plus
+// the label into the `bd create` the SPIKE, ASK and HANDOFF rungs teach, so a
+// seat typing `-l code debt` as shown files a bead labelled `code` — the
+// developer lane — with a stray positional `debt` and no repo label at all.
+// That is the misroute D6 exists to close, arriving through the text that
+// teaches the rule.
+//
+// THE SHELL-METACHARACTER ROWS ARE THE SAME CLAIM AND NOT A SECOND ONE. They
+// are here because the ladder is posse's own trusted framing and the label
+// comes from a store any seat can write, so a reader asking "could that text
+// be worse than a mis-filing" should find the answer in the table. They are
+// ASSUMED and not MEASURED: no scratch bd store can be made from a seat
+// (`bd init` is denied by every crew PID), so what bd does with a backtick in
+// a `-l` value is untested here — the point of dropping rather than quoting
+// is that the question stops mattering.
+//
+// THE `posse` ROW IS WHAT MAKES THE TEST A FILTER rather than a refusal: a
+// predicate that dropped everything would pass every row above it.
+func TestScopeDropsALabelPosseFreezeCouldNotBeArmedOn(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	labels := BeadLabels{
+		"code debt",           // live, and the one that mis-files: `-l code debt`
+		"architecture design", // live
+		"a`b",                 // ASSUMED: command substitution, had bd kept it
+		"a;b",                 // ASSUMED: a second command
+		"a$(id)b",             // ASSUMED: the gate refuses this in a bd line; the label should never reach it
+		"my.repo",             // a path-shaped name — RepoLabel answers "" for the same spelling
+		"-frozen",             // reads as a flag wherever it is typed back (rangerhq-qv5)
+		"posse",               // …and the repo label, which is what scope is for
+		"some-other-repo",     // a second survivor, so the order is visible
+		"frozen_upstream",     // '_' is a token character and must survive
+	}
+	got, want := labels.Scope(a), []string{"posse", "some-other-repo", "frozen_upstream"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("Scope = %q, want %q — a label that is not a name token is no scope at all, because a freeze cannot be armed on it", got, want)
+	}
+	// Through ScopeSet too, which is D6b's partition key: an unspellable
+	// label left in the key would split a repository's verify beads on a
+	// label no freeze could ever hold.
+	if got := labels.ScopeSet(a); strings.Join(got, ",") != "frozen_upstream,posse,some-other-repo" {
+		t.Errorf("ScopeSet = %q, want the same complement sorted", got)
+	}
+	// And the end of the chain a persona reads: no rung teaches a flag for
+	// any of them. Asserted on the LADDER rather than only on Scope because
+	// that is the surface the bead was filed about, and `-l code` would be a
+	// green assertion for the wrong reason (it is a real lane flag the rungs
+	// never spell) — so the string looked for is the whole mis-filing.
+	l := EscalationLadder("b-1", "", ClassBug, labels.Scope(a))
+	for _, bad := range []string{"-l code debt", "-l architecture design", "a`b", "a;b", "a$(id)b", "-l my.repo", "-l -frozen"} {
+		if strings.Contains(l, bad) {
+			t.Errorf("the ladder must teach no flag for %q:\n%s", bad, l)
+		}
+	}
+	if !strings.Contains(l, "-l <their label> -l posse -l some-other-repo -l frozen_upstream --deps") {
+		t.Errorf("…and still teaches the labels a freeze CAN be armed on:\n%s", l)
+	}
+}
+
+// freezeAccepts is "a label `posse freeze` would accept", and this is the one
+// agreement that composition leaves to be kept by hand: the verb spells its
+// two refusals itself, because each prints a different reason, so a THIRD
+// check added there would not reach the predicate.
+//
+// The table is both refusal classes plus the acceptances, and the assertion
+// is agreement rather than a hard-coded verdict per row — a row is wrong
+// about posse only if the two disagree, which is exactly the drift this
+// guards. `architecture` is in it because it routes and is a perfectly good
+// token: without a row of that class the test would pass on a predicate that
+// had dropped the routing half.
+//
+// THE DOMAIN IS A TRIMMED LABEL, which is the one divergence between the two
+// and is asserted below rather than left to the table's silence. `WriteFreeze`
+// trims its argument because it takes one off a command line; `freezeAccepts`
+// does not, because every caller has trimmed already (`Scope` trims each
+// label, `RepoLabel`'s input is a path base) and a predicate that trimmed
+// would answer yes for `"  posse  "` — a string the caller would then copy
+// onto a bead verbatim, where it is a different label from `posse`.
+func TestFreezeAcceptsAgreesWithTheVerbItNames(t *testing.T) {
+	t.Parallel()
+	for _, label := range []string{
+		"code debt", "a`b", "my.repo", "-frozen", "", "..", "a/b", "tier:fast", // token refusals
+		"architecture", "code", "question", "orchestration", // routing refusals
+		"posse", "some-other-repo", "frozen_upstream", "fz", // accepted
+	} {
+		t.Run(fmt.Sprintf("label=%q", label), func(t *testing.T) {
+			t.Parallel()
+			a := NewAppAt(t.TempDir())
+			writePersona(t, a, "ranger", "[orchestration]")
+			_, err := WriteFreeze(a, PauseOperator, label, "a real reason", freezeAt, io.Discard)
+			if got, want := freezeAccepts(a, label), err == nil; got != want {
+				t.Errorf("freezeAccepts(%q) = %v, but `posse freeze` %s — the copy set and the refusal are one derivation (ADR 0102 D6a), and the verb is the one that decides: %v",
+					label, got, map[bool]string{true: "accepts it", false: "refuses it"}[want], err)
+			}
+		})
+	}
+
+	// The divergence, pinned: untrimmed input is the verb's job and not this
+	// predicate's. A mutant that trims here passes every row above.
+	a := NewAppAt(t.TempDir())
+	if freezeAccepts(a, "  posse  ") {
+		t.Errorf("freezeAccepts does not trim — its callers have, and `\"  posse  \"` is not the string a filer would copy")
+	}
+	if _, err := WriteFreeze(a, PauseOperator, "  posse  ", "a real reason", freezeAt, io.Discard); err != nil {
+		t.Errorf("…and the verb does trim, which is why the domain is stated rather than assumed: %v", err)
+	}
+}
+
+// The prefix arm's own mutant, moved here from
+// TestScopeNeverCopiesALabelReadBackByAPrefix (ranger-base-as7x8, relocated
+// by ranger-base-wfd25). `Scope` used to be the arm's only live reader, and
+// the token check means it no longer reaches it for `tier:`, whose ':' is no
+// ValidName character. freezeRoutes takes the label raw and runs no token
+// check of its own, so asking it directly is what still reds when the arm is
+// deleted.
+//
+// The expectation is built FROM prefixArms, so an arm declared tomorrow is
+// covered with nothing to register — and `covers` is asked about the prefix
+// with one character appended, which is the family and not the bare prefix,
+// because a bare prefix is a filing typo and the arm covers it for a separate
+// reason written at `covers`.
+func TestFreezeRoutesStillConsultsEveryPrefixArm(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	if len(prefixArms) == 0 {
+		t.Fatal("prefixArms is empty — ADR 0103 D2's fifth arm has no members, so this pin asserts nothing")
+	}
+	for _, p := range prefixArms {
+		label := p.prefix + "x"
+		if why := freezeRoutes(a, label); why == "" {
+			t.Errorf("freezeRoutes(%q) says nothing routes it — the prefix arm %q is not consulted", label, p.prefix)
+		}
+		// And the complement still refuses it, which is the property D6a's
+		// filers rest on however the label is spelled out.
+		if got := (BeadLabels{label}).Scope(a); len(got) != 0 {
+			t.Errorf("Scope copied %q: %q", label, got)
+		}
 	}
 }
 
