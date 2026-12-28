@@ -1770,24 +1770,35 @@ func (a *App) fileVerifyBead(bd Bd, dir string, group []BdIssue, carry []string,
 		}
 	}
 	labels, beadType := verifyClassFields(class)
-	// The group's own labels, appended AFTER the class fields so the ordinary
-	// filing's label list is unchanged in front of them (ADR 0102 D4, D6b) —
-	// through labelsWith, which is the one filing-side composition every D6a
-	// site reads (labelroute.go) and which dedupes against what is already
-	// there rather than trusting it not to collide. D2 keeps a freeze label
-	// off every PID and the registry keeps a scope label out of it, which is
-	// not the same promise as keeping either off `qa` and `debt`, and a bead
-	// carrying one label twice is a bd write nobody wants to debug.
-	labels = labelsWith(labels, carry...)
 	qid, err := bd.Create(dir, BdNew{
 		Title:       title,
 		Description: desc,
-		Labels:      labels,
-		Assignee:    a.verifyAssignee(),
-		Deps:        deps,
-		Priority:    strconv.Itoa(prio),
-		Type:        beadType,
-		Actor:       VerifyActor,
+		// The group's own labels, appended AFTER the class fields so the
+		// ordinary filing's label list is unchanged in front of them (ADR
+		// 0102 D4, D6b) — through labelsWith, which is the one filing-side
+		// composition every D6a site reads (labelroute.go) and which dedupes
+		// against what is already there rather than trusting it not to
+		// collide. D2 keeps a freeze label off every PID and the registry
+		// keeps a scope label out of it, which is not the same promise as
+		// keeping either off `qa` and `debt`, and a bead carrying one label
+		// twice is a bd write nobody wants to debug.
+		//
+		// IN THE LITERAL, not composed into `labels` three lines up, which is
+		// how this site read when D6b landed it. Same composition either way;
+		// the difference is that a census able to read the local has to find
+		// the last assignment to it before the literal and then say what that
+		// means when the assignment sits inside a branch, and the census that
+		// cannot read it needs an exemption naming this function — which
+		// moves the drift instead of removing it (ADR 0098 D4). Every filer
+		// now spells the call where the diff shows it, and
+		// internal/treepins/bdnewlabels_qa_test.go holds the next one to it
+		// (ranger-base-d86f7).
+		Labels:   labelsWith(labels, carry...),
+		Assignee: a.verifyAssignee(),
+		Deps:     deps,
+		Priority: strconv.Itoa(prio),
+		Type:     beadType,
+		Actor:    VerifyActor,
 	})
 	if err != nil {
 		// bd may have committed the issue anyway and failed on the edges
