@@ -779,3 +779,170 @@ func TestLiveGrokLineStartsNoCompatMCPOrHook(t *testing.T) {
 		t.Errorf("posse's rendered grok line started %v: a compat-layer MCP server or hook ran (ADR 0090 D3, ranger-base-ksa79)", got)
 	}
 }
+
+// ranger-base-sj78i, operator ruling on ranger-base-mg7ug (option B): codex's
+// memories db is a read-only file-shaped deny when it is there at launch,
+// never seeded, and its -wal and -shm are never carved, because sqlite
+// unlinks those on its last close and a host unlink takes a bind off the seat
+// (codexMemoriesDBName has the measurement). When it is absent, the render
+// names nothing and creates nothing.
+func TestQAWallRuntimeConfigCodexMemoriesDBCarvedOnlyWhenPresent(t *testing.T) {
+	// No t.Parallel: the fixture sets HOME and the CLI home variables.
+	f := wrcFixtureIn(t, t.TempDir())
+	h := absResolve(filepath.Join(f.home, ".codex"))
+	db := filepath.Join(h, codexMemoriesDBName)
+	side := []string{db + "-wal", db + "-shm"}
+	rt := wrcRuntime("codex")
+	render := func() (SeatbeltCarveOut, bwrapRendered) {
+		t.Helper()
+		w := f.a.SeatbeltWritable(f.ag, f.dir, f.gates, rt.StateDirs...)
+		c := f.a.SeatbeltCarveOut(f.ag, f.dir, f.gates, w, rt.StateDirs...)
+		r, err := f.a.bwrapRender(f.ag, rt, f.dir, f.gates)
+		if err != nil {
+			t.Fatal(err)
+		}
+		return c, r
+	}
+	roBind := func(argv []string, p string) int {
+		for i := 0; i+2 < len(argv); i++ {
+			if argv[i] == "--ro-bind" && argv[i+1] == p && argv[i+2] == p {
+				return i
+			}
+		}
+		return -1
+	}
+	prepNames := func(r bwrapRendered, p string) bool {
+		for _, s := range r.Prep {
+			if s.Path == p {
+				return true
+			}
+		}
+		return false
+	}
+
+	// Present, with a live codex's side files beside it.
+	for _, p := range append([]string{db}, side...) {
+		if err := os.WriteFile(p, []byte("x"), 0o644); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, r := render()
+	if !containsString(c.Deny, db) || !c.FileShaped(db) {
+		t.Errorf("present: %s must be a file-shaped deny: deny=%v", db, c.Deny)
+	}
+	if c.Seeded(db) || c.Masked(db) || containsString(c.Seed, db) {
+		t.Errorf("present: %s must be neither seeded nor masked: seed=%v mask=%v", db, c.Seed, c.Mask)
+	}
+	grant := -1
+	for i := 0; i+2 < len(r.Argv); i++ {
+		if r.Argv[i] == "--bind" && r.Argv[i+1] == h && r.Argv[i+2] == h {
+			grant = i
+		}
+	}
+	switch at := roBind(r.Argv, db); {
+	case grant < 0:
+		t.Fatalf("the fixture's codex home is not granted, so nothing here is measured: %q", r.Argv)
+	case at < 0:
+		t.Errorf("bwrap: no read-only bind over %s\n argv: %q", db, r.Argv)
+	case at < grant:
+		t.Errorf("bwrap: the bind over %s comes before the home grant, so the grant covers it again", db)
+	}
+	for _, p := range side {
+		if containsString(c.Deny, p) || containsString(r.Carve.Deny, p) {
+			t.Errorf("%s is carved: a host sqlite close unlinks it, the bind comes off and wall-watch kills the seat (ranger-base-mg7ug)", p)
+		}
+		for i := 0; i+2 < len(r.Argv); i++ {
+			if r.Argv[i+2] == p {
+				t.Errorf("bwrap mounts over %s at %d (%s)", p, i, r.Argv[i])
+			}
+		}
+	}
+	if prepNames(r, db) {
+		t.Errorf("present: a prep step names %s: %v", db, r.Prep)
+	}
+
+	// A grok seat on the same box: nothing over codex's db.
+	gw := f.a.SeatbeltWritable(f.ag, f.dir, f.gates, "~/.grok")
+	if gc := f.a.SeatbeltCarveOut(f.ag, f.dir, f.gates, gw, "~/.grok"); containsString(gc.Deny, db) {
+		t.Errorf("a grok seat's carve names %s, which nothing granted it", db)
+	}
+
+	// Absent: no deny, no prep, and the render's prep creates nothing.
+	for _, p := range append([]string{db}, side...) {
+		if err := os.Remove(p); err != nil {
+			t.Fatal(err)
+		}
+	}
+	c, r = render()
+	if containsString(c.Deny, db) || containsString(c.Seed, db) {
+		t.Errorf("absent: %s is carved (deny=%v seed=%v); the ruling is present-only and unseeded", db, c.Deny, c.Seed)
+	}
+	if roBind(r.Argv, db) >= 0 || prepNames(r, db) {
+		t.Errorf("absent: bwrap binds or preps %s", db)
+	}
+	if err := runBwrapPrep(r.Prep); err != nil {
+		t.Fatal(err)
+	}
+	if _, err := os.Lstat(db); !os.IsNotExist(err) {
+		t.Errorf("absent: the prep made %s (err=%v); it must never be seeded", db, err)
+	}
+}
+
+// Shape B, live: a memories db that codex itself made is bound read-only by
+// the rendered wall. The seat cannot write it, and the real codex still
+// completes a turn under the wall and leaves the db byte-identical. No turn
+// is billed: the endpoint is the local fake.
+func TestLiveWallRuntimeConfigCodexRunsWithMemoriesDBReadOnly(t *testing.T) {
+	// No t.Parallel: the fixture sets HOME and the CLI home variables.
+	wrcNeedBwrap(t)
+	bin := wrcRealBinary("codex")
+	if bin == "" {
+		t.Skip("NOTHING MEASURED: codex does not resolve to a binary on this host")
+	}
+	srv := httptest.NewServer(http.HandlerFunc(wrcFakeModel))
+	defer srv.Close()
+	f := wrcFixtureIn(t, wallUngrantedDir(t))
+	argv := []string{"exec", "--skip-git-repo-check",
+		"-c", `model_provider="fake"`,
+		"-c", fmt.Sprintf(`model_providers.fake={name="fake",base_url=%q,wire_api="responses",env_key="FAKE_KEY"}`, srv.URL+"/v1"),
+		"hi"}
+	env := append(os.Environ(), "FAKE_KEY=sk-dummy")
+
+	// One uncaged turn, so the db is codex's own and not a fixture's guess.
+	pre := exec.Command(bin, argv...)
+	pre.Dir, pre.Env = f.dir, env
+	if out, err := pre.CombinedOutput(); err != nil {
+		bgSeatAbstainIfOutside(t, "the uncaged codex turn that makes the memories db", err, string(out))
+		t.Fatalf("the uncaged codex turn that makes the memories db failed: %s", bgSeatAccount(err, string(out)))
+	}
+	db := filepath.Join(f.home, ".codex", codexMemoriesDBName)
+	before, err := os.ReadFile(db)
+	if err != nil {
+		t.Skipf("NOTHING MEASURED: this codex (%s) made no %s with memories off: %v", bin, codexMemoriesDBName, err)
+	}
+
+	r, err := f.a.bwrapRender(f.ag, wrcRuntime("codex"), f.dir, f.gates)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if err := runBwrapPrep(r.Prep); err != nil {
+		t.Fatal(err)
+	}
+	probe := "echo x >> " + shellQuote(db)
+	out, err := exec.Command("bwrap", append(append([]string{}, r.Argv...), "/bin/sh", "-c", probe)...).CombinedOutput()
+	bgSeatAbstainIfOutside(t, "a memories-db write probe inside the rendered wall", err, string(out))
+	if err == nil {
+		t.Errorf("an append to %s was ALLOWED under the rendered wall (ranger-base-sj78i)", db)
+	}
+
+	cmd := exec.Command("bwrap", append(append(append([]string{}, r.Argv...), bin), argv...)...)
+	cmd.Dir, cmd.Env = f.dir, env
+	out, err = cmd.CombinedOutput()
+	bgSeatAbstainIfOutside(t, "the real codex seat completing a turn with its memories db read-only", err, string(out))
+	if err != nil || !strings.Contains(string(out), wrcReply) {
+		t.Errorf("codex did not complete a turn with %s read-only under the rendered wall: %s", codexMemoriesDBName, bgSeatAccount(err, string(out)))
+	}
+	if after, err := os.ReadFile(db); err != nil || string(after) != string(before) {
+		t.Errorf("%s changed under the wall (err=%v)", db, err)
+	}
+}

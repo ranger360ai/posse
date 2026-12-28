@@ -8,6 +8,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 
 ## 2026-12
 
+- [ranger-base-sj78i](ranger-base-sj78i.md) — codex's memories db, carved read-only only when present (ranger-base-sj78i) — 2026-12-28
 - [ranger-base-qywy1](ranger-base-qywy1.md) — The relaunch's unlink destroys the seat too, and a failed destroy refuses (ranger-base-qywy1) — 2026-12-28
 - [ranger-base-ldpxm](ranger-base-ldpxm.md) — ranger-base-ldpxm — the state-dir pin's retirement marker let a re-assertion through — 2026-12-28
 - [ranger-base-jwue1](ranger-base-jwue1.md) — The type becomes the boundary: ADR 0103 D3's pin, and the thirty-one gradings that hold it (ranger-base-jwue1) — 2026-12-28

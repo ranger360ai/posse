@@ -592,6 +592,37 @@ func codexEphemeralDirs(home string, stateGrants []string) (dirs []string) {
 	return cliEphemeralDirs(cliEphemeralHome(home, codexHomeIn, stateGrants), codexEphemeralDirNames)
 }
 
+// codexMemoriesDBName is codex's memories database (ranger-base-sj78i). Its
+// content is instructions that a later codex reads when the operator turns
+// memories on. codex makes it even with memories off.
+//
+// The carve covers the db only, and only when the db is there at launch. It
+// is never seeded, and its -wal and -shm are never carved. MEASURED
+// 2026-12-28 (linux 7.2.15, bwrap): sqlite unlinks -wal and -shm on its last
+// close, and a host unlink of a file bound read-only into a seat takes the
+// bind off. A bind over either file would therefore come off whenever an
+// uncaged codex exited, and wall-watch would kill the seat. MEASURED
+// 2026-11-13, codex 0.167.2: with the db and its side files read-only, codex
+// exec completes and leaves the db byte-identical. Seeding an empty db
+// silently changed what codex creates beside it, so the db is not seeded.
+// Operator ruling 2026-12-28 (ranger-base-mg7ug, option B).
+const codexMemoriesDBName = "memories_1.sqlite"
+
+// codexMemoriesDB names codex's memories db for the codex home a seat's
+// state grant reaches, following CODEX_HOME, when a file is there now, or
+// nothing. The caller marks it file-shaped and never seeds it.
+func codexMemoriesDB(home string, stateGrants []string) []string {
+	h := cliEphemeralHome(home, codexHomeIn, stateGrants)
+	if h == "" {
+		return nil
+	}
+	p := filepath.Join(h, codexMemoriesDBName)
+	if _, err := os.Lstat(p); err != nil {
+		return nil
+	}
+	return []string{p}
+}
+
 // cliEphemeralHome is the CLI home a seat's state grant reaches, resolved,
 // or "" — the filter both producers in this file carried a copy of, and the
 // one runtimeEphemeralDirParents needs on its own (it answers in RELATIVE

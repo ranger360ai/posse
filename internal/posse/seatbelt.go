@@ -2171,6 +2171,13 @@ func (a *App) SeatbeltCarveOut(ag *AgentFile, cwd, gatesDir string, writable []s
 		add(&c.DenyFile, f)
 		add(&c.Mask, f)
 	}
+	// codex's memories db: a read-only deny when it is there at launch, never
+	// seeded, with no carve over -wal or -shm (ranger-base-sj78i;
+	// codexMemoriesDBName has the measurement).
+	for _, f := range codexMemoriesDB(wallHome(), rtGrants) {
+		add(&c.Deny, f)
+		add(&c.DenyFile, f)
+	}
 	// `posse upgrade`'s staging root, denied in EVERY profile and under
 	// every blanket temp grant (ranger-base-ua625 finding 2;
 	// upgradePrivateRootName has the measurement and says why the copy is

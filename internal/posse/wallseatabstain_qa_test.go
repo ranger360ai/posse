@@ -1796,6 +1796,14 @@ var wsaVariableCommandRegister = []struct {
 			"literal `exec.Command(\"bwrap\", argv...)` arm, where there is a status and arm 1 reads it.",
 	},
 	{
+		file: "wallruntimeconfig_qa_test.go", test: "TestLiveWallRuntimeConfigCodexRunsWithMemoriesDBReadOnly",
+		routed: true,
+		why: "the variable program is the real codex binary, run UNCAGED once before the wall renders so " +
+			"that the memories db is codex's own (ranger-base-sj78i). It is no seat, but its failure is a " +
+			"fatal, and a box SIGKILL would read as codex failing to make the db, so it routes like one. " +
+			"The two runs under the wall are literal `exec.Command(\"bwrap\", …)` and arm 1 grades them.",
+	},
+	{
 		file: "grokleader_qa_test.go", test: "TestLiveWallGrokLeaderUseLeaderTUIStartsNoLeader",
 		routed: false,
 		why: "EXEMPT: the program is util-linux `script`, which holds the bwrap line under a pty, and " +
