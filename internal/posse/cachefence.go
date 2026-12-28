@@ -38,15 +38,33 @@ package posse
 //     file does not ask is a store the fence cannot see.
 //
 // WHY IT IS NOT A FOURTH HALF OF FenceCLIHomes, which is where its two
-// siblings ride. The three binaries that fence do not agree about the cache
-// the way they agree about the config homes: internal/posse replaces $HOME,
-// so UNSETTING is the whole of its fence; cmd/posse keeps the operator's
-// $HOME on purpose, so its fence has to NAME a directory and pass it as a
-// row. One call each, named at the call site, says which of those a binary
-// is doing. internal/treepins keeps the operator's $HOME too and has no
-// cache fence at all — see ranger-base-a42aa, which is not this one's, since
-// pointing that binary's cache at a tempdir moves $GOCACHE for every `go
-// build` child it runs and wants a pin of its own first.
+// siblings ride. Its subject is five stores that are nobody's CONFIG home,
+// and the three binaries that fence do not agree about the cache the way
+// they agree about the config homes. All three fence it; there are two
+// shapes, and one call each, named at the call site, is what says which of
+// them a binary is doing:
+//
+//   - internal/posse replaces $HOME with a temp home, so UNSETTING is the
+//     whole of its fence and it passes NO rows (herdr_test.go's TestMain).
+//   - cmd/posse and internal/treepins keep the operator's $HOME on purpose,
+//     so unsetting alone would leave every store on its $HOME fallback — the
+//     operator's own ~/.cache/posse — and each passes ONE row naming a
+//     directory (each package's configdirfence_test.go; ranger-base-a42aa
+//     gave internal/treepins the third fence, ranger-base-ihco9 folded it
+//     into this call).
+//
+// THE ROW HAS A PRICE, which a call site that copies the row inherits: `go`
+// resolves GOCACHE as $GOCACHE, else os.UserCacheDir()/go-build, which on
+// linux IS $XDG_CACHE_HOME — so a row pointing the cache root at a tempdir
+// hands every `go build`, `go run` and scripts/gotest.sh child of that
+// binary a COLD build cache. A binary that passes a row pins GOCACHE to the
+// real one FIRST, ahead of this call. internal/treepins does, held by a pin
+// that reads the ENVIRONMENT and not the source, so it catches the pin
+// deleted and the pin moved below the fence alike
+// (gocachefence_qa_test.go, ranger-base-otytw); cmd/posse does not — see
+// ranger-base-gszjx. internal/posse pins GOCACHE and GOMODCACHE for the
+// sibling reason one variable over, its TestMain having moved $HOME
+// (ranger-base-6vvgs, held by gocachetemphome_qa_test.go).
 //
 // MISE_CACHE_DIR IS DERIVED FROM $XDG_CACHE_HOME AND MUST STAY SO. A caller
 // that pins mise's dirs off the XDG roots (internal/posse's TestMain, so
