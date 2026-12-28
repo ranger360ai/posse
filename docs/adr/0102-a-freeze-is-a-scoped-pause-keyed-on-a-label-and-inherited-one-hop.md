@@ -429,6 +429,57 @@ internal/posse (eleven, in eight files) stamps only its own class label.
   rung that renders the flag in the wrong place, which is mutation 3 of the
   seven in `docs/notes.d/ranger-base-egech.md`.
 
+- **D6d — a directory name that is no label token is FOLDED first, then D6's
+  rule runs on the fold** (amended 2026-12-28, ranger-base-17ajg). D6's
+  `-repo` exception answers D2's ROUTING refusal and nothing else. D2 also
+  refuses a label that is not a token (`ValidFreezeLabel`, the `ValidName`
+  shape, because the label becomes the file name `state/freeze/<label>.yaml`,
+  D1). Appending `-repo` adds only allowed characters, and only at the end, so
+  it repairs neither a bad first character nor a bad character in the middle.
+  A directory named `my.repo` therefore had NO spelling: `RepoLabel` answered
+  `""`, `BeadLabels.Scope` drops a hand-filed `my.repo` (ranger-base-wfd25),
+  and that repository's beads carried nothing a freeze could be armed on.
+  That is this ADR's own incident, kept open for one class of name.
+
+  The spelling, in order. (1) A name that is already a token is used as it
+  is, so no existing label changes. (2) Otherwise, every maximal run of
+  characters outside `[A-Za-z0-9_-]` becomes one `-`, and `-` is then trimmed
+  from both ends: `my.repo` becomes `my-repo`, and `.dotfiles` becomes
+  `dotfiles`. (3) D6's routing rule runs on the result unchanged: the fold,
+  else `<fold>-repo`, else nothing. (4) A fold that comes out empty answers
+  `""`, as today. A seat can apply the rule by hand, which an alias in config
+  could not offer, and it gives the same answer on every box and from every
+  filer. AGENTS.md's filing rule states it in the same words as `RepoLabel`,
+  and `repoLabelSuffix`'s comment already ties the two together.
+
+  **A collision fails SAFE, and that is why a lossy fold is acceptable.** Two
+  directories can fold to one label (`a.b` and `a-b`, or `.dotfiles` and
+  `dotfiles`). A freeze armed on that label then holds both repositories'
+  beads. That is too much pause, and `posse freeze`'s held count shows it.
+  It is never a leak. Missing a label is the unsafe failure, and that is the
+  failure the fold removes. MEASURED 2026-12-28 on this box: 62 directories
+  under `~/src`, one of them not a token, and no fold collides with another
+  directory's name. Over the store (4,816 beads, 59 distinct labels), one
+  repository-named non-token label is live, on 1 bead. It needs a one-time
+  relabel to its fold once this lands, and ranger-base-17ajg names which bead.
+
+  *Rejected.* **Widen `ValidFreezeLabel`**: the label is a path element (D1),
+  and the token shape is what keeps `.`, `..`, a hidden file and a leading
+  `-` out of `state/freeze/` and out of every argv the label is typed back
+  into. **A config alias (directory → label)**: an empty config is where the
+  leak lives, because the alias only exists after somebody notices the
+  missing label, which is the arming judgment this ADR set out to remove. It
+  also makes a seat's spelling depend on instance config the seat cannot
+  read, and it needs a new config arm with its own ADR 0103 review. It stays
+  the exit hatch: if a collision is ever MEASURED to over-hold work somebody
+  needed, an alias that overrides the fold for one directory is the remedy,
+  and it holds no state hostage, because removing it gives the fold back.
+  **Accept it as a residual**: this costs as much as the fold's four lines,
+  leaves the class unlabelled forever, and makes AGENTS.md teach a rule with
+  a hole in it. **Fold every name, tokens included** (trimming `foo-` to
+  `foo`, say): it changes labels that are live today and strands any freeze
+  armed on them, which buys nothing.
+
 Residual: D6a inherits the gap in ranger-base-u376z. A routing label that
 posse code adds tomorrow, and that nobody puts in D2's table, would pass as
 a scope label, so a filer would copy it and move the copied bead to another
@@ -522,3 +573,4 @@ gate. The labels it leaves are ordinary labels. It holds no state hostage.
 | 2026-12-28 | ranger-base-ela93 | D6b implemented, and with it the eleventh `bd.Create` site: `verifyRoundGroups` partitions on (round, scope SET, frozen set) and `fileVerifyBead` puts the group's labels on the bead through `labelsWith`, with `BeadLabels.ScopeSet` — `Scope` sorted and deduped — as the one reading. See the Realized note for why the set is sorted where D4's came pre-sorted from `ReadFreezes`, why the frozen set is still half the key (a freeze armed past D2's refusal is a frozen label `Scope` drops), and why the held-batch line names the scope but the filed line does not. The residual it found is ranger-base-as7x8: `tier:<x>` is read back by a PREFIX rule and a `Route` is a label equality, so `ScopeSet` copies one and all five of D6a's filers do — 1 bead of 4,808 carries such a label. docs/notes.d/ranger-base-ela93.md has the twelve mutations |
 | 2026-12-28 | ranger-base-egech | D6c implemented, which is the twelfth filer and the first that is a person: `scopeFlags` in `internal/posse/dispatch.go` renders `BeadLabels.Scope`'s answer as the `-l` flags the SPIKE, ASK and HANDOFF rungs teach, carried from `promptContext` on `PromptContext.Scope`. See the Realized note for why the flags land after the last `-l` each rung already spells rather than at the end of the line, why it is `Scope` and not `ScopeSet` where D6b took the sort, and why the dedupe comes from `labelsWith` with a nil base. It inherits ranger-base-as7x8 as a sixth consumer — a bead carrying `tier:<x>` has that prefix taught as a flag too — and the prompt is the one copy of the rule a seat in another repository can read at all, since those seats read their own AGENTS.md and never posse's. docs/notes.d/ranger-base-egech.md has the seven mutations |
 | 2026-12-28 | ranger-base-d86f7 | D6a's residual closed — a filer added TOMORROW is held to the composition: `internal/treepins/bdnewlabels_qa_test.go` grades every `BdNew` composite literal in this module's non-test Go against four clauses (it has a `Labels:` field; the value is a DIRECT `labelsWith` call; the call carries at least one scope argument; and outside package `posse` the literal is itself the finding, `labelsWith` being unexported). Parse-only and build-constraint-blind, so a filer in a `_darwin.go` file or behind a `//go:build` arm is read on any box, and the file set is discovered, which puts it inside `make treepins-check` with nothing to register (ADR 0098). Two things worth naming. Clause (3) exists because `labelsWith(labelsOf(MyLabel))` returns exactly what the defect returns, so a pin reading the callee alone would wave the defect through under its own name. And `fileVerifyBead` now spells the call IN the literal rather than composing into a local three lines above it — one line in `internal/posse/verifyafter.go` — because the census that can read the local needs a dataflow walk with a residual, and the census that cannot needs an exemption naming that one function, which moves the drift instead of removing it (ADR 0098 D4). docs/notes.d/ranger-base-d86f7.md has the ten mutations |
+| 2026-12-28 | ranger-base-17ajg | D6d added: a repository directory name that is no label token (`my.repo`) had no spelling under D6, because `-repo` answers only the routing refusal. Such a name is now folded first (each run of non-token characters becomes one `-`, then `-` is trimmed from both ends), and D6's routing rule runs on the fold. A token name is unchanged. A fold collision over-holds and never leaks. A config alias is rejected and kept as the exit hatch. Implementation is the `-l code` bead named in ranger-base-17ajg's closing comment |
