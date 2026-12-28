@@ -132,38 +132,38 @@ func TestMain(m *testing.M) {
 		os.RemoveAll(dir)
 		panic("cache fence: " + err.Error())
 	}
-	if err := os.Setenv(cacheHomeVar, cache); err != nil {
-		os.RemoveAll(dir)
-		os.RemoveAll(cache)
-		panic("cache fence: " + err.Error())
-	}
-	// And ASK, in the style of the fence above rather than on the strength of
-	// one Setenv: UpgradeLockPath is the one EXPORTED resolver that reads
-	// posseCacheDir with no override of its own — SuiteLockDir answers
-	// $POSSE_SUITE_LOCK_DIR first, which a seat may set on purpose — so it is
-	// the resolver that says whether the cache root really moved. Asking beats
-	// trusting the write: it is what catches a resolution this fence does not
-	// know the shape of, which is ranger-base-vxir7's lesson one variable over.
+	// ONE ROW of posse.FenceCacheHome (ranger-base-ihco9), which is what this
+	// block used to hand-roll: an os.Setenv of the cache root, an ask one
+	// resolver deep (posse.UpgradeLockPath), and the root's variable name
+	// spelled a second time as a local const — a42aa wrote it that way
+	// because ranger-base-h3n11 had not landed yet, and said in both places
+	// that it would fold when it did.
 	//
-	// When ranger-base-h3n11 lands posse.FenceCacheHome, this block and
-	// cmd/posse/configdirfence_test.go's hand-rolled twin both become one row
-	// of that call, which unsets the names the resolvers honour and asks them
-	// all. Until then the fence is up and the ask is one resolver deep.
-	if got := posse.UpgradeLockPath(); !strings.HasPrefix(got, cache+string(os.PathSeparator)) {
+	// The call UNSETS every name the cache-rooted resolvers honour
+	// (posse.CacheOverrideVars: the cache root, and the suite queue's own
+	// slot-dir override, which the hand-rolled ask never reached at all),
+	// applies the rows, and then ASKS all six resolvers, reporting the
+	// escaped ones by NAME and the cache-root variable names in force. That
+	// ask is the half that holds: it catches a resolution this fence does not
+	// know the shape of, which is ranger-base-vxir7's lesson one variable
+	// over, and a sixth store added tomorrow answers for itself.
+	//
+	// The row NAMES a directory because this binary keeps the operator's
+	// $HOME on purpose, so unsetting alone would leave every store on its
+	// $HOME fallback — the operator's own ~/.cache/posse.
+	// cmd/posse/configdirfence_test.go's twin is the same call with the same
+	// one row for the same reason; internal/posse's TestMain replaces $HOME
+	// and so passes none.
+	if err := posse.FenceCacheHome(cache, map[string]string{posse.CacheHomeVar: cache}); err != nil {
 		os.RemoveAll(dir)
 		os.RemoveAll(cache)
-		panic("cache fence: with " + cacheHomeVar + "=" + cache + ", posse.UpgradeLockPath() answers " + got + " — outside the fence, so every cache-rooted store this binary and its children resolve is still the operator's own")
+		panic(err.Error())
 	}
 	code := m.Run()
 	os.RemoveAll(dir)
 	os.RemoveAll(cache)
 	os.Exit(code)
 }
-
-// cacheHomeVar is the one name posseCacheDir reads ahead of $HOME. Spelled
-// here because internal/posse exports no constant for it yet; it becomes
-// posse.CacheHomeVar when ranger-base-h3n11 lands.
-const cacheHomeVar = "XDG_CACHE_HOME"
 
 // The pin, two arms one variable apart, on the one verb in this package's
 // reach that READS the config dir rather than only resolving it. See
