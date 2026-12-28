@@ -55,7 +55,7 @@ package treepins
 // a pin written here is doored the moment it is written and there is no
 // Makefile variable to add it to.
 //
-// ─── the rule, in four clauses and no exemptions ─────────────────────────────
+// ─── the rule, in five clauses and no exemptions ─────────────────────────────
 //
 // For every `BdNew` composite literal in a non-test file:
 //
@@ -76,6 +76,27 @@ package treepins
 //	    than to compose the labels again. MEASURED 2026-12-28: zero such
 //	    literals in this module, and the only mentions of `BdNew` outside
 //	    internal/posse are in this file.
+//
+// And over every `BdNew` IDENTIFIER in a non-test file, whatever it is part of:
+//
+//	(5) it is the type's own declaration, a signature (parameter, result or
+//	    receiver), or the type of a composite literal — the three positions
+//	    today's tree has for the name. Anything else is a `BdNew` value the
+//	    four clauses above cannot reach, because every one of them grades a
+//	    literal: `var n BdNew` followed by `n.Labels = labelsOf(MyLabel)`
+//	    type-checks, compiles, calls `Bd.Create` exactly as all eleven live
+//	    filers do, and files a bead with no scope or repo label — which is the
+//	    whole of what this pin exists to stop (ranger-base-w1fvh, escaped
+//	    ranger-base-d86f7). `new(BdNew)` and the `[]BdNew` of a slice whose
+//	    elements elide their type (`[]BdNew{{Labels: ...}}`, which reaches
+//	    `bnlIsBdNew` as a literal with a nil type and is graded by nothing)
+//	    are the same hole in two more spellings. MEASURED 2026-12-28: this
+//	    module's non-test Go holds five mentions of `BdNew` that are not
+//	    literals — the declaration (beads.go:1594), two signatures
+//	    (beads.go:1618, wallwatch.go:383) and two comments, which are not
+//	    identifiers — so the clause is derived from today's tree, vacuous
+//	    today, and needs no exemption table (ADR 0098 D4). It stays syntactic:
+//	    it reads a declaration's position, never a dataflow.
 //
 // WHY A DIRECT CALL, when D6b's site did not have one. `fileVerifyBead`
 // composed into a local — `labels = labelsWith(labels, carry...)` three lines
@@ -100,7 +121,7 @@ package treepins
 // ─── MUTATION-CHECKED ────────────────────────────────────────────────────────
 //
 // Ten mutations, each planted in a TRACKED file, run, and the file restored
-// from a byte-for-byte backup verified by SHA-256; plus the thirteen-case
+// from a byte-for-byte backup verified by SHA-256; plus the twenty-one-case
 // self-test below, which drives the same per-file scan over source it writes
 // itself. One per clause reddening its own clause and no other; the
 // `append`-over-`labelsWith`, bare-`labelsOf`, composed-local and `nil`
@@ -113,6 +134,15 @@ package treepins
 // named its own clause. The plants and the readings are in
 // docs/notes.d/ranger-base-d86f7.md.
 //
+// Four more for clause (5), planted and restored the same way
+// (ranger-base-w1fvh, docs/notes.d/ranger-base-w1fvh.md): the
+// declare-then-assign filer that escaped the four clauses, verbatim from the
+// finding; `new(BdNew)`; a `[]BdNew` whose elements elide their type; and a
+// bare `[]BdNew` in `loadavg_darwin.go`, red on this linux box, which
+// re-measures the constraint-blind claim for this clause too. Each reported
+// exactly one finding at its own line, and the eleven live literals went on
+// being graded through all four.
+//
 // One caveat for the next person to plant one: internal/treepins IMPORTS
 // internal/posse, so a plant in a file this box compiles must also
 // type-check. A plant that breaks the build does not red the pin, it stops
@@ -120,18 +150,30 @@ package treepins
 //
 // ─── what it costs ───────────────────────────────────────────────────────────
 //
-// 0.086-0.090s warm over three runs (MEASURED 2026-12-28; the box, the load
-// and the file counts are at the foot of docs/notes.d/ranger-base-d86f7.md).
-// A parse of this module's non-test Go, no type checking and no subprocess.
-// Inside `make treepins-check`, which takes no suite slot.
+// 0.112-0.145s warm over three runs with clause (5) and its eight self-test
+// cases on the line (MEASURED 2026-12-28, ranger-base-w1fvh, at a one-minute
+// load average of 5.90 with both suite slots free), against 0.086-0.090s for
+// the four clauses alone (MEASURED 2026-12-28, ranger-base-d86f7; the box, the
+// load and the file counts are at the foot of
+// docs/notes.d/ranger-base-d86f7.md). Clause (5) adds one identifier pass per
+// file over the parse both halves already pay. A parse of this module's
+// non-test Go, no type checking and no subprocess. Inside
+// `make treepins-check`, which takes no suite slot.
 //
 // ─── residuals, accepted and said out loud ───────────────────────────────────
 //
-//   - A filer that does not build a `BdNew` literal at all — one that calls
-//     `Bd.Create` with a `BdNew` it was handed, or that reaches bd by argv —
-//     is not read here. `BdNew` is the only bead-filing struct in this tree
-//     and `bdwritesources_qa_test.go` is the pin on bd's write path; a filer
-//     that bypassed both would be a bigger finding than a missing label.
+//   - A filer handed a `BdNew` it did not construct — a parameter, a result,
+//     a field read off another struct — or one that reaches bd by argv, is
+//     not read here. Clause (5) allows a signature on purpose: a function
+//     taking a `BdNew` is not the thing that chose its labels, and the
+//     literal that was handed to it is graded wherever it was written.
+//     `BdNew` is the only bead-filing struct in this tree and
+//     `bdwritesources_qa_test.go` is the pin on bd's write path; a filer that
+//     bypassed both would be a bigger finding than a missing label. This
+//     residual used to be read as covering the declare-then-assign spelling
+//     as well; it never did — that filer constructs its own `BdNew` and calls
+//     `Bd.Create` like every other, so it is past neither spelling named
+//     here, and it is clause (5)'s now (ranger-base-w1fvh).
 //   - Clause (3) counts arguments, so `labelsWith(base, "")` passes. It is
 //     also harmless: `labelsWith` drops empty strings, which is `RepoLabel`'s
 //     own answer when it has no label it can stand behind (labelroute.go), so
@@ -165,15 +207,17 @@ const (
 	bnlPackage     = "posse"
 )
 
-// bnlFiling is one `BdNew` composite literal, and the verdict on it. `fault`
-// is "" when the literal satisfies every clause; `spelling` is what the
-// `Labels:` value reads as, for the fatal.
+// bnlFiling is one `BdNew` composite literal, and the verdict on it, or (when
+// `ref`) one `BdNew` identifier that is no literal at all — clause (5).
+// `fault` is "" when the literal satisfies every clause; `spelling` is what
+// the `Labels:` value reads as, for the fatal.
 type bnlFiling struct {
 	file     string
 	line     int
 	pkg      string
 	fault    string
 	spelling string
+	ref      bool
 }
 
 // bnlFilingsIn is the per-file scan, split out so the self-test below can run
@@ -182,18 +226,86 @@ type bnlFiling struct {
 // has seen say no (environread_qa_test.go's reason, verbatim).
 func bnlFilingsIn(name string, fset *token.FileSet, f *ast.File) []bnlFiling {
 	pkg := f.Name.Name
+	allowed := bnlAllowedRefs(f)
 	var out []bnlFiling
 	ast.Inspect(f, func(n ast.Node) bool {
-		lit, ok := n.(*ast.CompositeLit)
-		if !ok || !bnlIsBdNew(lit.Type) {
-			return true
+		switch t := n.(type) {
+		case *ast.CompositeLit:
+			if !bnlIsBdNew(t.Type) {
+				return true
+			}
+			g := bnlGrade(name, pkg, t)
+			g.line = fset.Position(t.Pos()).Line
+			out = append(out, g)
+		case *ast.Ident:
+			// Clause (5).
+			if t.Name != bnlStruct || allowed[t.Pos()] {
+				return true
+			}
+			fault := "a " + bnlStruct + " value that is no composite literal (`var n " + bnlStruct +
+				"`, `new(" + bnlStruct + ")`, `[]" + bnlStruct + "{...}`): every clause above grades a" +
+				" literal, so a filer that declares one and then assigns its fields is graded by nothing — "
+			if pkg == bnlPackage {
+				fault += "compose the whole literal where the diff shows it (ADR 0102 D6a)"
+			} else {
+				fault += "file through package " + bnlPackage + ", where the one composition is (clause 4)"
+			}
+			out = append(out, bnlFiling{
+				file: name, line: fset.Position(t.Pos()).Line, pkg: pkg, ref: true, fault: fault,
+			})
 		}
-		g := bnlGrade(name, pkg, lit)
-		g.line = fset.Position(lit.Pos()).Line
-		out = append(out, g)
 		return true
 	})
 	return out
+}
+
+// bnlAllowedRefs marks every `BdNew` identifier in a file that sits in one of
+// the three positions today's tree has for the name: the type's own
+// declaration, a signature (a parameter, a result or a receiver — being
+// HANDED one is residual 1 and not a filer), and the type of a composite
+// literal, which the clauses above grade. Every other identifier of that name
+// is clause (5)'s finding — including the `[]BdNew` of a slice whose elements
+// elide their type, which `bnlIsBdNew` cannot see and no clause above reads.
+func bnlAllowedRefs(f *ast.File) map[token.Pos]bool {
+	ok := map[token.Pos]bool{}
+	mark := func(e ast.Expr) {
+		if e == nil {
+			return
+		}
+		ast.Inspect(e, func(n ast.Node) bool {
+			if id, is := n.(*ast.Ident); is && id.Name == bnlStruct {
+				ok[id.Pos()] = true
+			}
+			return true
+		})
+	}
+	markFields := func(fl *ast.FieldList) {
+		if fl == nil {
+			return
+		}
+		for _, fd := range fl.List {
+			mark(fd.Type)
+		}
+	}
+	ast.Inspect(f, func(n ast.Node) bool {
+		switch t := n.(type) {
+		case *ast.TypeSpec:
+			if t.Name != nil && t.Name.Name == bnlStruct {
+				ok[t.Name.Pos()] = true
+			}
+		case *ast.FuncDecl:
+			markFields(t.Recv)
+		case *ast.FuncType:
+			markFields(t.Params)
+			markFields(t.Results)
+		case *ast.CompositeLit:
+			if bnlIsBdNew(t.Type) {
+				mark(t.Type)
+			}
+		}
+		return true
+	})
+	return ok
 }
 
 // bnlIsBdNew answers whether a composite literal's type is the filing struct,
@@ -310,14 +422,20 @@ func bnlFilings(t *testing.T) []bnlFiling {
 func TestQAEveryBdNewLabelsFieldIsBuiltByTheOneComposition(t *testing.T) {
 	t.Parallel()
 	filings := bnlFilings(t)
-	if len(filings) == 0 {
+	lits := 0
+	for _, g := range filings {
+		if !g.ref {
+			lits++
+		}
+	}
+	if lits == 0 {
 		t.Fatalf("no %s literal found in this module's non-test Go: the census has stopped reading the filers it exists for", bnlStruct)
 	}
 	// What it read, so a `-v` run says so rather than leaving the reader to
 	// grep for the same literals by hand. No count is asserted: the number of
 	// filers is a thing beads change, and a pin that holds it would red for
 	// every honest one.
-	t.Logf("graded %d %s literals in this module's non-test Go", len(filings), bnlStruct)
+	t.Logf("graded %d %s literals in this module's non-test Go", lits, bnlStruct)
 	for _, g := range filings {
 		if g.fault == "" {
 			continue
@@ -388,6 +506,37 @@ func TestQATheBdNewLabelsCensusCanStillSayNo(t *testing.T) {
 	}, {
 		name:     "another struct's Labels field is not this pin's subject",
 		src:      "package posse\nfunc f() { _ = BdIssue{Labels: labelsOf(X)} }\n",
+		wantNone: true,
+	}, {
+		name: "clause 5: declared and then assigned field by field, which is the escape",
+		src:  "package posse\nfunc f(bd Bd, dir string) (string, error) { var n BdNew; n.Labels = labelsOf(X); return bd.Create(dir, n) }\n",
+		want: "no composite literal",
+	}, {
+		name: "clause 5: new(BdNew)",
+		src:  "package posse\nfunc f() { n := new(BdNew); n.Labels = labelsOf(X) }\n",
+		want: "no composite literal",
+	}, {
+		name: "clause 5: a slice whose elements elide their type, which bnlIsBdNew cannot see",
+		src:  "package posse\nvar bs = []BdNew{{Labels: labelsOf(X)}}\n",
+		want: "no composite literal",
+	}, {
+		name: "clause 5: a var declaration outside package posse too",
+		src:  "package main\nfunc f() { var n posse.BdNew; n.Labels = nil; _ = n }\n",
+		want: "no composite literal",
+	}, {
+		name:     "the type's own declaration is not a filer",
+		src:      "package posse\ntype BdNew struct{ Labels []string }\n",
+		wantNone: true,
+	}, {
+		name:     "a signature is not a construction (residual 1)",
+		src:      "package posse\nfunc f(n BdNew) BdNew { return n }\ntype i interface{ Create(dir string, n BdNew) (string, error) }\n",
+		wantNone: true,
+	}, {
+		name: "a factory's signature is allowed and its literal is still graded",
+		src:  "package posse\nfunc f() BdNew { return BdNew{Labels: labelsWith(labelsOf(X), scope...)} }\n",
+	}, {
+		name:     "a method on it is a signature too",
+		src:      "package posse\nfunc (n BdNew) pretty() string { return n.Title }\n",
 		wantNone: true,
 	}}
 	for _, tc := range cases {

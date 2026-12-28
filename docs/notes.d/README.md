@@ -9,6 +9,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 ## 2026-12
 
 - [ranger-base-wfd25](ranger-base-wfd25.md) — A scope label is a label `posse freeze` would accept — both halves of that, not one (ranger-base-wfd25) — 2026-12-28
+- [ranger-base-w1fvh](ranger-base-w1fvh.md) — Two pins that were wrong about what they measure (ranger-base-w1fvh) — 2026-12-28
 - [ranger-base-sj78i](ranger-base-sj78i.md) — codex's memories db, carved read-only only when present (ranger-base-sj78i) — 2026-12-28
 - [ranger-base-qywy1](ranger-base-qywy1.md) — The relaunch's unlink destroys the seat too, and a failed destroy refuses (ranger-base-qywy1) — 2026-12-28
 - [ranger-base-ldpxm](ranger-base-ldpxm.md) — ranger-base-ldpxm — the state-dir pin's retirement marker let a re-assertion through — 2026-12-28

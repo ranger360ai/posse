@@ -133,7 +133,14 @@ anywhere.
   construct, or one reaching bd by argv — is not read here. `BdNew` is this
   tree's only bead-filing struct and bdwritesources_qa_test.go is the pin on
   bd's write path; a filer past both would be a larger finding than a missing
-  label.
+  label. **This residual was read as covering more than it said, and
+  ranger-base-w1fvh closed the rest of it.** `var n BdNew` followed by
+  `n.Labels = labelsOf(MyLabel)` constructs its own `BdNew` and calls
+  `Bd.Create` exactly as all eleven live filers do, so it is past neither
+  spelling above — and it was graded by nothing, because all four clauses key
+  on a composite literal. Clause (5) reads the identifier's POSITION instead:
+  see docs/notes.d/ranger-base-w1fvh.md. What stays residual here is the
+  sentence as written — a signature, which clause (5) allows on purpose.
 - Clause (3) counts arguments, so `labelsWith(base, "")` passes. It is also
   harmless: `labelsWith` drops empty strings, which is `RepoLabel`'s own
   answer when it has no label it can stand behind, so abstaining and stamping

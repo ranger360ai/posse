@@ -892,6 +892,19 @@ func TestQAWallRuntimeConfigCodexMemoriesDBCarvedOnlyWhenPresent(t *testing.T) {
 // the rendered wall. The seat cannot write it, and the real codex still
 // completes a turn under the wall and leaves the db byte-identical. No turn
 // is billed: the endpoint is the local fake.
+//
+// THIS IS ALSO THE ONLY GRADE codexMemoriesDBName gets (ranger-base-w1fvh).
+// The render pin above composes its expected path from the constant under
+// test, so it is a tautology for every value the constant can take; a codex
+// release that renames or relocates the memories db would leave
+// `codexMemoriesDB` finding nothing and the carve covering nothing, with the
+// render pin still green. So once a real codex has resolved AND its uncaged
+// turn has exited 0, an absent db below is a FAULT and not an abstention: the
+// host has every capability this pin needs, and the only remaining reason for
+// nothing being there is that the name is wrong. The skips ABOVE that point —
+// no codex binary, no bwrap, a seat ended from outside — are host-capability
+// abstentions and stay. MEASURED 2026-12-28 with codex-cli 0.180.0: the
+// uncaged turn makes the db, so the fault arm is unreached today.
 func TestLiveWallRuntimeConfigCodexRunsWithMemoriesDBReadOnly(t *testing.T) {
 	// No t.Parallel: the fixture sets HOME and the CLI home variables.
 	wrcNeedBwrap(t)
@@ -918,7 +931,9 @@ func TestLiveWallRuntimeConfigCodexRunsWithMemoriesDBReadOnly(t *testing.T) {
 	db := filepath.Join(f.home, ".codex", codexMemoriesDBName)
 	before, err := os.ReadFile(db)
 	if err != nil {
-		t.Skipf("NOTHING MEASURED: this codex (%s) made no %s with memories off: %v", bin, codexMemoriesDBName, err)
+		t.Fatalf("this codex (%s) completed an uncaged turn and left no %s: re-measure codexMemoriesDBName"+
+			" (internal/posse/wallexecconfig.go) against this codex — the carve is keyed on that name, and if the"+
+			" name has moved the carve now covers nothing: %v", bin, codexMemoriesDBName, err)
 	}
 
 	r, err := f.a.bwrapRender(f.ag, wrcRuntime("codex"), f.dir, f.gates)
