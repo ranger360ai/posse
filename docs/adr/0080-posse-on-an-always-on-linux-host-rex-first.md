@@ -392,6 +392,45 @@ server's `--max-sessions` (default 64) slots. Those slots are shared by
 every home on the server. When they run out, every home's `Create` fails
 with 409. herdr needs nothing here: a dead herdr workspace is gone.
 
+**D10, amended 2026-12-28 (ranger-base-qywy1): the rule is about the
+PREDICATE, not about `reclaim`.** Wherever posse unlinks a session record on
+proven death, it destroys the recorded seat of a non-herdr occupant first.
+`reclaim` was one such line; `clearDeadMeta` (`relaunch.go`) is the other, on
+the relaunch path where the occupant's listing does not hold the recorded
+seat (`closeRecorded`'s `!ours` branch). Both reach it through the same
+predicate — `mustNotOrphan` → `idEvidence` → `seatEvidence` — so a seat whose
+block has closed is proven dead at both, and forgetting it at either one
+leaks the same session and the same `--max-sessions` slot. The destroy, the
+occupant gate and the "the server does not know this id" reading are shared
+(`destroyRecordedSeat`, `MuxCloseGone`): one mechanism, one vocabulary.
+
+**A FAILED DESTROY ANSWERS DIFFERENTLY AT THE TWO CALLERS, and that is the
+decision.** The prune keeps the file, warns, and the next pass retries — a
+prune HAS a next pass, and a spared file is its ordinary currency (ADR 0011
+§1). A relaunch has no next pass of its own: it is mid-kill with a recreate
+behind it, and the record is the only thing that names the id. Proceeding
+would unlink that record and strand the session permanently — this very leak,
+made permanent by the one call that had the id in its hand. So a relaunch
+whose destroy fails is REFUSED, with the record left standing and the server's
+own refusal quoted: the keep and the refusal are the same act, and the retry
+is `posse relaunch <name>` itself. That is the trade `clearDeadMeta` already
+makes for a workspace that answers alive, and `keepRecipe` for a record it may
+not blank — a retry against a slot held forever.
+
+**A record naming no workspace names no seat.** `keepRecipe` writes exactly
+that record so a recipe outlives a recreate that failed past the kill, and
+`mustNotOrphan` lets it through by design, so it reaches the destroy with no
+id. `reclaim` has its own blank arm; `clearDeadMeta` now has one too. Without
+it the occupant is asked to destroy the empty string, which on Rex is harmless
+only by accident of one server's error text (`session target "" not found`
+reads as gone), and on an occupant that spells its refusal otherwise the
+record is KEPT — making the one record whose purpose is to make a relaunch the
+retry the one record a relaunch can never clear.
+
+The destroy is aimed by the record ON DISK, re-read inside the launcher lock,
+and not by the copy the caller came in holding: the destroy and the unlink
+must be about the same record (rangerhq-3a5t's shape, one act later).
+
 **D11. The plan-usage snapshot is keyed by the Claude login, not the home.**
 It moves to `~/.cache/posse/plan-usage/<sha256 of the resolved Claude
 config dir>.json`, with its `.log` beside it. That is the same cache root

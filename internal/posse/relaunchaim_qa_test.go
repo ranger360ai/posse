@@ -159,11 +159,20 @@ func TestQAARelaunchRefusesWhenTheOccupantsListingCannotBeTaken(t *testing.T) {
 	}
 }
 
-// A seat the occupant is NOT holding is still not aimed at by id, and what
-// may be done to its record stays clearDeadMeta's call — unchanged by the
-// conversion, and pinned here because the new reading is where "not in the
-// listing" is now decided.
-func TestQAAnAbsentNonHerdrSeatIsNotClosedById(t *testing.T) {
+// A seat the occupant is NOT holding is not aimed at by the AIMING question,
+// and what may be done to its record stays clearDeadMeta's call — pinned
+// here because the new reading is where "not in the listing" is now decided.
+//
+// THE NAME USED TO END "...IsNotClosedById", and that claim is what ADR 0080
+// D10 reverses deliberately: a seat this pass has PROVEN dead on a non-herdr
+// occupant is now destroyed before its record is unlinked, because
+// forgetting it leaks a session that still holds one of the server's
+// `--max-sessions` slots (destroyBeforeClear, relaunch.go). The claim the
+// old name was really making survives and is asserted below: the close is
+// aimed by the RECORD and by nothing else, so the close aimed off a listing
+// that does not hold the recorded seat — a stranger closed with no landing
+// turn, rangerhq-9jk1 — is still never reached.
+func TestQAAnAbsentNonHerdrSeatIsNotClosedByTheAimingQuestion(t *testing.T) {
 	t.Parallel()
 	b, stub, m := relaunchAimBoard(t, false)
 	if ours, err := b.holdsRecorded(m); err != nil || ours {
@@ -175,8 +184,10 @@ func TestQAAnAbsentNonHerdrSeatIsNotClosedById(t *testing.T) {
 	if err := b.closeRecorded(m, nil); err != nil {
 		t.Fatalf("a seat absent from a listing this occupant DID give is dead by ADR 0076 §5's own rule, so the record is clearable: %v", err)
 	}
-	if len(stub.closed) != 0 {
-		t.Errorf("a seat nothing lists was closed by id: %+v", stub.closed)
+	if len(stub.closed) != 1 {
+		t.Errorf("the pass destroyed %d seat(s), want exactly 1 — a proven-dead non-herdr seat is destroyed and not only forgotten, or the Rex session stays on the server holding a --max-sessions slot every home on it shares (ADR 0080 D10): %+v", len(stub.closed), stub.closed)
+	} else if want := (Seat{Session: "01a1902c-live", Pane: "block-1"}); stub.closed[0] != want {
+		t.Errorf("the destroy was aimed at %+v, want %+v — the record is what aims it, and anything read off the listing aims at the decoy seat beside it (rangerhq-9jk1)", stub.closed[0], want)
 	}
 	if _, ok := b.readMeta("s1"); ok {
 		t.Error("the record of a seat proven gone was kept, so its name can never be reused")

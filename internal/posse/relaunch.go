@@ -448,12 +448,18 @@ func (b *HerdrBackend) recreateSession(o NewSessionOpts, p *launchPlan) (string,
 // The outer proof is kept, and is not the guard: it is the fail-fast, so a
 // relaunch reached with the lock free is refused without first queueing
 // behind a firing pass. What decides is the one inside.
+//
+// And the unlink is no longer the whole act: a seat proven dead on a
+// non-herdr occupant is DESTROYED first (destroyBeforeClear, ADR 0080 D10).
 func (b *HerdrBackend) clearDeadMeta(name string, held *LaunchLock) error {
 	if err := b.provenClearable(name); err != nil {
 		return err
 	}
 	return underLaunchLock(b.App, b.warnWriter(), held, func(*LaunchLock) error {
 		if err := b.provenClearable(name); err != nil {
+			return err
+		}
+		if err := b.destroyBeforeClear(name); err != nil {
 			return err
 		}
 		os.Remove(b.metaPath(name))
@@ -466,6 +472,65 @@ func (b *HerdrBackend) clearDeadMeta(name string, held *LaunchLock) error {
 func (b *HerdrBackend) provenClearable(name string) error {
 	if err := b.mustNotOrphan(name); err != nil {
 		return Die("%s was NOT closed and its record was left in place: %v", name, err)
+	}
+	return nil
+}
+
+// destroyBeforeClear is ADR 0080 D10 at clearDeadMeta — reclaim is not the
+// only line that unlinks a record on proven death, and on a non-herdr
+// occupant forgetting a seat without destroying it is the same leak one
+// caller over. A Rex seat whose block has closed is absent from List(), so
+// closeRecorded reads it as not ours and sends the record here; the proof
+// above calls it dead; and without this the record goes while the session
+// stays on the server holding one of the `--max-sessions` slots every posse
+// home on that server shares (ADR 0080 D2). MEASURED 2026-11-06
+// (ranger-base-43mxx): three such sessions at `--max-sessions 3` filled the
+// cap and the fourth create was refused `409 conflict`.
+//
+// It goes HERE for reclaim's reason verbatim: between the re-proof and the
+// os.Remove, inside the launcher lock. Destroying before the re-proof acts
+// on evidence read outside the lock, and unlinking first leaves nothing that
+// names the id to destroy with. The destroy itself, the occupant gate and
+// the "the server does not know this id" reading are all reclaim's — no
+// second mechanism and no second vocabulary (destroyRecordedSeat).
+//
+// A FAILED DESTROY REFUSES THE RELAUNCH, and that is the one answer this
+// path cannot take from the prune. D10 fixes the prune's answer as keep the
+// file, warn, next pass retries — a prune HAS a next pass, and a spared file
+// is its ordinary currency (ADR 0011 §1). A relaunch has no next pass of its
+// own: it is mid-kill with a recreate behind it, and the record is the only
+// thing that names the id. Proceeding would unlink it and strand the
+// session permanently — the leak made permanent by the one call that had the
+// id in its hand, which is D10's own hazard reached through the fix. So the
+// refusal is the keep: the record stands, the session is still addressable,
+// and `posse relaunch <name>` is itself the retry, which is the trade
+// clearDeadMeta already makes for a workspace that answers alive and
+// keepRecipe already makes for a record it may not blank. It costs a retry
+// where proceeding costs a slot forever.
+//
+// THE RECORD ON DISK AIMS IT, re-read inside the lock, and not the copy
+// closeRecorded came in holding: the destroy and the unlink must be about
+// the same record, or a create that landed under this pass is destroyed by
+// the id the old copy named (rangerhq-3a5t's shape, one act later). A name
+// with no record on disk has nothing to destroy and nothing to unlink.
+//
+// A RECORD NAMING NO WORKSPACE NAMES NO SEAT, and the arm is explicit
+// because reclaim's is: keepRecipe writes exactly that record (workspace
+// blanked so the recipe can outlive a failed recreate), mustNotOrphan lets
+// it through by design, and so it reaches here with no id at all. Without
+// this arm the occupant is asked to destroy the empty string. On Rex that is
+// harmless only by accident of one server's error text — `session target ""
+// not found` reads as gone through rexSessionGone — and on an occupant that
+// spells its refusal otherwise the record would be KEPT, making the one
+// record whose whole purpose is to make a relaunch the retry the one record
+// a relaunch can never clear.
+func (b *HerdrBackend) destroyBeforeClear(name string) error {
+	m, ok := b.readMeta(name)
+	if !ok || m.Workspace == "" {
+		return nil
+	}
+	if why := b.destroyRecordedSeat(m); why != "" {
+		return Die("%s was NOT closed and its record was left in place: %s", name, why)
 	}
 	return nil
 }
