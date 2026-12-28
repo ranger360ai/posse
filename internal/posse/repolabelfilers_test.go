@@ -366,6 +366,20 @@ func TestScopeNeverCopiesALabelReadBackByAPrefix(t *testing.T) {
 // a `-l` value is untested here — the point of dropping rather than quoting
 // is that the question stops mattering.
 //
+// THE NEWLINE ROW IS THE WORST SHAPE OF THAT CLASS AND ITS KILL WAS ONLY
+// INCIDENTAL (ranger-base-vdy54, the verify of ranger-base-wfd25). A space in
+// a label mis-files one bead; a NEWLINE in one renders a whole second command
+// LINE into the rung a persona is told to type, which is the same text
+// teaching the rule. What refuses it is `validNameRe` having no `(?m)`, so Go
+// anchors `$` at end of TEXT and not of line — a one-token property of a
+// regexp in another file. MEASURED 2026-12-28: `(?m)` added to `validNameRe`
+// puts `posse\n-l evil` back into `EscalationLadder`'s output, and before this
+// row the only test in the tree that reddened for it was
+// `TestRepoLabelFoldEmitsOnlyValidNameChars`, whose subject is the FOLD's
+// character class and which kills this mutant as a side effect of comparing
+// two regexps. That pin is ranger-base-53ics's and lives on its own; this row
+// puts the kill where the claim is.
+//
 // THE `posse` ROW IS WHAT MAKES THE TEST A FILTER rather than a refusal: a
 // predicate that dropped everything would pass every row above it.
 func TestScopeDropsALabelPosseFreezeCouldNotBeArmedOn(t *testing.T) {
@@ -379,6 +393,7 @@ func TestScopeDropsALabelPosseFreezeCouldNotBeArmedOn(t *testing.T) {
 		"a$(id)b",             // ASSUMED: the gate refuses this in a bd line; the label should never reach it
 		"my.repo",             // a path-shaped name — RepoLabel answers "" for the same spelling
 		"-frozen",             // reads as a flag wherever it is typed back (rangerhq-qv5)
+		"posse\n-l evil",      // ASSUMED: a whole injected command LINE — see the newline paragraph above
 		"posse",               // …and the repo label, which is what scope is for
 		"some-other-repo",     // a second survivor, so the order is visible
 		"frozen_upstream",     // '_' is a token character and must survive
@@ -399,7 +414,7 @@ func TestScopeDropsALabelPosseFreezeCouldNotBeArmedOn(t *testing.T) {
 	// green assertion for the wrong reason (it is a real lane flag the rungs
 	// never spell) — so the string looked for is the whole mis-filing.
 	l := EscalationLadder("b-1", "", ClassBug, labels.Scope(a))
-	for _, bad := range []string{"-l code debt", "-l architecture design", "a`b", "a;b", "a$(id)b", "-l my.repo", "-l -frozen"} {
+	for _, bad := range []string{"-l code debt", "-l architecture design", "a`b", "a;b", "a$(id)b", "-l my.repo", "-l -frozen", "evil"} {
 		if strings.Contains(l, bad) {
 			t.Errorf("the ladder must teach no flag for %q:\n%s", bad, l)
 		}
