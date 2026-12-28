@@ -1102,7 +1102,9 @@ func (b Bd) OpenLabeledAny(dir string, labels ...Route) ([]BdIssue, error) {
 	if len(labels) == 0 {
 		return nil, nil
 	}
-	issues, err := b.listIssues(dir, "list", "--label-any", strings.Join(labelsOf(labels...), ","), "--json", "--limit", "0")
+	args := append([]string{"list"}, labelAnySelector(labels)...)
+	args = append(args, "--json", "--limit", "0")
+	issues, err := b.listIssues(dir, args...)
 	if err != nil {
 		return nil, err
 	}
@@ -1161,7 +1163,9 @@ func (b Bd) AllLabeledAny(dir string, labels ...Route) ([]BdIssue, error) {
 	if len(labels) == 0 {
 		return nil, nil
 	}
-	return b.listIssues(dir, "list", "--all", "--label-any", strings.Join(labelsOf(labels...), ","), "--json", "--limit", "0")
+	args := append([]string{"list", "--all"}, labelAnySelector(labels)...)
+	args = append(args, "--json", "--limit", "0")
+	return b.listIssues(dir, args...)
 }
 
 // BdBlocked is one row of `bd blocked --json`: an issue that is not in

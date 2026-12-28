@@ -234,6 +234,33 @@ func labelsOf(rs ...Route) []string {
 	return out
 }
 
+// labelAnySelector is the READING side, and the only place in this tree where
+// a bd argv that SELECTS by label is built (D3 arm (d), the one arm of the
+// pin whose subject is an argv rather than a type).
+//
+// It is two tokens and it still lives here rather than at the two `bd list`
+// calls that spread it (Bd.OpenLabeledAny and Bd.AllLabeledAny, beads.go),
+// because the whole of D3 is that the type is the boundary: a reader who
+// wants to ask the STORE which beads carry a label is doing the same thing
+// `BeadLabels.Has` does one bead at a time, and if that question can be
+// typed as a raw argv then the registry is not the only door after all. The
+// `--label-any` spelling appears nowhere else, so the pin's arm for it needs
+// no call-graph walk at all — a string literal outside this file IS the
+// finding.
+//
+// The two callers keep `list`, `--all`, `--json` and `--limit 0`, which are
+// not label-selecting and whose reasons are written at their declarations
+// (OpenLabeledAny's `--limit 0` paragraph is about a count this filter would
+// undercount, and it would be a lie to move that sentence next to a flag
+// this function does not emit).
+//
+// `bd list --label-any` is an OR over the set and an empty set is not "every
+// bead" — both callers refuse `len(labels) == 0` before they get here, which
+// is why nothing in this function has to.
+func labelAnySelector(labels []Route) []string {
+	return []string{"--label-any", strings.Join(labelsOf(labels...), ",")}
+}
+
 // staticRoutes is the first arm: every label compiled into this shop. A
 // `var X = staticRoute(...)` registers itself at init, so the declaration IS
 // the registration and there is no second place to forget.
