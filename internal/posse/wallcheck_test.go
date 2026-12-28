@@ -267,8 +267,8 @@ func TestAGreenWallCheckIsRecordedAndTheFirstRedFilesOneAttributedP1(t *testing.
 	}
 	// `-t bug` P1 `-l code`, assigned to the NEWEST landing's persona: D5's
 	// three words and its assignment rule, unchanged by ADR 0097.
-	if argv := ldfArgv(t); !strings.Contains(argv, ldfCreateFields(ldfNewerWho)) {
-		t.Errorf("the create argv does not carry %q:\n%s", ldfCreateFields(ldfNewerWho), argv)
+	if argv := ldfArgv(t); !strings.Contains(argv, ldfCreateFields(ldfNewerWho, RepoLabel(c.a, repo))) {
+		t.Errorf("the create argv does not carry %q:\n%s", ldfCreateFields(ldfNewerWho, RepoLabel(c.a, repo)), argv)
 	}
 	// AND THE COPY THAT RAN IS THE LAST GREEN TREE'S, not the red tree's
 	// (ADR 0088 D1, kept by D3): one version string in the log for both runs.
@@ -404,8 +404,8 @@ func TestTwoSilentWallChecksFileOneArchitectureBeadAndAThirdAddsNothing(t *testi
 			t.Errorf("the bead does not name %q:\n%s", want, is.Description)
 		}
 	}
-	if argv := ldfArgv(t); !strings.Contains(argv, lhCreateFields()) {
-		t.Errorf("the create argv does not carry %q (unassigned, -l architecture):\n%s", lhCreateFields(), argv)
+	if argv := ldfArgv(t); !strings.Contains(argv, lhCreateFields(RepoLabel(c.a, repo))) {
+		t.Errorf("the create argv does not carry %q (unassigned, -l architecture):\n%s", lhCreateFields(RepoLabel(c.a, repo)), argv)
 	}
 
 	// Row 2: a third silence adds no second bead and no comment.

@@ -3689,3 +3689,57 @@ func TestVerifyAfterSkipsAProseCloseAtTheChainBound(t *testing.T) {
 		t.Errorf("a notes fragment was escalated to the operator:\n%s", calls)
 	}
 }
+
+// ADR 0102 D6a: the chain-stop escalation carries the stopped close's SCOPE
+// labels, and never its lane.
+//
+// This is the one D6a site whose absence would be invisible by design. The
+// escalation REPLACES the verify bead that close would otherwise have got,
+// and that bead carries the same labels by D6b — so without the carry here,
+// the one close in a lineage whose chain ran out is the one close whose
+// work leaves the freeze's scope, and every other round stays inside it.
+//
+// Driven through fileVerifyChainStop rather than through a sweep because
+// what it pins is the label on the create: vaChain's closes are all `-l
+// code`, which is routed, so a sweep fixture would need a second bead shape
+// for one assertion about a filer that takes the close as an argument.
+func TestTheVerifyChainStopCarriesTheClosesScopeLabels(t *testing.T) {
+	t.Parallel()
+	b, fake := newTestBackend(t)
+	a := b.App
+	repo := vaRepo(t, a, "[]", "operator: boss")
+
+	is := BdIssue{
+		ID: "a-9", Title: "gate shell a-9", Priority: 2,
+		// `code` is the lane every close in a chain carries and `posse` is
+		// the repo label a seat filed it with (AGENTS.md).
+		Labels: BeadLabels{MergeBlockedLabel.String(), "posse"},
+	}
+	var errb strings.Builder
+	qid, err := a.fileVerifyChainStop(testBd(t), repo, is,
+		[]verifyChainHop{{Verify: "v-1", Source: "a-8"}}, map[string]BdIssue{},
+		verifyPolicy{ChainMax: 1}, &errb)
+	if err != nil || qid == "" {
+		t.Fatalf("the escalation was not filed (%q, %v), so this test pins nothing: %s", qid, err, errb.String())
+	}
+	calls := bdCalls(t, fake)
+	if want := "-l " + SettleQuestionLabel.String() + ",posse"; !strings.Contains(calls, want) {
+		t.Errorf("the escalation was filed without %q — the verify bead it stands in for carries the close's scope, and this bead replaces it:\n%s", want, calls)
+	}
+	if strings.Contains(calls, "-l "+SettleQuestionLabel.String()+","+MergeBlockedLabel.String()) {
+		t.Errorf("the close's LANE travelled onto the operator's question, which is the misroute D6a's complement predicate exists to prevent:\n%s", calls)
+	}
+	// And a close with nothing but its lane files exactly what it filed
+	// before D6a.
+	b2, fake2 := newTestBackend(t)
+	repo2 := vaRepo(t, b2.App, "[]", "operator: boss")
+	if _, err := b2.App.fileVerifyChainStop(testBd(t), repo2,
+		BdIssue{ID: "a-9", Title: "gate shell a-9", Priority: 2, Labels: BeadLabels{MergeBlockedLabel.String()}},
+		[]verifyChainHop{{Verify: "v-1", Source: "a-8"}}, map[string]BdIssue{},
+		verifyPolicy{ChainMax: 1}, &errb); err != nil {
+		t.Fatal(err)
+	}
+	if want := "-l " + SettleQuestionLabel.String() + " "; !strings.Contains(bdCalls(t, fake2), want) {
+		t.Errorf("a close with no scope labels no longer files the bare %q:\n%s", want, bdCalls(t, fake2))
+	}
+}

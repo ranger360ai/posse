@@ -1534,8 +1534,16 @@ func (a *App) fileVerifyChainStop(bd Bd, dir string, is BdIssue, hops []verifyCh
 	qid, err := bd.Create(dir, BdNew{
 		Title:       title,
 		Description: desc,
-		Labels:      labelsOf(SettleQuestionLabel),
-		Assignee:    a.CfgGet("operator", ""),
+		// The close's own scope labels, carried over (ADR 0102 D6a). This
+		// escalation REPLACES the verify bead that close would otherwise
+		// have got, and that bead carries them by D6b — so without this the
+		// one close whose chain ran out is the one close whose lineage
+		// leaves the freeze's scope. `Scope` is the complement of D2's
+		// refusal, so a routing label on the close (`code`, the configured
+		// verify label) is never among them and this bead's lane stays the
+		// one the line above spells.
+		Labels:   labelsWith(labelsOf(SettleQuestionLabel), is.Labels.Scope(a)...),
+		Assignee: a.CfgGet("operator", ""),
 		// As urgent as the close it stands in for, which is how
 		// fileVerifyBead prices a verify bead: the escalation replaces that
 		// bead, so it inherits that bead's claim on attention rather than

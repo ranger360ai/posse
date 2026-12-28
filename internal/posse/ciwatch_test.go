@@ -2197,7 +2197,15 @@ func TestCIWatchFiledBeadCarriesItsContract(t *testing.T) {
 	}
 	// No commit message rides in: the bead is built from run metadata only.
 	call := strings.Join(cwBdCalls(t), "\n")
-	for _, want := range []string{"-l " + CIRedLabel.String() + "," + CIRedLane.String(), "-p 1", "-t bug", "--actor " + VerifyActor} {
+	// The two class labels, then the repo label of the directory this bead
+	// reports on (ADR 0102 D6a): ci-watch has no source bead to inherit
+	// scope from, so the repository is the whole of what a freeze could be
+	// armed on. Asserted as ONE string so the ORDER is pinned too — the
+	// class keeps the front of the list (labelsWith).
+	for _, want := range []string{
+		"-l " + CIRedLabel.String() + "," + CIRedLane.String() + "," + RepoLabel(a, repo),
+		"-p 1", "-t bug", "--actor " + VerifyActor,
+	} {
 		if !strings.Contains(call, want) {
 			t.Errorf("bd create argv missing %q:\n%s", want, call)
 		}

@@ -145,12 +145,20 @@ func closedDirtyTitle(id string, n int, branch string) string {
 // a failed dispatch, but a close whose work did not land is a fact the pass
 // owes out loud. say/warn are the caller's own printf pair — the dispatcher's
 // are serialized on its output mutex and must not be bypassed.
-func noteClosedDirty(bd Bd, dir, id, persona string, t *SessionTree, o MergeOutcome, say, warn func(string, ...any)) {
+//
+// `scope` is the closed bead's scope labels, which §2's handoff carries too
+// (ADR 0102 D6a). It is passed in ALREADY COMPUTED rather than derived here
+// from an *App and a bead this function is only given the id of: all three
+// call sites hold the BdIssue — mergeBack and the sweep read it to decide
+// the bead is closed at all, and the kill's landing shows it — so asking
+// them for `is.Labels.Scope(a)` costs one expression each and keeps this
+// file's only reading of a bead the `bd.Comments` call below.
+func noteClosedDirty(bd Bd, dir, id, persona string, scope []string, t *SessionTree, o MergeOutcome, say, warn func(string, ...any)) {
 	if len(o.Dirty) == 0 {
 		return
 	}
 	commentClosedDirty(bd, dir, id, t, o, warn)
-	fileClosedDirty(bd, dir, id, persona, t, o, say, warn)
+	fileClosedDirty(bd, dir, id, persona, scope, t, o, say, warn)
 }
 
 // commentClosedDirty is §1: at most one marker on the bead, between all three
@@ -182,7 +190,7 @@ func commentClosedDirty(bd Bd, dir, id string, t *SessionTree, o MergeOutcome, w
 // a stray `calls.log`, and §4 forbids it from guessing; the census says ~1 in
 // 4 of these is scratch, and that price — one `git clean` for the closer — is
 // the accepted cost of never quietly discarding the other three.
-func fileClosedDirty(bd Bd, dir, id, persona string, t *SessionTree, o MergeOutcome, say, warn func(string, ...any)) {
+func fileClosedDirty(bd Bd, dir, id, persona string, scope []string, t *SessionTree, o MergeOutcome, say, warn func(string, ...any)) {
 	title := closedDirtyTitle(id, len(o.Dirty), t.Branch)
 	key := closedDirtyTitleKey(id)
 	if open, err := openPrefixedBead(bd, dir, MergeBlockedLabel, key); err != nil {
@@ -194,7 +202,12 @@ func fileClosedDirty(bd Bd, dir, id, persona string, t *SessionTree, o MergeOutc
 	filed, err := bd.Create(dir, BdNew{
 		Title:    title,
 		Assignee: persona,
-		Labels:   labelsOf(MergeBlockedLabel),
+		// The close's scope labels beside the class label (ADR 0102 D6a).
+		// The `discovered-from` edge below would give D3's one-hop
+		// predicate the same answer when it lands — but it is the write bd
+		// can commit the issue without (verifyMarkerPrefix), and a handoff
+		// that lost its edge would otherwise lose its scope with it.
+		Labels:   labelsWith(labelsOf(MergeBlockedLabel), scope...),
 		Deps:     []string{"discovered-from:" + id},
 		Priority: "1",
 		Actor:    VerifyActor,
@@ -327,6 +340,7 @@ func (b *HerdrBackend) noteUnlandedOnKill(m *HerdrMeta, t *SessionTree, o MergeO
 	if persona == "" {
 		persona = m.Agent
 	}
-	noteClosedDirty(bd, t.Repo, m.Bead, persona, t, o, b.warn, b.warn)
-	noteMergeBlocked(bd, t.Repo, m.Bead, persona, t, o, b.warn, b.warn)
+	scope := is.Labels.Scope(b.App)
+	noteClosedDirty(bd, t.Repo, m.Bead, persona, scope, t, o, b.warn, b.warn)
+	noteMergeBlocked(bd, t.Repo, m.Bead, persona, scope, t, o, b.warn, b.warn)
 }

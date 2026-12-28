@@ -594,17 +594,29 @@ func TestWallWatchMountsFileNamesTheResolvedPath(t *testing.T) {
 
 func TestWallWatchPrefixStartsTheWatcherInFrontOfBwrap(t *testing.T) {
 	t.Parallel()
-	got := WallWatchPrefix("/opt/posse", "/h/gates/dev/bwrap.mounts", "dev", "/w/s", "/usr/bin/bwrap", "/h/gates/dev/bwrap.args")
-	want := "3<'/h/gates/dev/bwrap.args' '/opt/posse' wall-watch --mounts '/h/gates/dev/bwrap.mounts' --seat 'dev' --dir '/w/s' -- '/usr/bin/bwrap' --args 3 -- "
+	got := WallWatchPrefix("/opt/posse", "/h/gates/dev/bwrap.mounts", "dev", "/w/s", "posse", "/usr/bin/bwrap", "/h/gates/dev/bwrap.args")
+	want := "3<'/h/gates/dev/bwrap.args' '/opt/posse' wall-watch --mounts '/h/gates/dev/bwrap.mounts' --seat 'dev' --dir '/w/s' --repo-label 'posse' -- '/usr/bin/bwrap' --args 3 -- "
 	if got != want {
 		t.Errorf("WallWatchPrefix =\n %q\nwant\n %q", got, want)
 	}
-	o, err := parseWallWatchArgv([]string{"posse", WallWatchVerb, "--mounts", "/m", "--seat", "dev", "--dir", "/w", "--", "/usr/bin/bwrap", "--args", "3", "--", "claude"})
+	// An empty repo label renders NO flag, which is the spelling an older
+	// launch line already has and the one RepoLabel's abstention produces
+	// (ADR 0102 D6a, wallWatchOpts.RepoLabel).
+	bare := WallWatchPrefix("/opt/posse", "/h/gates/dev/bwrap.mounts", "dev", "/w/s", "", "/usr/bin/bwrap", "/h/gates/dev/bwrap.args")
+	if strings.Contains(bare, "--repo-label") {
+		t.Errorf("an unresolved repo label is rendered as a flag:\n %q\nwant no `--repo-label` at all — `--repo-label ''` and the flag's absence mean the same thing to the parser, and the shorter line is the one on the pane", bare)
+	}
+	o, err := parseWallWatchArgv([]string{"posse", WallWatchVerb, "--mounts", "/m", "--seat", "dev", "--dir", "/w", "--repo-label", "posse", "--", "/usr/bin/bwrap", "--args", "3", "--", "claude"})
 	if err != nil {
 		t.Fatal(err)
 	}
-	if o.Mounts != "/m" || o.Seat != "dev" || o.Dir != "/w" || !reflect.DeepEqual(o.Bwrap, []string{"/usr/bin/bwrap", "--args", "3", "--", "claude"}) {
+	if o.Mounts != "/m" || o.Seat != "dev" || o.Dir != "/w" || o.RepoLabel != "posse" || !reflect.DeepEqual(o.Bwrap, []string{"/usr/bin/bwrap", "--args", "3", "--", "claude"}) {
 		t.Errorf("parsed %+v", o)
+	}
+	// And the flag is OPTIONAL: an older launch line, which carries none,
+	// still parses and leaves the label empty.
+	if older, err := parseWallWatchArgv([]string{"posse", WallWatchVerb, "--mounts", "/m", "--seat", "dev", "--dir", "/w", "--", "/usr/bin/bwrap", "--args", "3", "--", "claude"}); err != nil || older.RepoLabel != "" {
+		t.Errorf("a launch line with no --repo-label parsed to %+v (%v), want it accepted with an empty label", older, err)
 	}
 	if got := wallWatchBwrapArgv(o.Bwrap); !reflect.DeepEqual(got, []string{"/usr/bin/bwrap", "--info-fd", "4", "--block-fd", "5", "--args", "3", "--", "claude"}) {
 		t.Errorf("bwrap argv = %q: the info and block fds go before the rendered options", got)
@@ -639,7 +651,7 @@ func TestWallWatchBwrapRenderWritesTheMountsFileAndTheLaunchLine(t *testing.T) {
 	// The socket-wall step rides on the launch line too (ranger-base-6rndn),
 	// so the expectation is built from the one spelling of it rather than
 	// written out here a second time.
-	if want := WallWatchPrefix("/opt/posse", mounts, f.ag.Name, f.dir, "/usr/bin/bwrap", w.Artifact) + wallUnixWrapForTest(t); w.Launch != want {
+	if want := WallWatchPrefix("/opt/posse", mounts, f.ag.Name, f.dir, RepoLabel(f.a, f.dir), "/usr/bin/bwrap", w.Artifact) + wallUnixWrapForTest(t); w.Launch != want {
 		t.Errorf("WallRender.Launch =\n %q\nwant\n %q", w.Launch, want)
 	}
 	if w.Prefix != BwrapPrefix("/usr/bin/bwrap", w.Artifact) {
@@ -808,6 +820,64 @@ func TestWallWatchFilesOneP1PerPathAndCommentsInsideTenMinutes(t *testing.T) {
 	filed, _, err = fileWallWatchDetach(st, det("d", settings), clock, "")
 	if err != nil || filed == "" || len(st.issues) != 3 {
 		t.Fatalf("past ten minutes: filed=%q err=%v beads=%d", filed, err, len(st.issues))
+	}
+}
+
+// ADR 0102 D6a: every bead this watcher and its backstop file carries the
+// SEAT'S REPO LABEL beside `security`, and that label comes off the launch
+// line — not off this process, which reads no config and so cannot run D2's
+// refusal the other way round for itself (wallWatchOpts.RepoLabel).
+//
+// All three of wall-watch's filings in one test, because the label reaches
+// them by two routes and both have to be pinned: the watcher's own detection
+// takes it off the argv (wallWatchDetach.RepoLabel) and the backstop's two
+// take it off the RECORD the watcher wrote at launch, which is the only
+// thing a tick in another process knows about that seat.
+//
+// `security` keeps the front of the list, which is what keeps D2's dedupe
+// read working: fileWallWatchDetach's own OpenLabeledAny is how a later
+// detach finds the bead an earlier one filed (wwBackstopBeadClass).
+func TestWallWatchFilingsCarryTheSeatsRepoLabel(t *testing.T) {
+	t.Parallel()
+	st := &fakeWallWatchStore{}
+	d := wallWatchDetach{
+		Seat: "a", Dir: "/w/a", RepoLabel: "posse",
+		Missing: []WallWatchMount{{WallWatchDeny, "/x"}}, At: time.Now(),
+	}
+	if filed, _, err := fileWallWatchDetach(st, d, d.At, ""); err != nil || filed == "" {
+		t.Fatalf("the watcher's own detection filed nothing (%q, %v), so this test pins nothing", filed, err)
+	}
+	wwRepoLabelled(t, st.issues[0], "the watcher's detach bead")
+
+	// And the backstop's two, through a record carrying the label.
+	state, _, r := wwBackstopRecord(t)
+	r.RepoLabel = "posse"
+	if err := writeWallWatchRecord(filepath.Join(wallWatchRecordDir(filepath.Join(state, "gates", "developer", "bwrap.mounts")), "100.json"), r); err != nil {
+		t.Fatal(err)
+	}
+	bst := &fakeWallWatchStore{}
+	// Walls intact, watcher gone, leader still its bwrap's child: the
+	// dead-watcher bead.
+	lines := wallWatchBackstop(state, bst, "", time.Now, &fakeWallWatchProbe{pids: []int{103}, table: wwIntact()})
+	if len(bst.issues) != 1 {
+		t.Fatalf("the backstop filed %d beads for a dead watcher, want 1 (lines %q)", len(bst.issues), lines)
+	}
+	wwRepoLabelled(t, bst.issues[0], "the backstop's dead-watcher bead")
+	// …and the wall then comes off, which is the detach arm reached through
+	// the record rather than through the watcher's own argv.
+	wallWatchBackstop(state, bst, "", time.Now, &fakeWallWatchProbe{pids: []int{103}, table: mountTable{"/h/.claude/shell-snapshots": {"41"}}})
+	if len(bst.issues) != 2 {
+		t.Fatalf("the backstop's detach filed nothing: %+v", bst.issues)
+	}
+	wwRepoLabelled(t, bst.issues[1], "the backstop's detach bead")
+}
+
+// wwRepoLabelled is wwBackstopBeadClass with D6a's label on the end: the
+// class label first and the repo label after it, and nothing else.
+func wwRepoLabelled(t *testing.T, is BdIssue, what string) {
+	t.Helper()
+	if want := []string{verifySkipSecurityLabel.String(), "posse"}; !reflect.DeepEqual([]string(is.Labels), want) {
+		t.Errorf("%s carries %v, want %v — `security` keeps the front of the list so D2's dedupe read still finds the bead, and the repo label follows it (ADR 0102 D6a)", what, is.Labels, want)
 	}
 }
 

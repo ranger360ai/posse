@@ -48,6 +48,7 @@ package posse
 
 import (
 	"fmt"
+	"path/filepath"
 	"sort"
 	"strings"
 )
@@ -192,6 +193,62 @@ func (bl BeadLabels) Scope(a *App) []string {
 	return out
 }
 
+// RepoLabel is the OTHER half of D6a, for the filers that have no source
+// bead to copy from: the repo label of the directory whose state they report
+// (ADR 0102 D6/D6a, bead ranger-base-1kklf). ci-watch, landed health, landed
+// file and wall-watch report on a repository rather than on a bead, so there
+// is nothing to inherit and the directory is the only thing they know.
+//
+// It is the repo's own directory name, or `<name>-repo` when `posse freeze`
+// would refuse that name — which is D6's spelling rule, applied here by the
+// same predicate the refusal itself runs rather than by a second reading of
+// it, so a repo whose name is a lane gets the suffixed spelling everywhere
+// or nowhere. MEASURED 2026-12-26 (ADR 0102 D6): one of this box's repo
+// directory names is already a routing label on five PIDs, so the exception
+// is used.
+//
+// THE DIRECTORY IS RESOLVED TO THE REPO FIRST (repoRootOfTree), and that is
+// the one place this goes past D6a's shorthand of "the directory's base
+// name". Three of the four filers are handed a repo root already, so the
+// resolution is the identity for them. The fourth is wall-watch, whose
+// directory is a SEAT's cwd — a session worktree under ~/.posse/worktrees,
+// whose base name is the seat (`<persona>-<repo>-<bead>`) and not the
+// repo. A label spelled per seat is a label no freeze can be armed on and no
+// two beads share, which is the opposite of what a repo label is for. The
+// resolution never shells out (clonescan.go) and leaves a main checkout
+// alone, so it cannot cost these paths anything.
+//
+// IT ANSWERS "" RATHER THAN A LABEL IT CANNOT STAND BEHIND, in two cases,
+// and a filer that gets "" files exactly what it filed before D6a:
+//
+//   - the base is not a label token at all (`my.repo`, or a path that
+//     resolves to `/` or `.`). The `-repo` suffix does not fix that —
+//     `my.repo-repo` is refused by ValidFreezeLabel for the same reason — so
+//     there is no spelling of this rule to hand back, and stamping a label
+//     `posse freeze` cannot be armed on would be scope the operator cannot
+//     use.
+//   - `<base>-repo` routes as well. Then both spellings are refused and
+//     copying either would move the bead to another lane, which is the
+//     misroute this whole predicate exists to prevent.
+func RepoLabel(a *App, dir string) string {
+	base := filepath.Base(repoRootOfTree(dir))
+	if !ValidFreezeLabel(base) {
+		return ""
+	}
+	if freezeRoutes(a, base) == "" {
+		return base
+	}
+	if suffixed := base + repoLabelSuffix; freezeRoutes(a, suffixed) == "" {
+		return suffixed
+	}
+	return ""
+}
+
+// repoLabelSuffix is D6's exception, spelled once. AGENTS.md's filing rule
+// tells a seat the same thing in the same words, so a change here is a
+// change to that page as well.
+const repoLabelSuffix = "-repo"
+
 // ─── D2 · a Route, and the four arms that build one ──────────────────────────
 
 // Route is one label this shop routes or classifies on, with the reason a
@@ -230,6 +287,42 @@ func labelsOf(rs ...Route) []string {
 	out := make([]string, 0, len(rs))
 	for _, r := range rs {
 		out = append(out, r.label)
+	}
+	return out
+}
+
+// labelsWith is labelsOf plus D6a's scope: the class labels a filer already
+// spells, then the labels it carries over from its source bead (Scope) or
+// stamps for the repo it reports on (RepoLabel). It is the one filing-side
+// composition of the two halves, so every one of the sites named in ADR 0102
+// D6a reads the same way and none of them open-codes the append.
+//
+// SCOPE LAST, so the ordinary filing's label list is unchanged byte for byte
+// in front of it — fileVerifyBead's own rule for D4's frozen labels, and the
+// reason the existing argv pins (`-l code`, `-l security`) still read as
+// their own prefix.
+//
+// DEDUPED, and against what is already there rather than trusted not to
+// collide. D2 keeps a scope label off every PID and out of the registry,
+// which is not the same promise as keeping it out of the list a filer has
+// just built: a repo label and a class label are both plain tokens, and
+// nothing stops a repository from being called `code`. A bead carrying one
+// label twice is a bd write nobody wants to debug.
+//
+// EMPTY STRINGS ARE DROPPED, because that is RepoLabel's answer when it has
+// no label it can stand behind, and a `-l code,` argv would make bd invent
+// an empty label out of a filer's abstention.
+//
+// It COPIES `base` rather than appending onto it, because a caller's slice
+// with spare capacity would otherwise have its tail written through — which
+// is a bug that only shows up when somebody hands this a slice they kept.
+func labelsWith(base []string, scope ...string) []string {
+	out := append([]string(nil), base...)
+	for _, l := range scope {
+		if l = strings.TrimSpace(l); l == "" || hasLabel(out, l) {
+			continue
+		}
+		out = append(out, l)
 	}
 	return out
 }

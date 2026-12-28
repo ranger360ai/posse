@@ -243,9 +243,16 @@ func (d *Dispatcher) escalateSettleOpen(p *pendingBead, settled, status string) 
 		// body, and a comment on the stuck bead naming the escalation —
 		// noteMergeBlocked's idiom, for the neighbouring reason.
 		qid, err = d.Bd.Create(p.is.Dir, BdNew{
-			Title:       settleStuckTitle(p.is.ID, p.persona, status),
-			Assignee:    d.App.CfgGet("operator", ""),
-			Labels:      labelsOf(SettleQuestionLabel),
+			Title:    settleStuckTitle(p.is.ID, p.persona, status),
+			Assignee: d.App.CfgGet("operator", ""),
+			// The stuck bead's scope labels, carried over (ADR 0102 D6a),
+			// and HERE IT IS THE ONLY WAY A FREEZE SEES THIS BEAD: the
+			// create above deliberately carries no `discovered-from` edge
+			// (ranger-base-23oo, the paragraph above), so D3's one-hop
+			// predicate has no parent to inherit from and the label on the
+			// bead is the whole of its scope. Every other filer in D6a has
+			// the edge as well.
+			Labels:      labelsWith(labelsOf(SettleQuestionLabel), p.is.Labels.Scope(d.App)...),
 			Priority:    "1",
 			Actor:       VerifyActor,
 			Description: d.settleStuckBody(p, settled, status),

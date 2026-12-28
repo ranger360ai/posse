@@ -43,6 +43,17 @@ func wtqaHome(t *testing.T) { t.Helper(); t.Setenv("HOME", t.TempDir()) }
 // idempotent and the pass lands in the tree that is already there.
 func wtqaPassWithWork(t *testing.T, extra func(repo, tree string)) (*Dispatcher, string, string) {
 	t.Helper()
+	return wtqaPassWithLabeledWork(t, []string{"go"}, extra)
+}
+
+// wtqaPassWithLabeledWork is the same pass with the closed bead's `labels:`
+// chosen by the caller. `go` is the lane every other caller wants — it is
+// what the fixture's PID carries, so §4's matcher dispatches the bead — and
+// ADR 0102 D6a gave the list a second reader: a filer copies the SCOPE
+// labels of the bead it is filing from, so a pin for that carry needs a
+// source bead with one on it, beside the lane.
+func wtqaPassWithLabeledWork(t *testing.T, labels []string, extra func(repo, tree string)) (*Dispatcher, string, string) {
+	t.Helper()
 	b, fake := newTestBackend(t)
 	d := newTestDispatcher(t, b)
 	// The merge-back rung says half of what it says on errw (a handoff that
@@ -51,7 +62,11 @@ func wtqaPassWithWork(t *testing.T, extra func(repo, tree string)) (*Dispatcher,
 	// non-verbose `go test` prints it above some other package's failure.
 	dispatcherErr(t, d)
 	writePersona(t, b.App, "ranger", "[go]")
-	repo := wtqaRepo(t, b.App, `[{"id":"a-1","title":"t","labels":["go"]}]`, `[{"id":"a-1","status":"closed"}]`)
+	ready, err := json.Marshal([]map[string]any{{"id": "a-1", "title": "t", "labels": labels}})
+	if err != nil {
+		t.Fatal(err)
+	}
+	repo := wtqaRepo(t, b.App, string(ready), `[{"id":"a-1","status":"closed"}]`)
 	idleClaude(t, fake)
 
 	session := SessionForBead("ranger", repo, "a-1")

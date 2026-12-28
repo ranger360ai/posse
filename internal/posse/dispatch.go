@@ -7074,7 +7074,7 @@ func (d *Dispatcher) mergeBack(is RepoIssue, persona, session string) {
 		// closeddirty.go). The pass line above is retrospective; this is the
 		// record. Only this branch is closed by construction — mergeBack is
 		// called from the one arm where bd answered "closed".
-		noteClosedDirty(d.Bd, is.Dir, is.ID, persona, t, o, d.printf, d.eprintf)
+		noteClosedDirty(d.Bd, is.Dir, is.ID, persona, is.Labels.Scope(d.App), t, o, d.printf, d.eprintf)
 	}
 	// The launcher's own commit, said out loud where it was made
 	// (ranger-base-7h8k4, worktree.go's refreshGeneratedIndex): a generated
@@ -7140,7 +7140,7 @@ func (d *Dispatcher) mergeBack(is RepoIssue, persona, session string) {
 		d.scheduleLandedCheck(t, o)
 	default:
 		d.printf("⚠ %-14s %d commit(s) on %s did NOT reach %s: %s\n", is.ID, o.Commits, t.Branch, orDetached(t.Base), o.Reason)
-		noteMergeBlocked(d.Bd, is.Dir, is.ID, persona, t, o, d.printf, d.eprintf)
+		noteMergeBlocked(d.Bd, is.Dir, is.ID, persona, is.Labels.Scope(d.App), t, o, d.printf, d.eprintf)
 	}
 }
 
@@ -7243,7 +7243,11 @@ const discoveredFromMarkerPrefix = "discovered-from: "
 // Best effort throughout and never quiet, on mergeBack's rule. say/warn are
 // the caller's own printf pair — the dispatcher's are serialized on its
 // output mutex and must not be bypassed.
-func noteMergeBlocked(bd Bd, dir, id, persona string, t *SessionTree, o MergeOutcome, say, warn func(string, ...any)) {
+//
+// `scope` is the blocked bead's scope labels, which the handoff carries too
+// (ADR 0102 D6a) — passed in already computed, for noteClosedDirty's reason:
+// every call site holds the BdIssue and this function is given only its id.
+func noteMergeBlocked(bd Bd, dir, id, persona string, scope []string, t *SessionTree, o MergeOutcome, say, warn func(string, ...any)) {
 	if !o.Blocked() {
 		return
 	}
@@ -7295,9 +7299,13 @@ func noteMergeBlocked(bd Bd, dir, id, persona string, t *SessionTree, o MergeOut
 	// spelling (ranger-base-m3195, pinBlockedWork).
 	sha, pin := pinBlockedWork(t)
 	filed, err := bd.Create(dir, BdNew{
-		Title:       title,
-		Assignee:    persona,
-		Labels:      labelsOf(MergeBlockedLabel),
+		Title:    title,
+		Assignee: persona,
+		// The blocked bead's scope labels beside the class label (ADR 0102
+		// D6a), for fileClosedDirty's reason: the edge below is the write
+		// bd can commit the issue without, and a handoff that lost its edge
+		// would otherwise lose its scope with it.
+		Labels:      labelsWith(labelsOf(MergeBlockedLabel), scope...),
 		Deps:        []string{"discovered-from:" + id},
 		Priority:    "1",
 		Actor:       "posse",

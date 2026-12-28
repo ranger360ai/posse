@@ -292,8 +292,8 @@ func TestAWindowIsAttributedOnlyWhenTheLauncherIsTheOneThatJudgedTheGreenTree(t 
 			}
 			argv := ldfArgv(t)
 			switch {
-			case tc.assigned && !strings.Contains(argv, ldfCreateFields(ldfNewerWho)):
-				t.Errorf("no create carried %q — the window is attributable here and D5 assigns the newest landing:\n%s", ldfCreateFields(ldfNewerWho), argv)
+			case tc.assigned && !strings.Contains(argv, ldfCreateFields(ldfNewerWho, RepoLabel(c.a, repo))):
+				t.Errorf("no create carried %q — the window is attributable here and D5 assigns the newest landing:\n%s", ldfCreateFields(ldfNewerWho, RepoLabel(c.a, repo)), argv)
 			case !tc.assigned && strings.Contains(argv, " -a "):
 				t.Errorf("the create assigned somebody although the launcher moved under the window (ADR 0088 D8) — a dispatched P1 against a landing that did not do it:\n%s", argv)
 			case !tc.assigned && !strings.Contains(out.String(), "the launcher is not the one that judged the tree on record green"):

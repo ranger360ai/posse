@@ -333,7 +333,7 @@ func TestNoteMergeBlockedFilesNothingForAMergeThatNeverAnswered(t *testing.T) {
 	tr := &SessionTree{Repo: t.TempDir(), Path: "/w/t", Branch: "posse/ranger-r-a-1", Base: "main"}
 	quiet := func(string, ...any) {}
 
-	noteMergeBlocked(bd, tr.Repo, "a-1", "ranger", tr,
+	noteMergeBlocked(bd, tr.Repo, "a-1", "ranger", nil, tr,
 		MergeOutcome{Branch: tr.Branch, Base: "main"}, quiet, quiet)
 	if after := bdCalls(t, fake); after != before {
 		t.Errorf("a merge that never answered filed a handoff:\n%s", strings.TrimPrefix(after, before))
@@ -341,7 +341,7 @@ func TestNoteMergeBlockedFilesNothingForAMergeThatNeverAnswered(t *testing.T) {
 	// The failing wrong arm: the same call with a reason DOES file, so what
 	// silenced the one above is the guard and not a fixture that could never
 	// have filed anything.
-	noteMergeBlocked(bd, tr.Repo, "a-1", "ranger", tr,
+	noteMergeBlocked(bd, tr.Repo, "a-1", "ranger", nil, tr,
 		MergeOutcome{Branch: tr.Branch, Base: "main", Commits: 2, Reason: "main moved on and replaying conflicts"}, quiet, quiet)
 	if after := bdCalls(t, fake); !strings.Contains(strings.TrimPrefix(after, before), "create merge-back blocked") {
 		t.Fatalf("the fixture cannot file at all, so the arm above measures nothing:\n%s", after)

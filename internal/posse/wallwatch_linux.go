@@ -181,7 +181,7 @@ func runWallWatch(r wallWatchRun) int {
 		blockW.Close()
 		return <-done
 	}
-	d := wallWatchDetach{Seat: r.Opts.Seat, Dir: r.Opts.Dir, BwrapPid: cmd.Process.Pid, SeatPid: info.ChildPid}
+	d := wallWatchDetach{Seat: r.Opts.Seat, Dir: r.Opts.Dir, RepoLabel: r.Opts.RepoLabel, BwrapPid: cmd.Process.Pid, SeatPid: info.ChildPid}
 	seatPid = info.ChildPid // every refusal below this line can name it
 	// The seat's namespace as the PAIR, read once here and used by every
 	// census below (wallWatchNS, ranger-base-vd9w9). bwrap reports the inode
@@ -269,7 +269,7 @@ func runWallWatch(r wallWatchRun) int {
 	seatStart, _ := procStartTime(info.ChildPid)
 	if serr == nil {
 		serr = writeWallWatchRecord(record, wallWatchRecord{
-			Seat: r.Opts.Seat, Dir: r.Opts.Dir,
+			Seat: r.Opts.Seat, Dir: r.Opts.Dir, RepoLabel: r.Opts.RepoLabel,
 			WatcherPid: self, WatcherStart: start,
 			BwrapPid: cmd.Process.Pid, SeatPid: info.ChildPid, SeatStart: seatStart,
 			MntNS: seatNS.Ino, MntNSID: seatNS.ID,

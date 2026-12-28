@@ -299,7 +299,7 @@ func (d *Dispatcher) landClosedTrees(dirFilter string) {
 				// own title, so a permanently blocked branch costs one bead.
 				// The closer is the bead's assignee, then whoever filed it — bd
 				// records no close actor (verifyCloser).
-				noteMergeBlocked(d.Bd, t.Repo, id, verifyCloser(is), t, o, d.printf, d.eprintf)
+				noteMergeBlocked(d.Bd, t.Repo, id, verifyCloser(is), is.Labels.Scope(d.App), t, o, d.printf, d.eprintf)
 			}
 			// A commit the launcher wrote on the persona's behalf, said out
 			// loud on the pass that wrote it (ranger-base-7h8k4): the
@@ -334,7 +334,7 @@ func (d *Dispatcher) landClosedTrees(dirFilter string) {
 				// cadence costs at most the one comment mergeBack may already
 				// have left. The closer is the bead's assignee, then whoever
 				// filed it — bd records no close actor (verifyCloser).
-				noteClosedDirty(d.Bd, t.Repo, id, verifyCloser(is), t, o, d.printf, d.eprintf)
+				noteClosedDirty(d.Bd, t.Repo, id, verifyCloser(is), is.Labels.Scope(d.App), t, o, d.printf, d.eprintf)
 			}
 			// This pass has now said something about this tree, and a
 			// second line saying it is still standing would be that

@@ -115,7 +115,13 @@ func wallUnixWrapForTest(t *testing.T) string {
 // denies file writes (seatbeltSeatStore reads ag.Deny): the two arms differ
 // by exactly those two variables, and a helper handed a name alone would
 // have to guess which seat it was.
-func wallLaunchWrapForTest(t *testing.T, gatesDir string, ag *AgentFile, dir string) (wrap, artifact string) {
+//
+// `a` is the instance whose render this is compared to, and it is here for
+// the bwrap arm's `--repo-label` (ADR 0102 D6a): RepoLabel runs D2's refusal
+// the other way round, so it reads that instance's roster and config, and a
+// helper that resolved the label against anything else would be comparing
+// the line to a different instance's answer.
+func wallLaunchWrapForTest(t *testing.T, a *App, gatesDir string, ag *AgentFile, dir string) (wrap, artifact string) {
 	t.Helper()
 	wrap, artifact = wallWrapForTest(t, gatesDir)
 	if WallMechanism() != WallBwrap {
@@ -132,7 +138,7 @@ func wallLaunchWrapForTest(t *testing.T, gatesDir string, ag *AgentFile, dir str
 	if err != nil {
 		t.Fatal(err)
 	}
-	return WallWatchPrefix(self, filepath.Join(gatesDir, bwrapMountsName), seat, dir, bin, artifact) +
+	return WallWatchPrefix(self, filepath.Join(gatesDir, bwrapMountsName), seat, dir, RepoLabel(a, dir), bin, artifact) +
 		wallUnixWrapForTest(t), artifact
 }
 

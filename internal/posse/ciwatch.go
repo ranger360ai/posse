@@ -1624,7 +1624,11 @@ func (a *App) ciFile(bd Bd, dir string, st CIState, out, errw io.Writer) int {
 	id, err := bd.Create(dir, BdNew{
 		Title:       title,
 		Description: desc,
-		Labels:      labelsOf(CIRedLabel, CIRedLane),
+		// The repo label beside the two class labels (ADR 0102 D6a): this
+		// bead has no source bead to inherit scope from — its subject is a
+		// workflow on a branch — so the directory it reports on is what
+		// says which repository a freeze would be scoping.
+		Labels: labelsWith(labelsOf(CIRedLabel, CIRedLane), RepoLabel(a, dir)),
 		// P1: while this is red, every bead branch's only gate is not a
 		// gate, so it is not one team's problem — it is the reason nothing
 		// else that lands today is verified.

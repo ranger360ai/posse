@@ -306,10 +306,14 @@ func (c *landedChecker) fileHealth(r landedRule, repo, tree, title, desc string)
 	id, err := c.bd.Create(repo, BdNew{
 		Title:       title,
 		Description: desc,
-		Labels:      labelsOf(landedHealthLabel),
-		Priority:    strconv.Itoa(landedFilePriority),
-		Type:        landedFileType,
-		Actor:       VerifyActor,
+		// And the repo label beside it (ADR 0102 D6a), for fileRed's own
+		// reason: this finding is about one repository's judge and has no
+		// source bead, so the repo it reports on is the only scope it can
+		// carry.
+		Labels:   labelsWith(labelsOf(landedHealthLabel), RepoLabel(c.a, repo)),
+		Priority: strconv.Itoa(landedFilePriority),
+		Type:     landedFileType,
+		Actor:    VerifyActor,
 	})
 	switch {
 	case err != nil && id != "":

@@ -1,0 +1,299 @@
+//go:build posse_arm2
+
+package posse
+
+// ADR 0102 D6a (bead ranger-base-1kklf) — posse's own filers carry a repo
+// label: the two halves of the predicate (`BeadLabels.Scope` and
+// `RepoLabel`), the filing-side composition of them (`labelsWith`), and the
+// sites that have a SOURCE BEAD to copy from.
+//
+// Arm 2 beside freeze_test.go, closeddirty_test.go, settleopen_test.go and
+// the two landed filers' tests, which is where everything this file reaches
+// already lives. The other two sites are pinned in their own arms, because a
+// fake store is declared in the file that uses it: wall-watch in
+// wallwatch_test.go (arm 1) and verify-after's chain stop in
+// verifyafter_test.go (arm 3).
+//
+// THE CLAIM, in D6a's own words: a filer with a source bead copies that
+// bead's scope labels, a filer with none stamps the repo label of the
+// directory it reports on, a label that ROUTES is never copied either way,
+// and a source with no scope labels files exactly what it filed before.
+//
+// WHY A ROUTED LABEL IS THE CASE THAT MATTERS. Copying a label nobody routes
+// on is harmless — that is the whole argument for copying by complement
+// rather than by an allow-list of repository names (ADR 0103, Alternatives).
+// Copying `code` onto a question bead moves it to the developer lane;
+// copying a `tier_by_label:` key changes the model the next seat is hired
+// at. So every arm below plants one and asserts it did NOT travel.
+
+import (
+	"os"
+	"path/filepath"
+	"strings"
+	"testing"
+)
+
+// ─── RepoLabel: the repo's own name, or the suffixed spelling ────────────────
+
+// rlfWorktree fabricates git's own pointer chain from a linked worktree to
+// its main checkout — `.git` as a FILE naming a gitdir, and a `commondir`
+// beside it — and returns the two paths. Written rather than produced by
+// `git worktree add` because repoRootOfTree reads exactly these two files
+// and never shells out (clonescan.go), so a real git here would buy nothing
+// and cost a subprocess per row.
+func rlfWorktree(t *testing.T, root, repoName, seat string) (repo, tree string) {
+	t.Helper()
+	repo = filepath.Join(root, "src", repoName)
+	gitdir := filepath.Join(repo, ".git", "worktrees", seat)
+	tree = filepath.Join(root, "worktrees", seat)
+	for _, d := range []string{gitdir, tree} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.WriteFile(filepath.Join(gitdir, "commondir"), []byte("../..\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(tree, ".git"), []byte("gitdir: "+gitdir+"\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return repo, tree
+}
+
+// rlfDir is a plain directory with that base name, under a fresh root.
+func rlfDir(t *testing.T, base string) string {
+	t.Helper()
+	d := filepath.Join(t.TempDir(), base)
+	if err := os.MkdirAll(d, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return d
+}
+
+// D6's spelling rule, run through the predicate that refuses a freeze: the
+// directory's own name, `<name>-repo` when that name routes, and no label at
+// all when neither spelling is one this shop could be frozen on.
+//
+// `code` is the routing case and it is a STATIC route (MergeBlockedLabel,
+// landedFileLabel), so it routes on every instance and the row needs no
+// config. The both-refused row is built through `tier_by_label:` instead,
+// which is read LIVE off this App's config (ADR 0103 D2's config arm): there
+// is no compiled-in pair of labels that differ by `-repo`, and planting one
+// would mean mutating the static registry from a parallel test.
+func TestRepoLabelIsTheReposOwnNameOrTheSuffixedSpellingOrNothing(t *testing.T) {
+	t.Parallel()
+	for _, tc := range []struct {
+		name, base, config, want string
+	}{
+		{"a name nothing routes on", "posse", "", "posse"},
+		{"a name that IS a lane", "code", "", "code-repo"},
+		{"a name a config arm routes on", "doc", "tier_by_label:\n  doc: strong\n", "doc-repo"},
+		{
+			"both spellings route, so there is no label to stamp",
+			"doc", "tier_by_label:\n  doc: strong\n  doc-repo: strong\n", "",
+		},
+		{"a name that is no label token at all", "my.repo", "", ""},
+		{"a name that reads as a flag everywhere it is typed back", "-dashed", "", ""},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			a := NewAppAt(t.TempDir())
+			if tc.config != "" {
+				if err := os.WriteFile(a.ConfigPath, []byte(tc.config), 0o644); err != nil {
+					t.Fatal(err)
+				}
+			}
+			if got := RepoLabel(a, rlfDir(t, tc.base)); got != tc.want {
+				t.Errorf("RepoLabel over a directory named %q = %q, want %q", tc.base, got, tc.want)
+			}
+		})
+	}
+}
+
+// A SEAT'S CWD IS NOT A REPOSITORY, and this is the row D6a's shorthand of
+// "the directory's base name" does not cover. wall-watch reports on a
+// dispatched seat's worktree, whose base name is the SEAT
+// (`<persona>-<repo>-<bead>`); a label spelled per seat is one no freeze can
+// be armed on and no two beads share, which is the opposite of what a repo
+// label is for.
+func TestRepoLabelResolvesASessionWorktreeToTheRepositoryItIsCutFrom(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	repo, tree := rlfWorktree(t, t.TempDir(), "posse", "developer-posse-ranger-base-1kklf")
+	if got := RepoLabel(a, tree); got != "posse" {
+		t.Errorf("RepoLabel over the session worktree %s = %q, want %q — a label spelled per seat scopes nothing",
+			AbbrevHome(tree), got, "posse")
+	}
+	// And the main checkout answers the same thing, which is what makes the
+	// two filings comparable: every filer about this repository stamps one
+	// label whichever directory it was handed.
+	if got := RepoLabel(a, repo); got != "posse" {
+		t.Errorf("RepoLabel over the main checkout = %q, want %q", got, "posse")
+	}
+}
+
+// ─── Scope: the copy set is the complement of the refusal ────────────────────
+
+// Scope is D2's refusal run the other way round, so the labels it keeps are
+// exactly the ones `posse freeze` would accept — and a routed label is never
+// among them, whichever arm routes it.
+func TestScopeKeepsEveryLabelNoRegisteredArmNames(t *testing.T) {
+	t.Parallel()
+	a := NewAppAt(t.TempDir())
+	if err := os.WriteFile(a.ConfigPath, []byte("tier_by_label:\n  doc: strong\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	writePersona(t, a, "ranger", "[orchestration]")
+
+	labels := BeadLabels{
+		MergeBlockedLabel.String(), // static: a lane
+		"doc",                      // config: this instance's tier_by_label key
+		"orchestration",            // roster: the fixture PID's own lane
+		"  posse  ",                // a repo label, as bd might spell it
+		"",                         // and nothing at all
+		// A SECOND scope label, because Scope's answer is a SET and one
+		// member cannot show that it keeps the bead's order. A made-up name
+		// and not a sibling repository's: this tree is public and those
+		// names are not (AGENTS.md, "a finding in ANOTHER repository").
+		"some-other-repo",
+	}
+	got := labels.Scope(a)
+	want := []string{"posse", "some-other-repo"}
+	if strings.Join(got, ",") != strings.Join(want, ",") {
+		t.Errorf("Scope = %q, want %q — every routed label is refused by D2 and so copied by nobody, and the two that survive are trimmed and in bead order", got, want)
+	}
+	// A bead with nothing but routed labels has no scope at all, which is
+	// what "files exactly what it files today" rests on.
+	if got := (BeadLabels{MergeBlockedLabel.String(), "doc"}).Scope(a); len(got) != 0 {
+		t.Errorf("Scope over routed labels alone = %q, want nothing", got)
+	}
+}
+
+// ─── labelsWith: the filing-side composition ─────────────────────────────────
+
+// The class labels keep the front of the list byte for byte, the scope
+// follows, an empty answer adds nothing, and a label already there is not
+// repeated.
+func TestLabelsWithPutsScopeAfterTheClassLabelsAndDedupes(t *testing.T) {
+	t.Parallel()
+	class := labelsOf(CIRedLabel, CIRedLane)
+	for _, tc := range []struct {
+		name  string
+		scope []string
+		want  string
+	}{
+		{"no scope at all is the filing as it was", nil, CIRedLabel.String() + "," + CIRedLane.String()},
+		{"an abstention adds nothing", []string{""}, CIRedLabel.String() + "," + CIRedLane.String()},
+		{"scope follows the class", []string{"posse"}, CIRedLabel.String() + "," + CIRedLane.String() + ",posse"},
+		{
+			"a repository called after the lane is not stamped twice",
+			[]string{CIRedLane.String(), "posse"},
+			CIRedLabel.String() + "," + CIRedLane.String() + ",posse",
+		},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			t.Parallel()
+			if got := strings.Join(labelsWith(class, tc.scope...), ","); got != tc.want {
+				t.Errorf("labelsWith(%q, %q) = %q, want %q", class, tc.scope, got, tc.want)
+			}
+		})
+	}
+	// The caller's own slice is not written through: labelsWith copies, and
+	// a class list a caller kept must read the same after a filing.
+	kept := make([]string, 1, 4)
+	kept[0] = CIRedLabel.String()
+	labelsWith(kept, "posse")
+	if len(kept) != 1 || kept[0] != CIRedLabel.String() {
+		t.Errorf("labelsWith wrote through its caller's slice: %q", kept)
+	}
+}
+
+// ─── the two merge-blocked filers, end to end ────────────────────────────────
+
+// Both handoffs a blocked, dirty close produces — ADR 0041 §2's closed-dirty
+// bead and the merge-back bead — carry the closed bead's scope labels beside
+// `code`, and neither carries the lane the close itself was in.
+//
+// Through a real pass rather than through the two functions: what this pins
+// is that the CALL SITES ask for the scope, and a unit call that handed one
+// in would pin the filer and nothing else. The fixture's bead carries
+// `[go, posse]` — `go` is the PID's own lane, so §4 still dispatches it, and
+// `posse` is the repo label a seat would have filed it with (AGENTS.md).
+func TestTheMergeBlockedHandoffsCarryTheClosedBeadsScopeLabels(t *testing.T) {
+	t.Parallel()
+	wtqaPassWithLabeledWork(t, []string{"go", "posse"}, func(repo, tree string) {
+		commitIn(t, repo, "fix.txt", "the operator's line\n", "main: conflicting")
+		write(t, filepath.Join(tree, "forgotten.txt"), "never committed\n")
+	})
+
+	log := bdCalls(t, fakeDirOf(t))
+	for _, create := range []string{"create " + closedDirtyTitlePrefix + "a-1 ", "create merge-back blocked: "} {
+		if !strings.Contains(log, create) {
+			t.Fatalf("no %q in the bd log, so this test pins nothing:\n%s", create, log)
+		}
+	}
+	// `-l code,posse`: the class label first and the scope after it
+	// (labelsWith), so the ordinary filing's own prefix is unchanged.
+	want := "-l " + MergeBlockedLabel.String() + ",posse"
+	if n := strings.Count(log, want); n != 2 {
+		t.Errorf("%d of the two merge-blocked handoffs carried %q, want both (ADR 0102 D6a):\n%s", n, want, log)
+	}
+	// …and NOT the lane the close was dispatched on. `go` is this fixture's
+	// PID label, so copying it would hand a P1 to whatever lane carries it.
+	if strings.Contains(log, "-l "+MergeBlockedLabel.String()+",go") || strings.Contains(log, ",go,") {
+		t.Errorf("a routed label travelled onto a filed bead — that is the misroute D6a's complement predicate exists to prevent:\n%s", log)
+	}
+}
+
+// And the other side of the same claim: a close carrying nothing but its
+// lane files exactly the label list it filed before D6a.
+func TestAClosedBeadWithNoScopeLabelsFilesTheLabelItAlwaysDid(t *testing.T) {
+	t.Parallel()
+	_, _, _ = wtqaPassWithLabeledWork(t, []string{"go"}, func(repo, tree string) {
+		commitIn(t, repo, "fix.txt", "the operator's line\n", "main: conflicting")
+		write(t, filepath.Join(tree, "forgotten.txt"), "never committed\n")
+	})
+	log := bdCalls(t, fakeDirOf(t))
+	if !strings.Contains(log, "create "+closedDirtyTitlePrefix+"a-1 ") {
+		t.Fatalf("no closed-dirty create in the bd log:\n%s", log)
+	}
+	if !strings.Contains(log, "-l "+MergeBlockedLabel.String()+" ") {
+		t.Errorf("the handoff's labels are no longer the bare class label:\n%s", log)
+	}
+}
+
+// ─── the settle escalation ───────────────────────────────────────────────────
+
+// The settle-open escalation carries the stuck bead's scope labels, and for
+// this one filer that label is the ONLY way a freeze ever sees the bead: the
+// create deliberately carries no `discovered-from` edge (ranger-base-23oo),
+// so D3's one-hop predicate has no parent to inherit from.
+func TestTheSettleEscalationCarriesTheStuckBeadsScopeLabels(t *testing.T) {
+	t.Parallel()
+	b, fake := newTestBackend(t)
+	d := newTestDispatcher(t, b)
+	dispatcherErr(t, d)
+	repo := wtqaRepo(t, b.App, "[]", "")
+	writePersona(t, b.App, "ranger", "[go]")
+
+	p := &pendingBead{
+		is: RepoIssue{
+			BdIssue: BdIssue{ID: "a-1", Title: "the thing", Labels: BeadLabels{"go", "posse"}},
+			Dir:     repo,
+		},
+		persona: "ranger",
+		session: "ranger-posse-a-1",
+	}
+	d.escalateSettleOpen(p, "idle", "in_progress")
+
+	log := bdCalls(t, fake)
+	if !strings.Contains(log, "create "+settleStuckTitle("a-1", "ranger", "in_progress")) {
+		t.Fatalf("no settle escalation was filed, so this test pins nothing:\n%s", log)
+	}
+	if want := "-l " + SettleQuestionLabel.String() + ",posse"; !strings.Contains(log, want) {
+		t.Errorf("the escalation was filed without %q — with no `discovered-from` edge to inherit through, this label is the whole of its scope (ADR 0102 D3/D6a):\n%s", want, log)
+	}
+	if strings.Contains(log, "-l "+SettleQuestionLabel.String()+",go") {
+		t.Errorf("the stuck bead's LANE travelled onto the operator's question:\n%s", log)
+	}
+}

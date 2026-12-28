@@ -89,13 +89,24 @@ func IsWallWatch(argv []string) bool { return len(argv) > 1 && argv[1] == WallWa
 // WallWatchPrefix is the launch line's bwrap prefix with the watcher in
 // front of the binary:
 //
-//	3<'<args>' '<posse>' wall-watch --mounts '<mounts>' --seat '<persona>' --dir '<cwd>' -- '<bwrap>' --args 3 -- <runtime cmd>
+//	3<'<args>' '<posse>' wall-watch --mounts '<mounts>' --seat '<persona>' --dir '<cwd>' [--repo-label '<label>'] -- '<bwrap>' --args 3 -- <runtime cmd>
 //
 // fd 3 stays the args file, opened by the pane shell exactly as BwrapPrefix
 // opens it; the watcher hands it down to bwrap as fd 3.
-func WallWatchPrefix(self, mounts, seat, dir, bin, args string) string {
+//
+// `repoLabel` is RepoLabel's answer for this seat's repository, resolved by
+// the caller because this is the layer that has an App and the sidecar is
+// the layer that must not (wallWatchOpts.RepoLabel). An empty one renders no
+// flag at all rather than `--repo-label ”`: the flag's absence and its empty
+// value mean the same thing to the parser, and the shorter line is the one
+// an operator reads off a pane.
+func WallWatchPrefix(self, mounts, seat, dir, repoLabel, bin, args string) string {
+	label := ""
+	if repoLabel != "" {
+		label = " --repo-label " + shellQuote(repoLabel)
+	}
 	return "3<" + shellQuote(args) + " " + shellQuote(self) + " " + WallWatchVerb +
-		" --mounts " + shellQuote(mounts) + " --seat " + shellQuote(seat) + " --dir " + shellQuote(dir) +
+		" --mounts " + shellQuote(mounts) + " --seat " + shellQuote(seat) + " --dir " + shellQuote(dir) + label +
 		" -- " + shellQuote(bin) + " --args 3 -- "
 }
 
@@ -150,11 +161,27 @@ type wallWatchOpts struct {
 	Mounts string
 	Seat   string
 	Dir    string
-	Bwrap  []string // the bwrap binary and its own argv, after `--`
+	// RepoLabel is the repo label every bead this watcher files carries
+	// (ADR 0102 D6a), RENDERED ONTO THE LAUNCH LINE rather than derived
+	// here. D6a says a filer with no source bead stamps `RepoLabel(a, dir)`,
+	// and resolving that needs an *App: the roster and the config arms are
+	// two of the three arms whose complement the label is (labelroute.go).
+	// This process has no App and must not get one — "the pane runs it and
+	// nobody types it, it reads no config" is the sidecar's own invariant,
+	// the one wallWatchRecordDir is shaped around — so the launch, which has
+	// the App, answers the question once and passes the answer, exactly as
+	// it passes --seat and --dir.
+	//
+	// EMPTY IS A VALID ANSWER and means no repo label: an older launch line
+	// that predates the flag, a hand-run sidecar, and RepoLabel's own
+	// abstention all arrive here the same way, and every filing below then
+	// files what it filed before D6a.
+	RepoLabel string
+	Bwrap     []string // the bwrap binary and its own argv, after `--`
 }
 
 func parseWallWatchArgv(argv []string) (wallWatchOpts, error) {
-	usage := Die("usage: posse %s --mounts <file> --seat <persona> --dir <cwd> -- <bwrap> <bwrap args…>  (rendered on a bwrap seat's launch line, not typed by hand)", WallWatchVerb)
+	usage := Die("usage: posse %s --mounts <file> --seat <persona> --dir <cwd> [--repo-label <label>] -- <bwrap> <bwrap args…>  (rendered on a bwrap seat's launch line, not typed by hand)", WallWatchVerb)
 	var o wallWatchOpts
 	rest := argv
 	if len(rest) > 1 && rest[1] == WallWatchVerb {
@@ -166,7 +193,7 @@ func parseWallWatchArgv(argv []string) (wallWatchOpts, error) {
 			o.Bwrap = rest[1:]
 			rest = nil
 			continue
-		case "--mounts", "--seat", "--dir":
+		case "--mounts", "--seat", "--dir", "--repo-label":
 			if len(rest) < 2 {
 				return o, usage
 			}
@@ -177,6 +204,8 @@ func parseWallWatchArgv(argv []string) (wallWatchOpts, error) {
 				o.Seat = rest[1]
 			case "--dir":
 				o.Dir = rest[1]
+			case "--repo-label":
+				o.RepoLabel = rest[1]
 			}
 			rest = rest[2:]
 		default:
@@ -324,13 +353,18 @@ func procStatStateParent(s string) (byte, int, bool) {
 // wallWatchDetach is one detection: what came off, from which seat, when,
 // and what the watcher did about it.
 type wallWatchDetach struct {
-	Seat     string
-	Dir      string
-	BwrapPid int
-	SeatPid  int
-	At       time.Time
-	Missing  []WallWatchMount
-	Killed   []int
+	Seat string
+	Dir  string
+	// RepoLabel is the repo label the bead for this detection carries (ADR
+	// 0102 D6a) — the launch line's answer, off wallWatchOpts.RepoLabel for
+	// the watcher's own detections and off the record for the backstop's.
+	// "" is no label, which is what every detection carried before D6a.
+	RepoLabel string
+	BwrapPid  int
+	SeatPid   int
+	At        time.Time
+	Missing   []WallWatchMount
+	Killed    []int
 	// AtLaunch is a wall that was not there when the watcher first read the
 	// table, before the seat's command ran.
 	AtLaunch bool
@@ -426,10 +460,13 @@ func fileWallWatchDetach(st wallWatchStore, d wallWatchDetach, now time.Time, lo
 		id, cerr := st.Create(d.Dir, BdNew{
 			Title:       wallWatchTitle(d, fresh),
 			Description: wallWatchDescription(d, fresh),
-			Labels:      labelsOf(verifySkipSecurityLabel),
-			Priority:    "1",
-			Type:        "bug",
-			Actor:       VerifyActor,
+			// The repo label beside the class label (ADR 0102 D6a): a
+			// detection names a seat and a host path and no source bead, so
+			// the repository the seat was working is its only scope.
+			Labels:   labelsWith(labelsOf(verifySkipSecurityLabel), d.RepoLabel),
+			Priority: "1",
+			Type:     "bug",
+			Actor:    VerifyActor,
 		})
 		if cerr != nil {
 			errs = append(errs, fmt.Sprintf("create: %v", cerr))
@@ -606,6 +643,12 @@ func wallWatchNSCaveat(r wallWatchRecord) string {
 type wallWatchRecord struct {
 	Seat string `json:"seat"`
 	Dir  string `json:"dir"`
+	// RepoLabel is this seat's repo label, copied off the launch line's
+	// --repo-label so the backstop's own filings carry what the watcher's
+	// would have (ADR 0102 D6a). Omitempty, and absent from every record an
+	// older posse wrote: a tick reading one of those files what it filed
+	// before D6a, which is the same degradation RepoLabel itself makes.
+	RepoLabel string `json:"repo_label,omitempty"`
 	// WatcherPid and WatcherStart are the watcher's identity: the start time
 	// (/proc/<pid>/stat field 22) is what tells a live watcher from a
 	// recycled pid.
@@ -906,7 +949,7 @@ func wallWatchBackstop(stateDir string, st wallWatchStore, lock string, now func
 			continue
 		}
 		if gone := wallWatchDetached(r.Watch, r.Base, t); len(gone) > 0 {
-			d := wallWatchDetach{Seat: r.Seat, Dir: r.Dir, BwrapPid: r.BwrapPid, SeatPid: r.SeatPid, At: now(), Missing: gone}
+			d := wallWatchDetach{Seat: r.Seat, Dir: r.Dir, RepoLabel: r.RepoLabel, BwrapPid: r.BwrapPid, SeatPid: r.SeatPid, At: now(), Missing: gone}
 			d.Backstop = fmt.Sprintf("its watcher (pid %d) was gone", r.WatcherPid)
 			if alive {
 				d.Backstop = fmt.Sprintf("its watcher (pid %d) was alive and had not acted", r.WatcherPid)
@@ -965,7 +1008,7 @@ func wallWatchBackstop(stateDir string, st wallWatchStore, lock string, now func
 		// later tick, and that is the tick that must kill it. The bead this
 		// seat already has is commented rather than filed twice.
 		if ppid, orphaned := wallWatchSeatOrphaned(r, p); orphaned {
-			d := wallWatchDetach{Seat: r.Seat, Dir: r.Dir, BwrapPid: r.BwrapPid, SeatPid: r.SeatPid, At: now()}
+			d := wallWatchDetach{Seat: r.Seat, Dir: r.Dir, RepoLabel: r.RepoLabel, BwrapPid: r.BwrapPid, SeatPid: r.SeatPid, At: now()}
 			d.Killed, d.KillErr = p.Kill(r)
 			// The verdict file first, for the detach arm's reason
 			// (ranger-base-pfcci): this seat's pane went with its watcher,
@@ -991,10 +1034,13 @@ func wallWatchBackstop(stateDir string, st wallWatchStore, lock string, now func
 			} else if id, cerr := st.Create(r.Dir, BdNew{
 				Title:       wallWatchOrphanKillTitle(r, d),
 				Description: wallWatchOrphanKillDescription(r, d, ppid),
-				Labels:      labelsOf(verifySkipSecurityLabel),
-				Priority:    "1",
-				Type:        "bug",
-				Actor:       VerifyActor,
+				// The record's repo label (ADR 0102 D6a) — the one the
+				// seat's own watcher would have filed under, which is why
+				// it is written into the record at launch.
+				Labels:   labelsWith(labelsOf(verifySkipSecurityLabel), r.RepoLabel),
+				Priority: "1",
+				Type:     "bug",
+				Actor:    VerifyActor,
 			}); cerr != nil || id == "" {
 				v.say("  ⚠ the kill could not be filed (%v) — this line is the record", cerr)
 			} else {
@@ -1019,10 +1065,11 @@ func wallWatchBackstop(stateDir string, st wallWatchStore, lock string, now func
 		id, cerr := st.Create(r.Dir, BdNew{
 			Title:       wallWatchOrphanTitle(r),
 			Description: wallWatchOrphanDescription(r, pids, now()),
-			Labels:      labelsOf(verifySkipSecurityLabel),
-			Priority:    "1",
-			Type:        "bug",
-			Actor:       VerifyActor,
+			// The record's repo label (ADR 0102 D6a), as the kill arm above.
+			Labels:   labelsWith(labelsOf(verifySkipSecurityLabel), r.RepoLabel),
+			Priority: "1",
+			Type:     "bug",
+			Actor:    VerifyActor,
 		})
 		if cerr != nil || id == "" {
 			line := fmt.Sprintf("⛨ wall-watch backstop: seat %s runs with its watcher (pid %d) gone, and the bead could not be filed (%v) — this line is the record; the tick keeps diffing the seat", r.Seat, r.WatcherPid, cerr)

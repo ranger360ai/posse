@@ -578,7 +578,13 @@ func (a *App) renderWallInto(mech string, w wallWrite, ag *AgentFile, rt *Runtim
 			inner = WallUnixPrefix(self)
 		}
 		return WallRender{Mechanism: m, Artifact: args, Prefix: BwrapPrefix(bin, args),
-			Launch: WallWatchPrefix(self, mounts, ag.Name, cwd, bin, args) + inner}, nil
+			// RepoLabel is resolved HERE, on the one layer of this that has
+			// an App (ADR 0102 D6a, wallWatchOpts.RepoLabel): the sidecar
+			// reads no config and so cannot run D2's refusal the other way
+			// round for itself, and every bead it or the backstop files has
+			// to carry the same label every other filer would have stamped
+			// for this repository.
+			Launch: WallWatchPrefix(self, mounts, ag.Name, cwd, RepoLabel(a, cwd), bin, args) + inner}, nil
 	}
 	return WallRender{}, Die("cage %s: posse has no render for wall mechanism %q (this host is %s, and posse renders %s and %s and nothing else), so there is no L2 write wall to type here (ADR 0080 D16/D18)",
 		CageSeatbelt, mech, runtime.GOOS, WallSandboxExec, WallBwrap)

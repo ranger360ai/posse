@@ -118,7 +118,7 @@ func TestQALaunchAtTheOtherHostsWallMechanism(t *testing.T) {
 			if err != nil {
 				t.Fatalf("the fixture's own PID does not load, so there is no wrap to expect: %v", err)
 			}
-			wrap, artifact := wallLaunchWrapForTest(t, a.GatesDir("ranger"), ranger, dir)
+			wrap, artifact := wallLaunchWrapForTest(t, a, a.GatesDir("ranger"), ranger, dir)
 			// The LINE. `wrap` ends in a space and the runtime command
 			// follows it, so this says the prefix is typed in front of the
 			// command and not merely somewhere on the line.

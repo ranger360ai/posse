@@ -88,11 +88,16 @@ func lhFiled(t *testing.T, c *landedChecker, repo string) BdIssue {
 }
 
 // lhCreateFields is the tail of the `bd create` argv for a health bead:
-// `-t bug`, P1, `-l architecture`, and NO `-a`. The assignee is absent on
-// purpose — D5 attributes a red main to the landing whose tree first held
+// `-t bug`, P1, `-l architecture` with the repo label after it (ADR 0102
+// D6a, ldfCreateFields' own paragraph), and NO `-a`. The assignee is absent
+// on purpose — D5 attributes a red main to the landing whose tree first held
 // both halves, and a judge that will not answer has no such landing.
-func lhCreateFields() string {
-	return fmt.Sprintf(" -l %s -p %d -t %s", landedHealthLabel.String(), landedFilePriority, landedFileType)
+func lhCreateFields(repoLabel string) string {
+	labels := landedHealthLabel.String()
+	if repoLabel != "" {
+		labels += "," + repoLabel
+	}
+	return fmt.Sprintf(" -l %s -p %d -t %s", labels, landedFilePriority, landedFileType)
 }
 
 // lhQuiet is the counter as the record holds it.
@@ -135,7 +140,7 @@ func TestTwoConsecutiveSilencesFileOneArchitectureBeadCarryingBothSaidLines(t *t
 	if !is.Labels.Has(landedHealthLabel) {
 		t.Errorf("the bead carries %v, want the %s lane — a judge that will not answer is a finding about the design's own numbers, not about a red tree (ADR 0088 D6.3)", is.Labels, landedHealthLabel)
 	}
-	if want := lhCreateFields(); !strings.Contains(ldfArgv(t), want) {
+	if want := lhCreateFields(RepoLabel(c.a, repo)); !strings.Contains(ldfArgv(t), want) {
 		t.Errorf("no create carried %q — see ldfArgv on why this reads the argv:\n%s", want, ldfArgv(t))
 	}
 	if strings.Contains(ldfArgv(t), " -a ") {
@@ -239,7 +244,7 @@ func TestAnAnsweredRunOverTheCeilingFilesWithItsWall(t *testing.T) {
 			t.Errorf("the bead does not name %q:\n%s", want, is.Description)
 		}
 	}
-	if want := lhCreateFields(); !strings.Contains(ldfArgv(t), want) {
+	if want := lhCreateFields(RepoLabel(c.a, repo)); !strings.Contains(ldfArgv(t), want) {
 		t.Errorf("no create carried %q:\n%s", want, ldfArgv(t))
 	}
 	if s := out.String(); !strings.Contains(s, is.ID) {

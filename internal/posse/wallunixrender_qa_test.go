@@ -49,7 +49,7 @@ func TestQAWallUnixStepIsOnBothBwrapSpellingsInThatOnePosition(t *testing.T) {
 	}
 
 	args := "/h/state/gates/developer/bwrap.args"
-	launch := WallWatchPrefix(self, "/h/state/gates/developer/bwrap.mounts", "developer", "/h/wt", "/usr/bin/bwrap", args) + step
+	launch := WallWatchPrefix(self, "/h/state/gates/developer/bwrap.mounts", "developer", "/h/wt", "wt", "/usr/bin/bwrap", args) + step
 	if !strings.HasSuffix(launch, step) {
 		t.Fatalf("the launch line does not end with the socket-wall step:\n %q\nwant it to end %q — the step wraps the runtime command, so it is the last thing on the line", launch, step)
 	}

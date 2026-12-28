@@ -265,7 +265,7 @@ func TestNoteClosedDirtyAsksBdNothingOnACleanTree(t *testing.T) {
 	before := bdCalls(t, fake)
 	tr := &SessionTree{Repo: t.TempDir(), Path: "/w/t", Branch: "posse/ranger-r-a-1", Base: "main"}
 	quiet := func(string, ...any) {}
-	noteClosedDirty(Bd{Bin: exe}, tr.Repo, "a-1", "ranger", tr,
+	noteClosedDirty(Bd{Bin: exe}, tr.Repo, "a-1", "ranger", nil, tr,
 		MergeOutcome{Branch: tr.Branch, Base: "main", Commits: 3, Merged: true}, quiet, quiet)
 	if after := bdCalls(t, fake); after != before {
 		t.Errorf("a clean tree ran bd:\n%s", strings.TrimPrefix(after, before))

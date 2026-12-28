@@ -172,14 +172,26 @@ func ldfArgv(t *testing.T) string {
 }
 
 // ldfCreateFields is the tail of a `bd create` argv as Bd.Create builds it:
-// the assignee (omitted when there is none), the label, the priority and the
+// the assignee (omitted when there is none), the labels, the priority and the
 // type, in that order. Asserted as one string because the ORDER is Create's
 // own and a drift in it is worth seeing.
-func ldfCreateFields(assignee string) string {
+//
+// `repoLabel` is the second half of the `-l` value since ADR 0102 D6a: D5's
+// bead has no source bead, so it stamps the repo label of the directory it
+// judged, and the class label keeps the front of the list (labelsWith). It
+// is passed in rather than derived here because the caller holds the App
+// whose roster and config decide the `-repo` exception, and a fixture repo
+// whose base name is a lane would otherwise be asserted against the wrong
+// one of the two spellings.
+func ldfCreateFields(assignee, repoLabel string) string {
 	if assignee != "" {
 		assignee = " -a " + assignee
 	}
-	return fmt.Sprintf("%s -l %s -p %d -t %s", assignee, landedFileLabel.String(), landedFilePriority, landedFileType)
+	labels := landedFileLabel.String()
+	if repoLabel != "" {
+		labels += "," + repoLabel
+	}
+	return fmt.Sprintf("%s -l %s -p %d -t %s", assignee, labels, landedFilePriority, landedFileType)
 }
 
 func ldfComments(t *testing.T, c *landedChecker, repo, id string) []BdComment {
@@ -225,7 +237,7 @@ func TestAGreenToRedTransitionFilesOneAttributedP1NamingEveryLandingInTheWindow(
 	// `-t bug`, P1, and the assignee: the persona of the NEWEST landing in
 	// the window, because that landing is the one whose tree first held both
 	// halves (D5, as with ADR 0087 D5's merge-back).
-	if want := ldfCreateFields(ldfNewerWho); !strings.Contains(ldfArgv(t), want) {
+	if want := ldfCreateFields(ldfNewerWho, RepoLabel(c.a, repo)); !strings.Contains(ldfArgv(t), want) {
 		t.Errorf("no create carried %q — see ldfArgv on why this reads the argv:\n%s", want, ldfArgv(t))
 	}
 	for _, want := range []string{
@@ -564,7 +576,7 @@ func TestASubjectWhosePrefixIsNoBeadIdIsNamedByCommitAlone(t *testing.T) {
 	if !strings.Contains(is.Description, "no bead id this store knows") {
 		t.Errorf("a landing the store cannot attribute is not said to be one:\n%s", is.Description)
 	}
-	if want := ldfCreateFields(""); !strings.Contains(ldfArgv(t), want) {
+	if want := ldfCreateFields("", RepoLabel(c.a, repo)); !strings.Contains(ldfArgv(t), want) {
 		t.Errorf("the create did not carry %q — over a window that names no persona, unassigned is the honest answer and the bead is still P1:\n%s", want, ldfArgv(t))
 	}
 }
@@ -588,7 +600,7 @@ func TestAFirstEverRedNamesTheJudgedLandingAndSaysTheWindowIsUnbounded(t *testin
 	if !strings.Contains(is.Description, abbrevSHA(tip)) {
 		t.Errorf("the bead does not name the landing it judged:\n%s", is.Description)
 	}
-	if want := ldfCreateFields(ldfNewerWho); !strings.Contains(ldfArgv(t), want) {
+	if want := ldfCreateFields(ldfNewerWho, RepoLabel(c.a, repo)); !strings.Contains(ldfArgv(t), want) {
 		t.Errorf("the create did not carry %q — the one landing it could name is the one it is assigned to:\n%s", want, ldfArgv(t))
 	}
 }

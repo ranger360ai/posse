@@ -346,11 +346,16 @@ func (c *landedChecker) fileRed(r landedRule, repo, base, tip, tree, had string,
 	id, err := c.bd.Create(repo, BdNew{
 		Title:       title,
 		Description: desc,
-		Labels:      labelsOf(landedFileLabel),
-		Assignee:    assignee,
-		Priority:    strconv.Itoa(landedFilePriority),
-		Type:        landedFileType,
-		Actor:       VerifyActor,
+		// The repo label beside the class label (ADR 0102 D6a). A red main
+		// is a fact about ONE repository and the bead names no source, so
+		// the repo this rule judged is what a freeze would be armed on —
+		// and the window below may name several personas, none of whose
+		// beads this one is discovered from.
+		Labels:   labelsWith(labelsOf(landedFileLabel), RepoLabel(c.a, repo)),
+		Assignee: assignee,
+		Priority: strconv.Itoa(landedFilePriority),
+		Type:     landedFileType,
+		Actor:    VerifyActor,
 	})
 	switch {
 	case err != nil && id != "":
