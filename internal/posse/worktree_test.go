@@ -2547,8 +2547,12 @@ func TestTheOffBranchPrescriptionIsRunnableAndRescuesTheWork(t *testing.T) {
 //     then strands the replay behind it.
 //   - the REF MOVE ALONE, which is what that wording used to print and is
 //     also what posse itself runs for a designed detach. It lands too, and it
-//     has to: the replay attaches for itself (attachForReplay), so the fix
-//     does not rest on a human having typed the better command.
+//     has to: the replay carries the branch for itself, so the fix does not
+//     rest on a human having typed the better command. It carried it by
+//     ATTACHING first until ranger-base-jrv7p and by the ref move ADR 0104 D3
+//     makes after the base has the commits (moveSessionOntoLanded) since —
+//     this arm is green over both, which is the whole evidence that dropping
+//     the attach took nothing with it.
 //   - the DESIGNED detach, nothing typed by hand at all: the container tier's
 //     own shape, spliced by the merge and then replayed. Its landing used to
 //     depend entirely on its base not having moved.
@@ -2557,6 +2561,10 @@ func TestTheOffBranchPrescriptionIsRunnableAndRescuesTheWork(t *testing.T) {
 //   - the REFUSAL, the one shape no attach may paper over: the tree's HEAD and
 //     its branch hold DIFFERENT work, so only a human can say which is the
 //     session's. Nothing is replayed, nothing moves, and the sentence says so.
+//   - the BLOCKED LANDING, and what it must not write (ranger-base-jrv7p).
+//     Every arm above is about which commit a ref names, and the attach moved
+//     no commit: it rewrote the session tree's HEAD FILE, on every blocked
+//     landing of a tree posse detached on purpose. This arm reads that file.
 func TestTheReplayCarriesTheBranchOverADetachedSessionTree(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
@@ -2573,13 +2581,16 @@ func TestTheReplayCarriesTheBranchOverADetachedSessionTree(t *testing.T) {
 		// strand puts a SECOND commit on the branch, so the branch and the
 		// tree's HEAD hold different work.
 		strand bool
-		lands  bool
-		says   string
+		// failEarly stops the replay before it has touched the tree at all,
+		// which is what makes the HEAD-file claim below readable.
+		failEarly bool
+		lands     bool
+		says      string
 	}{{
 		name:   "the cure as printed lands on the next pass",
 		detach: true, cure: "printed", lands: true,
 	}, {
-		name:   "the ref move alone lands too, because the replay attaches for itself",
+		name:   "the ref move alone lands too, because the replay carries the branch for itself",
 		detach: true, cure: "ref", lands: true,
 	}, {
 		name:   "a designed detach lands over a base that moved",
@@ -2590,7 +2601,24 @@ func TestTheReplayCarriesTheBranchOverADetachedSessionTree(t *testing.T) {
 	}, {
 		name:   "a branch holding other work than the tree's HEAD is refused",
 		detach: true, strand: true,
-		says: "DETACHED HEAD, which `git rebase` moves instead of",
+		says: "has a DETACHED HEAD at",
+	}, {
+		// ranger-base-jrv7p: THE ONE WRITE THE ATTACH STILL MADE. A tree
+		// posse detached ON PURPOSE reaches the replay with its HEAD and its
+		// branch on the same commit — the splice put them there — which is
+		// exactly the shape the attach ran on. So every BLOCKED landing of
+		// such a seat rewrote the session tree's HEAD file before it refused,
+		// over a tree whose retire grace reads that file (ADR 0058 fact 4).
+		//
+		// A pre-rebase hook that exits non-zero is the cheapest honest
+		// stand-in for the whole class of obstacles that stop a replay before
+		// it has touched anything (a full disk, a lock, a bad object), and it
+		// is the one that makes the claim readable: git leaves no rebase state
+		// and makes no HEAD write of its own, so whatever the HEAD file says
+		// afterwards is what the LANDING wrote and nothing else.
+		name:   "a blocked landing leaves a designed detach's HEAD as the session left it",
+		detach: true, stamp: true, failEarly: true,
+		says: "failed before any merge",
 	}}
 
 	for _, c := range cases {
@@ -2654,6 +2682,24 @@ func TestTheReplayCarriesTheBranchOverADetachedSessionTree(t *testing.T) {
 			// replay — the half that strands — never runs at all.
 			commitIn(t, repo, "moved.txt", "meanwhile\n", "main moved on")
 			was := mustGit(t, repo, "rev-parse", "main")
+			if c.failEarly {
+				hooks := t.TempDir()
+				hook := filepath.Join(hooks, "pre-rebase")
+				write(t, hook, "#!/bin/sh\necho 'no space left on device (simulated)' >&2\nexit 1\n")
+				if err := os.Chmod(hook, 0o755); err != nil {
+					t.Fatal(err)
+				}
+				mustGit(t, repo, "config", "core.hooksPath", hooks)
+			}
+			// THE FILE AND NOT THE SHA (ranger-base-jrv7p). Every other
+			// assertion here is about which COMMIT a ref names, and the attach
+			// this bead dropped moved no commit at all — it rewrote one file,
+			// in the git dir of a tree a walled seat is still working in.
+			headFile := filepath.Join(mustGit(t, tr.Path, "rev-parse", "--absolute-git-dir"), "HEAD")
+			wasHead, err := os.ReadFile(headFile)
+			if err != nil {
+				t.Fatal(err)
+			}
 
 			o, err := MergeSessionWork(a, tr)
 			if err != nil {
@@ -2675,6 +2721,17 @@ func TestTheReplayCarriesTheBranchOverADetachedSessionTree(t *testing.T) {
 				// one anyway is the same bug with a better sentence.
 				if head != work {
 					t.Errorf("the tree's HEAD moved %s → %s under a refusal — the replay ran and its output is on no branch", work[:12], head[:12])
+				}
+				// AND THE SESSION TREE WAS NOT WRITTEN AT ALL
+				// (ranger-base-jrv7p). The sha is the same whether or not the
+				// landing checked the branch out, so the commit assertion
+				// above cannot see the attach; the FILE can. Asserted on every
+				// refusing arm, which makes the strand arm this one's control:
+				// it refuses ABOVE the attach, so its HEAD file was never
+				// written by either version of this code.
+				if now, rerr := os.ReadFile(headFile); rerr != nil || string(now) != string(wasHead) {
+					t.Errorf("%s's HEAD reads %q after a refusal, want %q as the session left it (%v)",
+						AbbrevHome(tr.Path), now, wasHead, rerr)
 				}
 				return
 			}

@@ -66,8 +66,8 @@ const parkRefPrefix = "refs/heads/parked/"
 // what both landing arms move the base to — `merge --ff-only <branch>` takes
 // it directly, and the replay rebases the branch and fast-forwards onto it.
 // A tree whose HEAD is off its branch is refused further down for a better
-// reason (attachForReplay), so there is no arm here that lands a commit this
-// range does not hold.
+// reason (replayDetachRefusal), so there is no arm here that lands a commit
+// this range does not hold.
 //
 // Deterministic in what it names: the refs come back in refname order and
 // `rev-list` newest-first, so a commit held by two parks is reported against

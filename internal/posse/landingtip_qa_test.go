@@ -28,7 +28,7 @@ package posse
 //     workHead every one of these arms lands.
 //   - arm 2 is the same on the REPLAY arm, and what it adds is WHICH refusal:
 //     a detached tree the base moved under was already refused there by
-//     attachForReplay (ranger-base-wg4z1), so only naming the credential
+//     replayDetachRefusal (ranger-base-wg4z1), so only naming the credential
 //     shape shows the gate read the tip rather than something downstream
 //     catching the tree.
 //   - arm 3 is the negative control and the reason this is a fix and not a
@@ -186,9 +186,9 @@ func TestQALandingGatesReadTheBranchTipAndNotTheTreesHead(t *testing.T) {
 
 // 2. THE SAME ON THE REPLAY ARM, and the claim is which refusal arrives. A
 // detached tree whose base moved has been refused there since
-// ranger-base-wg4z1 by attachForReplay, which asks nothing about content — so
-// this arm passes only if the sentence names the credential shape, which is
-// the gate having read the branch tip above the split.
+// ranger-base-wg4z1 by replayDetachRefusal, which asks nothing about content
+// — so this arm passes only if the sentence names the credential shape, which
+// is the gate having read the branch tip above the split.
 func TestQALandingGatesReadTheBranchTipOnTheReplayArmToo(t *testing.T) {
 	t.Parallel()
 	a, repo, tr := credLandTree(t)

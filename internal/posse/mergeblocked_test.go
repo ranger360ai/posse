@@ -887,9 +887,9 @@ func mergeBlockedCases() []mergeBlockedCase {
 			// worktree.go's replayStartRefusal), and the one the two rows
 			// above cannot reach: the tip the rebase STARTS from. `pre` is
 			// read above the attempt loop for ADR 0087 D5's undo, and because
-			// attachForReplay has put the tree on the branch it is also the
-			// range the replay rewrites — so a branch that is not at the tip
-			// every content gate read replays commits no gate read.
+			// the branch's own tip is what the rebase is handed as `from` it
+			// is also the range the replay rewrites — so a branch that is not
+			// at the tip every content gate read replays commits no gate read.
 			//
 			// Called directly, for the reason the two rows above give in the
 			// same words: reaching it through MergeSessionWork means moving
@@ -1036,15 +1036,17 @@ func mergeBlockedCases() []mergeBlockedCase {
 			},
 		},
 		{
-			// ranger-base-wg4z1: the replay moves whatever HEAD names, so it
+			// ranger-base-wg4z1, re-worded under ranger-base-jrv7p: the replay
+			// carries the BRANCH — it is handed the tip the gates read and
+			// moveSessionOntoLanded moves the ref onto what it left — so it
 			// cannot run over a tree whose HEAD is DETACHED off a branch
-			// holding other work — the output would be on no ref at all while
-			// the fast-forward took the branch the rebase never moved. The
-			// fixture is that shape and nothing more: the branch has its own
-			// commit, the tree's HEAD has another, and the base moved so the
-			// landing has to go through the replay.
+			// holding other work, whose own commits nothing would replay and
+			// that move would carry the branch off. The fixture is that shape
+			// and nothing more:
+			// the branch has its own commit, the tree's HEAD has another, and
+			// the base moved so the landing has to go through the replay.
 			name: "the replay would run over a detached HEAD",
-			arm:  "DETACHED HEAD, which `git rebase` moves instead of",
+			arm:  "has a DETACHED HEAD at",
 			reason: func(t *testing.T) string {
 				a, repo, tr := wtTreeWithWork(t)
 				detachTreeHead(t, tr)
@@ -1726,7 +1728,7 @@ func TestMergeBlockedReplayPutsHeadOnTheCurrentBaseFirstAndChecksItLast(t *testi
 		// refusal that named no way round would stop the seat where it stands
 		// — and the two shapes it must not reach for are a rebase, which this
 		// file's scanner already guards, and a detached HEAD, which blocks
-		// the landing on its own (attachForReplay).
+		// the landing on its own (replayDetachRefusal).
 		"git reset --keep main",
 		"git rev-list --reverse main..$T",
 		"do not leave\nHEAD off your branch",

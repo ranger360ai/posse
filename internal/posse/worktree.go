@@ -763,77 +763,77 @@ func spliceDetachedWork(t *SessionTree) error {
 	return err
 }
 
-// attachForReplay puts a session tree's HEAD back ON its own branch before
-// MergeSessionWork replays it, and refuses the replay when it cannot.
+// replayDetachRefusal is the one question MergeSessionWork asks about the
+// session TREE before it replays: does the tree's own HEAD hold work the
+// branch about to be replayed does not. "" is "the replay may run".
 //
-// WHY THE REPLAY CANNOT RUN DETACHED (ranger-base-wg4z1). `git rebase <base>`
-// moves whatever HEAD names, and over a detached tree that is HEAD and not the
-// branch — git says so itself, "Successfully rebased and updated detached
-// HEAD". So the replay's output is on no ref at all, while the fast-forward
-// under it takes the BRANCH, which the rebase never moved and whose parent is
-// no longer the base. The pass then reports "<base> still would not
-// fast-forward after the rebase" about work it had just replayed onto the base,
-// and the next pass does the same again: one unreferenced commit per pass, no
-// landing ever, and the merge-back block re-filing against each new sha.
+// WHY A DETACHED TREE IS A QUESTION AT ALL. The replay is handed the tip every
+// content gate in this pass read — `git rebase <base> <from>`, with `from` the
+// BRANCH's sha (ranger-base-ty6di) — and runs it in a tree the launcher owns,
+// after which moveSessionOntoLanded carries the branch onto what it left
+// (ADR 0104 D1/D3). Neither half reads the tree's HEAD. So a tree whose HEAD
+// sits on commits the branch does not name has those commits replayed by
+// nothing and landed by nothing, and that move carries the branch off them and
+// leaves them reachable from that HEAD alone. Which of the two tips is the
+// session's work is not a question posse can answer — the branch is where
+// posse's own splice puts a designed detach's work, the tree's HEAD is where
+// an accidental one left it — so the replay is refused and the sentence names
+// the command that settles it.
 //
-// MEASURED 2026-11-14 on this box, git 2.56.0, one fixture both ways: detached,
-// the base moved, `rebase` leaves the branch at the pre-rebase commit and
-// `merge --ff-only` answers "Not possible to fast-forward"; with HEAD attached
-// to the same commit the rebase updates `refs/heads/posse/s1` and the
-// fast-forward lands. In the field it is what stranded ranger-base-cq3vi's
-// work pass after pass while recovering ranger-base-3iybl.
+// REFUSED HERE AND NOWHERE ELSE, which is why the words are this function's to
+// get right. The fast-forward arm asks a WEAKER form of it for itself, in
+// landed()'s words (`reaches(branch, head)`, ranger-base-dybv — there a HEAD
+// merely ahead of the tip is ordinary work that lands next pass); on THIS arm
+// — the one whose base moved — that read is skipped on purpose, so the refusal
+// that arrives is this one and it has to name the replay. The threshold here
+// is the stricter `tip != head` because the replay is about to REWRITE the
+// range, and a tree one commit ahead of what is replayed would have that
+// commit's parent rewritten out from under it.
 //
-// THE REPLAY RUNS DETACHED NOW, AND THAT MEASUREMENT IS WHY IT STILL ENDS
-// ATTACHED (ranger-base-ty6di). `git rebase <base>` resolving HEAD for itself
-// was the hole: the operand is handed to git as a sha, so the replay switches
-// to it detached and leaves the branch alone, and a compare-and-swap moves the
-// ref afterwards and puts HEAD back. What this function does is unchanged and
-// so is every reason below for doing it — the GUARD is the load-bearing half
-// (a tree whose HEAD and branch hold different work is refused here and nowhere
-// else), and the attach was what the landcheck's undo and the reproduction's
-// commit both needed to find.
+// IT REACHES BOTH KINDS OF DETACH. The accidental one gets here the moment the
+// off-branch refusal's own cure is run (offBranchCure); the DESIGNED one gets
+// here on every walled session whose base moved, because spliceDetachedWork
+// puts the branch on the work and deliberately leaves HEAD where it was
+// (PrepareSessionHead, ranger-base-pe5g5). For that second kind the two tips
+// AGREE, so the ordinary answer over a walled seat is "" — which is the whole
+// of why this function may read the tree and write nothing.
 //
-// AND THE ATTACH NOW HAS NO CONSUMER (ADR 0104 D1/D4, filed as
-// ranger-base-jrv7p and deliberately not fixed here). Both of those callers run
-// in the launcher's own landing tree now, and the undo is gone outright, so
-// nothing downstream needs this tree attached: moveSessionOntoLanded detaches
-// it for itself before it moves the branch. What the checkout still costs is
-// one write to a walled seat's git dir per blocked landing, which ADR 0058
-// fact 4's retire grace reads — small, real, and the reason the bead exists
-// rather than a comment saying "harmless". The guard stays either way.
+// IT USED TO ATTACH, AND NOTHING NEEDS THAT ANY MORE (ranger-base-jrv7p).
+// `git rebase <base>` resolving HEAD for itself was the reason it ever did:
+// that form moves whatever HEAD names, so over a
+// detached tree the replay's output went onto no ref at all while the
+// fast-forward under it took a BRANCH the rebase never moved and whose parent
+// was no longer the base — one unreferenced commit per pass, no landing ever,
+// and the merge-back block re-filing against each new sha. MEASURED 2026-11-14
+// on this box, git 2.56.0, one fixture both ways: detached, the base moved,
+// `rebase` leaves the branch at the pre-rebase commit and `merge --ff-only`
+// answers "Not possible to fast-forward"; with HEAD attached to the same commit
+// the rebase updates `refs/heads/posse/s1` and the fast-forward lands
+// (ranger-base-wg4z1 — in the field it stranded ranger-base-cq3vi's work pass
+// after pass while recovering ranger-base-3iybl).
 //
-// IT REACHED BOTH KINDS OF DETACH. The accidental one gets here the moment the
-// off-branch refusal's own cure is run (offBranchCure, which is why that cure
-// now re-attaches); the DESIGNED one gets here on every container-tier session
-// whose base moved, because spliceDetachedWork puts the branch on the work and
-// deliberately leaves HEAD where it was — which is exactly the state above.
-// The arm that landed such a session before this was the plain fast-forward,
-// and only when its base had not moved.
+// That measurement still holds, and it is still why the branch must be carried
+// onto the replay. What changed is WHO carries it, and ADR 0104 finished the
+// job ranger-base-ty6di started: the replay names its own start, runs it in a
+// worktree the launcher owns (D1), and the branch is moved onto what it left
+// only after main has the commits (D3, moveSessionOntoLanded, which detaches
+// this tree for itself first). The two consumers the attach was for were
+// exactly what that moved — the reproduction's commit, which asks
+// `symbolic-ref HEAD` before it commits at all and now runs in the landing
+// tree, and the land check's undo, which refused over a detached tree and
+// landed unjudged instead and is deleted outright (D4, a block never moves the
+// branch now). ADR 0104's own consequences name the attach left with no
+// consumer as its one residual and file it as this bead.
 //
-// THE ATTACH IS NOT A SPLICE AND LOSES NOTHING. It runs only when the branch
-// ALREADY names the exact commit the tree's HEAD names: no ref moves, no
-// commit changes hands, nothing reachable stops being reachable. It is the
-// tree's HEAD agreeing with a ref that is already on it. That is what keeps
-// ranger-base-oou58's invariant intact — putting work back on a branch the
-// work is NOT on is the splice, gated on `launchedDetached` on purpose so an
-// accidental detach stays loud, and this function never does it. When the two
-// tips differ they hold different work and only a human can say which is the
-// session's, so the replay is refused and the sentence names the command that
-// settles it.
-//
-// RE-ATTACHING A TREE POSSE DETACHED ON PURPOSE COSTS NOTHING HERE, which is a
-// fact about where this runs and not an opinion: every caller holds the
-// launcher lock, the sweep merges only a tree whose bead is already closed
-// (landsweep.go), the next launch into that tree detaches it again from the
-// record (PrepareSessionHead), and a session that could still commit in its
-// cage would have had its HEAD rewritten by the replay regardless. What the
-// attach bought downstream was the rest of the merge path working as written —
-// the landcheck's undo moving the branch, and baseLandCheck's own detach —
-// both of which ADR 0104 moved out of this tree.
-//
-// "" is "the replay may run" — an attached tree, which is the ordinary answer
-// and costs two reads, or one this attached.
-func attachForReplay(t *SessionTree) string {
+// WHAT THE ATTACH STILL COST, once it bought nothing: a walled seat works on a
+// detached HEAD BY DESIGN and its two tips agree, so for every one of them the
+// attach ran, rewrote the session tree's HEAD file, and moved not one sha —
+// including on the landings that then went on to BLOCK, which are meant to
+// touch the session tree not at all. And the file is not an arbitrary one:
+// ADR 0058 fact 4 denominates the retire grace in writes to the tree's own git
+// dir, HEAD among them, so a landing that refused also pushed the retire of
+// the tree it refused out by another `retire_tree_after:`.
+func replayDetachRefusal(t *SessionTree) string {
 	head, detached := treeDetachedHead(t.Path)
 	if !detached {
 		return ""
@@ -841,20 +841,12 @@ func attachForReplay(t *SessionTree) string {
 	// The branch EXISTS by the time anything reaches here — MergeSessionWork
 	// returns through landed() when it does not — so a tip that does not
 	// resolve is not one of the answers this has to word.
-	cause := ""
-	if tip := refSHA(t.Repo, "refs/heads/"+t.Branch); tip != head {
-		cause = fmt.Sprintf("its HEAD is at %s where %s is at %s, so the two hold different work and only you can say which is the session's",
-			abbrevSHA(head), t.Branch, abbrevSHA(tip))
-	} else if _, err := git(t.Path, "checkout", t.Branch); err != nil {
-		cause = fmt.Sprintf("git would not check %s out there (%s)", t.Branch, gitSaid(err))
-	} else if _, off := treeDetachedHead(t.Path); off {
-		cause = fmt.Sprintf("git reported no error checking %s out there and the HEAD is detached afterwards all the same", t.Branch)
-	}
-	if cause == "" {
+	tip := refSHA(t.Repo, "refs/heads/"+t.Branch)
+	if tip == head {
 		return ""
 	}
-	return fmt.Sprintf("%s moved on and %s has a DETACHED HEAD, which `git rebase` moves instead of %s — so the replay's output would be on no branch while the fast-forward took a %s the replay never touched (%s); `%s`, then `posse worktrees --land`",
-		t.Base, AbbrevHome(t.Path), t.Branch, t.Branch, cause, offBranchCure(t))
+	return fmt.Sprintf("%s moved on and %s has a DETACHED HEAD at %s while %s is at %s — the two hold different work, the replay would carry %s and leave the tree's own commits reachable from nothing but its HEAD, and only you can say which is the session's; `%s`, then `posse worktrees --land`",
+		t.Base, AbbrevHome(t.Path), abbrevSHA(head), t.Branch, abbrevSHA(tip), t.Branch, offBranchCure(t))
 }
 
 // PrepareSessionHead decides, at every launch into a session worktree,
@@ -2176,10 +2168,10 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 	//
 	// ON THE ARM THAT IS ABOUT TO MERGE, and only it. The REPLAY arm refuses
 	// this very shape before its own merge and in sharper words
-	// (attachForReplay, ranger-base-wg4z1: the replay moves whatever HEAD
-	// names, and a tip that disagrees with HEAD holds work only a human can
-	// attribute) — so asking here on that arm would take a refusal that names
-	// the rebase and replace it with one that does not. `reaches(branch, base)`
+	// (replayDetachRefusal: the replay carries the BRANCH, so a tip that
+	// disagrees with the tree's HEAD holds work only a human can attribute)
+	// — so asking here on that arm would take a refusal that names the replay
+	// and replace it with one that does not. `reaches(branch, base)`
 	// is the same question refreshGeneratedIndex asks below for the same
 	// reason: it is true exactly when the next step is the fast-forward.
 	if reaches(t.Repo, t.Branch, t.Base) {
@@ -2258,12 +2250,14 @@ func MergeSessionWork(a *App, t *SessionTree) (MergeOutcome, error) {
 		o.Reason = fmt.Sprintf("%s moved on and %s has uncommitted changes (%s), %s", t.Base, AbbrevHome(t.Path), strings.Join(o.Dirty, " "), dirtyBlockMark)
 		return o, nil
 	}
-	// THE REPLAY MOVES WHATEVER HEAD NAMES, so the tree has to be ON its own
-	// branch before it runs (ranger-base-wg4z1). Asked here, after the dirt —
-	// which is the one obstacle a persona clears without committing — and
-	// before the first `pre` is read, because an attach is not an attempt: it
-	// is a fact about the tree and the same for every one of them.
-	if why := attachForReplay(t); why != "" {
+	// THE REPLAY CARRIES THE BRANCH, so a tree sitting on work the branch does
+	// not name is refused before it runs (ranger-base-wg4z1 for the mechanism,
+	// ranger-base-ty6di for who carries it, ranger-base-jrv7p for why this is
+	// now a read and not a write). Asked here, after the dirt — which is the
+	// one obstacle a persona clears without committing — and before the first
+	// `pre` is read, because it is a fact about the tree and the same for
+	// every attempt.
+	if why := replayDetachRefusal(t); why != "" {
 		o.Reason = why
 		return o, nil
 	}
@@ -3174,10 +3168,15 @@ func landed(o MergeOutcome, t *SessionTree) MergeOutcome {
 // those surfaces used to say `git branch -f <branch> HEAD`, which moves the
 // BRANCH and leaves HEAD detached — so it satisfies the off-branch test for
 // exactly one pass and then the next pass's replay strands its own output
-// (attachForReplay has the mechanism and the measurement). `checkout -B` does
-// both halves: the ref move `branch -f` did, and the attach that lets the
-// replay behind it carry the branch. MEASURED 2026-11-14 on this box, git
-// 2.56.0, the same fixture both ways: after `branch -f` the rebase says
+// (replayDetachRefusal's header has the mechanism and the measurement).
+// `checkout -B` does both halves: the ref move `branch -f` did, and the attach
+// that let the replay behind it carry the branch. The replay carries the branch
+// for itself now (ranger-base-ty6di names the start and ADR 0104 D3 moves the
+// ref, in moveSessionOntoLanded), so the ref move alone would do — this stays
+// the one prescription because it is also what the off-branch test asks for,
+// and a cure that satisfies that test for exactly one pass is what this bead
+// was filed about. MEASURED 2026-11-14 on this box, git 2.56.0, the same
+// fixture both ways: after `branch -f` the rebase says
 // "Successfully rebased and updated detached HEAD", the branch is still at the
 // pre-rebase commit and the fast-forward refuses; after `checkout -B` it says
 // "updated refs/heads/posse/s1" and the fast-forward lands.
@@ -4288,8 +4287,8 @@ func replayedTip(t *SessionTree, tree, wasAt string) (string, string) {
 // nothing; ADR 0104 D4 deleted that undo — a block never moves the branch now —
 // so the read survives for THIS compare alone, which is what it was always
 // worth. What the rebase replays is whatever refs/heads/<branch>
-// names at that moment, because attachForReplay has put the session tree ON
-// the branch: so `pre` is not merely a record of where the branch was, it IS
+// names at that moment, because the branch's own tip is what this pass hands
+// it as `from`: so `pre` is not merely a record of where the branch was, it IS
 // the range the replay rewrites and the fast-forward lands. The tip every
 // content gate in this pass read is `tip`, and a `pre` that differs from it is
 // a replay of commits no gate read — the credential literal, the constitution
@@ -4299,17 +4298,19 @@ func replayedTip(t *SessionTree, tree, wasAt string) (string, string) {
 // not a mechanism. Nothing in MergeSessionWork moves the branch between the
 // two reads: spliceDetachedWork runs above the tip read, refreshGeneratedIndex
 // is the one thing on the path that moves the ref on purpose and regenTip has
-// already reassigned `tip` to the commit it made, and attachForReplay only
-// checks the tree's HEAD out and never writes a ref. So a mismatch is a
-// FOREIGN move, by the population ranger-base-jkbol names — a seat that can
-// write its own refs/heads/<branch> and is alive at landing.
+// already reassigned `tip` to the commit it made, and replayDetachRefusal only
+// reads — it writes nothing at all, in the tree or anywhere else
+// (ranger-base-jrv7p; it used to check the tree's HEAD out, which wrote no ref
+// either). So a mismatch is a FOREIGN move, by the population
+// ranger-base-jkbol names — a seat that can write its own
+// refs/heads/<branch> and is alive at landing.
 //
 // THE WINDOW IS THE WIDEST OF THE THREE, which is why it is worth a compare
 // even though its two siblings are milliseconds: between the gates' read and
 // this one sit the park read, the landing gate, notOnBase, three content
 // gates, the first refreshGeneratedIndex, a failed `merge --ff-only`,
-// equivalentOnBase, the dirt read and the attach — every one of them a git
-// call, some of them several.
+// equivalentOnBase, the dirt read and the detach guard — every one of them a
+// git call, some of them several.
 //
 // A REFUSAL AND NOT A RESET, for replayedTip's reason said once more: the
 // commit the branch is at cannot be attributed by this pass, and a launcher

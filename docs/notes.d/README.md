@@ -24,6 +24,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-mznb1](ranger-base-mznb1.md) — The replay runs in a tree no seat writes (ADR 0104 D1–D4) — 2026-12-27
 - [ranger-base-lv014](ranger-base-lv014.md) — ranger-base-lv014 — the conflict a replay's auto-merge does not raise: two sides, one derived numeral, the same new value — 2026-12-27
 - [ranger-base-kwzh4](ranger-base-kwzh4.md) — The credential gate's isolated read still took the launcher's own git config — 2026-12-27
+- [ranger-base-jrv7p](ranger-base-jrv7p.md) — ranger-base-jrv7p — the replay's detach guard stopped attaching — 2026-12-27
 - [ranger-base-i9fwr](ranger-base-i9fwr.md) — The cage image's bd was the fleet pin's fifth spelling, and the bump missed it — 2026-12-27
 - [ranger-base-h3n11](ranger-base-h3n11.md) — ranger-base-h3n11 — the cache root is fenced now, not only the home — 2026-12-27
 - [ranger-base-grqp5](ranger-base-grqp5.md) — Dispatch's label reads go through the type too (ranger-base-grqp5) — 2026-12-27
