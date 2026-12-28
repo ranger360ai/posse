@@ -47,6 +47,21 @@ package treepins
 // reader to `df -h` answers that the box has room, which is akk9f's failure
 // one errno over.
 //
+// AND THE HOLDER IT NAMED WAS THE WRONG ONE (ranger-base-jp25i). Saying which
+// errno fired is half the advice; the other half is where the bytes went, and
+// the quota arm offered one command — a `du` over `posse-testhome-*`. MEASURED
+// 2026-12-28 at a real refusal (/tmp 9.1G used of the 14G, 4.6G free on the
+// DEVICE, every t.TempDir() write in internal/posse failing, ~57 reds): that
+// glob was ~2.3M of the 9.1G. The bytes were 4.1G of live session state and
+// 2.6G in ONE leaked cmd/go work dir, b001..b270, left by a `go test` killed
+// two hours earlier — a class this box produces every time a suite is killed,
+// and one the block did not name. So the arms below also require the census to
+// be the whole directory, `go-build*` to be named with the readings that tell
+// a dead work dir from a live one, and those readings to be the five that
+// cover every phase a live run passes through: MEASURED the same day, a dir
+// mid-compile answers only the 20-minute mtime window, and one running a test
+// binary answers pgrep, /proc/<pid>/exe and maps as well.
+//
 // The guard lives in scripts/test-times.sh, which is the same place and the
 // same shape as the clock's: a DISK line before the packages run, and a block
 // after a run whose log carries ENOSPC or EDQUOT. Neither deletes anything and neither
@@ -167,6 +182,24 @@ func TestQATheWrapperStillExplainsAFullDiskAndABrokenStdBuild(t *testing.T) {
 		"inodes floor: silent above the floor",
 		"inodes floor: warns below the floor",
 		"enospc: sends the reader to the inode column too",
+		// ranger-base-jp25i. WHICH holder the quota block names, which is
+		// the half every arm above passes over: the block's one census was
+		// a `du` over `posse-testhome-*`, and MEASURED 2026-12-28 at a real
+		// refusal that glob was ~2.3M of the 9.1G that had run out. The
+		// bytes were live session state and ONE leaked cmd/go work dir —
+		// 2.6G, b001..b270, a `go test` killed two hours earlier — and a
+		// dir cmd/go removes on a clean exit is a recurring 2-3G holder on
+		// a box where suites get killed. The last two arms are the
+		// spellings: a reading the reader cannot TAKE must not read as
+		// "dead", so the freshness one is `-mmin` (the `find` on a seat's
+		// PATH is bfs, which refuses a relative `-newermt` and prints
+		// nothing), and the liveness test is all five readings, because
+		// which one answers depends on the phase the live run is in.
+		"edquot: censuses the whole directory, not one glob",
+		"edquot: names go-build* as the other recurring holder",
+		"edquot: the liveness test is all five readings, not one",
+		"edquot: the freshness reading is -mmin, which the bfs on PATH accepts",
+		"edquot: says a clean exit releases the failing run's own work dirs",
 	} {
 		if !strings.Contains(got, "ok    "+want) {
 			t.Errorf("%s --self-test no longer proves %q — the arm is gone, failing, or renamed\n%s", suiteWrapper, want, got)

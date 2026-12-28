@@ -516,6 +516,19 @@ explain_timeout() {
 # CLI mode, a runtime parity pin, a land-back — every red an EDQUOT write. That
 # is krra's shape exactly, and krra's block stayed silent through all of it
 # because it greps one literal.
+#
+# AND THE HOLDER IT NAMED WAS THE WRONG ONE (ranger-base-jp25i). The quota half
+# offered one command, a `du` over `posse-testhome-*`, and MEASURED 2026-12-28
+# at a real refusal — /tmp 9.1G used of a 14G usrquota tmpfs, 4.6G free on the
+# DEVICE, every t.TempDir() write in internal/posse failing — that glob
+# accounted for ~2.3M of the 9.1G. The bytes were 4.1G of live session state
+# and 2.6G in ONE leaked cmd/go work dir (b001..b270, a `go test` killed two
+# hours earlier). cmd/go removes a work dir on a clean exit, so a surviving one
+# is a killed run's residue or a live build, and on a box where suites get
+# killed it is a recurring 2-3G holder the block did not name at all. It
+# censuses the whole directory now and names go-build* with the readings that
+# tell a dead one from a live one — all five of them, because which reading
+# answers depends on the phase the live run is in.
 explain_disk() {
   local log=$1 enospc edquot reds
   # Case-insensitively, because the two writers of these strings disagree: go's
@@ -587,13 +600,78 @@ explain_disk() {
       echo '  The quota is per UID and every seat on this box runs as the'
       echo '  same user, so it is ONE BOX-WIDE budget that all concurrent'
       echo '  suites spend together: a sibling seat can red your arm with'
-      echo '  writes you never made. What is holding it:'
+      echo '  writes you never made. What is holding it — the WHOLE'
+      echo '  directory, because the holder is usually neither a testhome'
+      echo '  nor yours:'
       echo
-      echo '      du -sh "${TMPDIR:-/tmp}"/posse-testhome-* 2>/dev/null | sort -h | tail'
+      echo '      du -sh "${TMPDIR:-/tmp}"/* 2>/dev/null | sort -h | tail -15'
       echo
-      echo '  A tree a minute or two old there is a LIVE sibling suite and'
-      echo '  not residue: nothing to clean, and clearing it is the same'
-      echo '  operator call this script will not make for them.'
+      echo '  MEASURED 2026-12-28 at a refusal of exactly this shape'
+      echo '  (ranger-base-jp25i): /tmp was 9.1G used of the 14G with 4.6G'
+      echo '  free ON THE DEVICE and every t.TempDir() write in'
+      echo '  internal/posse failing — and posse-testhome-*, which is all'
+      echo '  this block used to print, came to ~2.3M of that 9.1G. It would'
+      echo '  have told the reader nothing. The bytes were 4.1G in'
+      echo '  /tmp/claude-1001 (every seat'"'"'s live session state, nobody'"'"'s'
+      echo '  to clear) and 2.6G in ONE leaked cmd/go work dir,'
+      echo '  /tmp/go-build3349552483, b001..b270 left by a `go test` killed'
+      echo '  two hours earlier. The census above names all three; a glob'
+      echo '  names the one that was 0.02% of the problem.'
+      echo
+      echo '  TAKE IT AFTER YOUR OWN RUN HAS ENDED. cmd/go removes a work'
+      echo '  dir on a clean exit, so the failing run'"'"'s own arms were'
+      echo '  holding ~2.4G of that reading until it exited: census a live'
+      echo '  run and you blame bytes that are about to come back.'
+      echo
+      echo '  A posse-testhome-* tree a minute or two old is a LIVE sibling'
+      echo '  suite and not residue: nothing to clean, and clearing it is'
+      echo '  the same operator call this script will not make for them.'
+      echo
+      echo '  go-build* IS THE OTHER HOLDER, and on a box where suites get'
+      echo '  killed — a pattern kill, a seat ending, a 25m timeout — it is'
+      echo '  a recurring 2-3G. A clean exit removes it, so a surviving one'
+      echo '  is either a killed run'"'"'s residue or a LIVE build, and it takes'
+      echo '  all five of these readings EMPTY to tell the first from the'
+      echo '  second:'
+      echo
+      echo '      d=/tmp/go-build<NNN>                 # the one the census named'
+      echo '      pgrep -af "$d"                       # argv: cmd/go'"'"'s children'
+      echo '      ls -l /proc/[0-9]*/{cwd,exe} /proc/[0-9]*/fd/* 2>/dev/null |'
+      echo '          grep -F "$d"                     # cwd, exe, open fds'
+      echo '      grep -lF "$d" /proc/[0-9]*/maps 2>/dev/null   # mapped binary'
+      echo '      find "$d" -type f -mmin -20 2>/dev/null       # written recently'
+      echo '      go run ./cmd/checkorphans            # nothing of yours runs'
+      echo
+      echo '  All five, because WHICH one answers depends on what the live'
+      echo '  run is doing. MEASURED 2026-12-28, four live `go test` work'
+      echo '  dirs on this box sampled every 4s: one read pgrep 0 then 2'
+      echo '  with the links and maps readings EMPTY throughout and only'
+      echo '  the 20-minute window answering (the compile children that'
+      echo '  carry $WORK in their argv live milliseconds, so a sampled'
+      echo '  pgrep misses them); two others, with a test binary up, read'
+      echo '  pgrep 1 and 3, one and six links — /proc/<pid>/exe ->'
+      echo '  $WORK/b001/<pkg>.test — and one and three maps. The window'
+      echo '  was non-empty in every sample of a live dir. NONE of them was'
+      echo '  any process'"'"'s cwd, which is why a cwd check is the worst of'
+      echo '  the five: cmd/go never chdirs into its work dir, so cwd alone'
+      echo '  reads "dead" for a live run at every phase.'
+      echo
+      echo '  Two spellings matter. `-mmin -20`, NOT'
+      echo '  `-newermt "-20 minutes"`: MEASURED 2026-12-28, the `find` on a'
+      echo '  seat'"'"'s PATH here is bfs 4.1.1, which refuses a relative'
+      echo '  -newermt ("Invalid timestamp") and prints nothing on stdout —'
+      echo '  the same empty a dead dir prints. And `pgrep` for the argv'
+      echo '  reading, NOT a grep over /proc/[0-9]*/cmdline: your own shell'
+      echo '  and the grep itself carry $d in their argv, so that grep reads'
+      echo '  "live" for every dir you ask about, dead ones included. pgrep'
+      echo '  leaves itself out.'
+      echo
+      echo '  A reading you could not TAKE is unknown, not empty: no /proc,'
+      echo '  a cage that hides it, or `checkorphans` exit 2 all mean the'
+      echo '  question is unanswered (AGENTS.md says the same of that exit).'
+      echo '  Removing one is still the operator call this script will not'
+      echo '  make for them — it is only the one holder here that is'
+      echo '  usually nobody'"'"'s.'
       echo
       echo '  To get a reading anyway, move the run off the quota:'
       echo
@@ -1406,6 +1484,35 @@ STUB
   case $out in
     *"operator call this script will not make"*) ok 'edquot: names the cleanup as the operator call here too' ;;
     *) bad 'edquot: does not say who clears the quota' ;;
+  esac
+  # ranger-base-jp25i: the four arms over WHICH holder the block names. The
+  # block had one command and it censused `posse-testhome-*`, which MEASURED
+  # 2026-12-28 at a real refusal was ~2.3M of the 9.1G that had run out — so
+  # every arm above passed over advice that pointed at 0.02% of the problem.
+  case $out in
+    *'du -sh "${TMPDIR:-/tmp}"/* 2>/dev/null | sort -h | tail'*) ok 'edquot: censuses the whole directory, not one glob' ;;
+    *) bad 'edquot: the only census is a glob — the holder is usually not a testhome'; dump_out ;;
+  esac
+  case $out in
+    *'go-build* IS THE OTHER HOLDER'*) ok 'edquot: names go-build* as the other recurring holder' ;;
+    *) bad 'edquot: does not name the leaked cmd/go work dir, the 2-3G holder on a box where suites get killed' ;;
+  esac
+  # The readings, by the two spellings a reader would otherwise get wrong: a
+  # cwd-only check reads "dead" for a live run, and `-newermt "-20 minutes"`
+  # prints nothing at all under the bfs on a seat's PATH — the same empty a
+  # dead dir prints. An arm per spelling, because either one alone turns this
+  # advice into "go ahead and delete a live suite's work dir".
+  case $out in
+    *'all five of these readings EMPTY'*) ok 'edquot: the liveness test is all five readings, not one' ;;
+    *) bad 'edquot: names the go-build holder without the readings that tell a dead one from a live one' ;;
+  esac
+  case $out in
+    *'find "$d" -type f -mmin -20'*) ok 'edquot: the freshness reading is -mmin, which the bfs on PATH accepts' ;;
+    *) bad 'edquot: freshness reading missing or spelled -newermt, which bfs refuses while printing nothing'; dump_out ;;
+  esac
+  case $out in
+    *'TAKE IT AFTER YOUR OWN RUN HAS ENDED'*) ok 'edquot: says a clean exit releases the failing run'"'"'s own work dirs' ;;
+    *) bad 'edquot: does not say the census blames live bytes if taken before the run ends' ;;
   esac
   [ "$rc" = 1 ] && ok 'edquot: exit status 1 preserved' || bad "edquot: exit $rc, wanted 1"
 
