@@ -107,11 +107,32 @@ Beside them, one arm whose subject is the PACKAGE and not any named loop: it
 re-execs the test binary — `os.Executable()` in a test IS the arm's binary, so
 there is no `go test -c` and no 39 MB link — over the one worst test with
 `-test.testlogfile`, and counts the lines against a measured ceiling of
-2,000,000 (916,002 today, 6,838,184 before). That is the arm that would catch a
+2,000,000 (916,002 today, 6,838,184 before).
+
+**One test and not the whole arm, which is a narrowing of what the bead
+asked for and is said out loud here.** A testlog over the whole arm is a
+322-506s measurement — the run this bead's census took — so a pin of it is a
+second full suite inside the first. The one test chosen is the one that
+dominated the file: 6,838,184 of 70,579,600 calls, 9.7% of the arm from one
+test, and the same four loops are what it spends them on. A regression in a
+fifth loop that this test never reaches is a regression this pin cannot see,
+and the counter arms cannot see it either; what would see it is the census in
+this fragment, re-run by hand.
+
+That is the arm that would catch a
 quadratic resolver written tomorrow in a function nobody has seamed; the four
 above were found by reading a profile, which is not a thing a suite does. Its
 floor is as load-bearing as its ceiling: a child that selected no test writes a
 one-line log and would otherwise read as the best result the pin can print.
+
+**The file carries arm 1's build tag, and the first draft did not.** An
+untagged `_test.go` in this package is built into all THREE arms
+(internal/treepins/armtags_qa_test.go), and the subject carries
+`//go:build !posse_arm2 && !posse_arm3` — so in arms 2 and 3 the re-exec
+selected no test at all. The floor fired, in both, exactly as written:
+`logged 1 os calls`, `testing: warning: no tests to run`, a red `make test` at
+70.19s with nothing else in the run red. The pin found its own venue bug on
+its first full suite, which is the argument for writing the floor at all.
 
 **The re-exec sheds `RHQ_FAKE_HERDR`, `RHQ_FAKE_GATED_BD_STORE` and
 `RHQ_FAKE_POSSE` from the child's environment**, and the first draft did not.

@@ -1,3 +1,14 @@
+//go:build !posse_arm2 && !posse_arm3
+
+// ARM 1, because the backstop's SUBJECT is an arm-1 test. An untagged file is
+// built into all three arms (internal/treepins/armtags_qa_test.go), and
+// walldenyfileleaf_qa_test.go carries this same tag — so untagged, the
+// re-exec below selected no test at all in arms 2 and 3 and the floor fired
+// correctly in both (MEASURED 2026-12-28: `logged 1 os calls`, `testing:
+// warning: no tests to run`, a red `make test` at 70.19s). The counter arms
+// would run in any arm; they need to run once, and the file's subject decides
+// where it lives.
+
 package posse
 
 // QA pins for ranger-base-sspjk — the render path resolved its own fixed
@@ -350,7 +361,7 @@ func TestQAWallRenderTestlogStaysUnderItsMeasuredSize(t *testing.T) {
 	lines := bytes.Count(b, []byte("\n"))
 	t.Logf("%s logged %d os calls in %d bytes (ceiling %d)", srTestlogSubject, lines, len(b), srTestlogCeiling)
 	if lines < 1000 {
-		t.Fatalf("%s logged %d os calls, which is too few to be the test this pin names — a rename, a -run that selected nothing, or a testing package that stopped writing the log:\n%s",
+		t.Fatalf("%s logged %d os calls, which is too few to be the test this pin names — a rename, a subject that moved to another build arm (this file's own tag), a -run that selected nothing, or a testing package that stopped writing the log:\n%s",
 			srTestlogSubject, lines, out)
 	}
 	if lines > srTestlogCeiling {
