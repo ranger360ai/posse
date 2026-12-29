@@ -34,6 +34,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-d86f7](ranger-base-d86f7.md) — A filer added tomorrow is held to the one composition (ranger-base-d86f7) — 2026-12-28
 - [ranger-base-as7x8](ranger-base-as7x8.md) — ranger-base-as7x8 — a label posse reads by PREFIX is ADR 0103 D2's fifth arm — 2026-12-28
 - [ranger-base-aji0d](ranger-base-aji0d.md) — The gates-free PATH is resolved once per element now, not once per exec (ranger-base-aji0d) — 2026-12-28
+- [ranger-base-9txiu](ranger-base-9txiu.md) — One Lstat covered the ancestors, not the chain (ranger-base-9txiu) — 2026-12-28
 - [ranger-base-9onf2](ranger-base-9onf2.md) — ranger-base-9onf2 — three pins that were wrong about what they measured — 2026-12-28
 - [ranger-base-3ywg2](ranger-base-3ywg2.md) — The bead-loss census streams `git log -p` instead of slurping it (ranger-base-3ywg2) — 2026-12-28
 - [ranger-base-1kklf](ranger-base-1kklf.md) — posse's own filers carry a repo label: the complement predicate reaches the ten non-verify Create sites (ranger-base-1kklf) — 2026-12-28

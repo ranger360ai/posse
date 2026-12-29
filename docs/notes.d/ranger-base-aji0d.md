@@ -23,11 +23,18 @@ element, with the answer kept across calls in a package-level map and
 The validation is the whole of the design. A cache keyed on the element path
 alone would go stale the moment a link under that element is re-pointed while
 the PATH string stays the same, and nothing keyed that way can tell. One Lstat
-answers it, and answers it for the whole chain rather than the last component:
-Lstat resolves every ancestor, so an ancestor re-pointed anywhere above the
-element lands on a different inode — or on nothing, and errors — and
-`os.SameFile` reads that. `ModTime`, `Size` and `Mode` are read beside it so
-that an inode RE-USED by a re-created symlink is a miss too.
+answers it. `ModTime`, `Size` and `Mode` are read beside the identity so that
+an inode RE-USED by a re-created symlink is a miss too.
+
+> **Corrected by [ranger-base-9txiu](ranger-base-9txiu.md).** This section
+> claimed that one Lstat answered the question "for the whole chain rather
+> than the last component". That is true of the element's ancestor
+> DIRECTORIES, which the kernel resolves during the path walk, and false of
+> the element's own target chain, which an Lstat is defined not to follow: for
+> p -> q -> r, re-pointing q leaves `Lstat(p)` byte-identical. The validator
+> records and re-stats a stamp per hop now, and the entry struct is
+> `[]gatesPathHop` rather than one `os.FileInfo`. The rest of this section
+> stands as written.
 
 One residual, named rather than guarded: a chain re-pointed to a different
 path that reaches the SAME inode with the same mtime, size and mode — a second

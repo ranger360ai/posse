@@ -1104,8 +1104,8 @@ func gatesSplitPath(path, ownBinDir string) (outside, foreign []string) {
 }
 
 // gatesPathResolve is resolveLinks over a $PATH element, with the answer kept
-// ACROSS calls and re-validated on each one by a single os.Lstat of the
-// element itself (ranger-base-aji0d).
+// ACROSS calls and re-validated on each one by an os.Lstat of every link the
+// element's own chain goes through (ranger-base-aji0d, ranger-base-9txiu).
 //
 // WHY IT IS HERE. The walk above resolves each element once per CALL, which
 // is already the minimum a single call can do — and it is called once per
@@ -1129,21 +1129,51 @@ func gatesSplitPath(path, ownBinDir string) (outside, foreign []string) {
 // writes are a cage launcher and a skills link, neither of which is on this
 // process's PATH — but that is an argument about today's call graph, and the
 // hazard it would leave behind is a test written next month getting a stale
-// answer with no way to see why. One Lstat answers it instead, and answers it
-// for the whole chain and not just the last component: Lstat resolves every
-// ancestor, so an ancestor re-pointed anywhere above `p` lands on a different
-// inode (or on nothing, and errors), and os.SameFile reads that. ModTime,
-// Size and Mode are read beside it so that an inode RE-USED by a re-created
-// symlink is a miss too: MEASURED 2026-12-28 over 500 remove-and-recreate
-// cycles on this box's tmpfs /tmp and btrfs /var/tmp, zero inodes were
-// reused and the five-field stamp collided zero times.
+// answer with no way to see why. Lstat answers it instead, and ModTime, Size
+// and Mode are read beside the identity so that an inode RE-USED by a
+// re-created symlink is a miss too: MEASURED 2026-12-28 over 500
+// remove-and-recreate cycles on this box's tmpfs /tmp and btrfs /var/tmp,
+// zero inodes were reused and the five-field stamp collided zero times.
 //
-// THE ONE RESIDUAL, named rather than guarded: a chain re-pointed to a
+// WHY IT IS ONE LSTAT PER HOP AND NOT ONE PER ELEMENT. An Lstat of `p` covers
+// `p`'s ancestor DIRECTORIES for free, because the kernel resolves every one
+// of them during the path walk: an ancestor re-pointed anywhere above `p`
+// makes `p` name a different inode, or nothing at all, and os.SameFile reads
+// that. It does NOT cover `p`'s own target chain, which is the one thing an
+// Lstat is defined not to follow. For p -> q -> r, re-pointing q leaves
+// Lstat(p) byte-identical — p's own link inode, mtime, size and mode never
+// moved — so a per-element stamp returns r's resolution while EvalSymlinks
+// returns s's, and the same holds for any hop past the first
+// (ranger-base-9txiu; the claim this replaced said one Lstat covered "the
+// whole chain", which was true of the ancestors and false of the chain).
+// gatesPathHops walks that chain once at fill time and records a stamp per
+// link, and the validator re-Lstats each; each hop's own ancestors come with
+// its own Lstat by the same kernel walk. MEASURED 2026-12-28, crew box, a
+// seat's live PATH of 18 elements, five of them symlinked and none deeper
+// than two hops — 23 stamps per validation against 18 — over three runs of
+// 2000 iterations each with the dentry cache warm, at a one-minute load
+// average of 4.94 to 15.77:
+//
+//	element's stamp only (pre-9txiu)    22.261µs  20.117µs  44.013µs
+//	every recorded hop (the validator)  28.294µs  25.11µs   65.102µs
+//	EvalSymlinks + Abs (the walk)      143.826µs 192.547µs 332.261µs
+//
+// The absolute figures read the box — that third run is the same code under a
+// load spike — so the RATIO is what to carry: per-hop validation costs 1.25x
+// to 1.48x the element-only stamp it replaces, and 13% to 20% of the walk it
+// saves. Five more syscalls for the invariant the comment above used to claim
+// for free.
+//
+// THE RESIDUALS, named rather than guarded. (1) A chain re-pointed to a
 // DIFFERENT path that reaches the SAME inode with the same mtime, size and
 // mode — a second name for one directory, swapped inside one mtime tick.
 // EvalSymlinks would return a different string for it; this returns the
 // cached one. Nothing on this box can produce it (ns mtimes, and a swap costs
-// microseconds), and the decision it feeds is isGatesPath, which asks whether
+// microseconds). (2) A hop the fill-time walk could not read — a chain past
+// gatesPathHopMax, or an Lstat/Readlink that errored partway — records the
+// hops up to that point and no more, so validation there is as strong as it
+// was before this and no stronger; such a chain does not resolve at all, so
+// the cached answer is `p` itself. Both feed isGatesPath, which asks whether
 // the resolution has a 'gates' element — a property two names for one
 // directory share unless the names themselves differ in it, which the literal
 // half of gatesSplitPath catches on the spelling anyway.
@@ -1161,10 +1191,20 @@ func gatesPathResolve(p string) string {
 	gatesPathMu.RLock()
 	e, ok := gatesPathCache[p]
 	gatesPathMu.RUnlock()
-	if ok && gatesPathSameStat(e.info, fi) {
+	if ok && gatesPathHopsUnchanged(e.hops, fi) {
 		return e.real
 	}
 	gatesPathWalked.Add(1)
+	// The hops are recorded BEFORE the resolve, and the order is the whole of
+	// their soundness. Nothing locks the filesystem, so a re-point can land
+	// between the two reads; whichever read happens second describes the newer
+	// world. Hops first means stamps that may be older than the answer, and an
+	// answer newer than its stamps validates FALSE on the next call and is
+	// re-resolved — the cache is lost, which is the conservative direction.
+	// Resolve first means the reverse: stamps newer than the answer, which
+	// validate TRUE and hand back a resolution taken before the re-point. Hop
+	// 0's stamp comes from the Lstat above either way.
+	hops := gatesPathHops(p, fi)
 	real := resolveLinks(p)
 	gatesPathMu.Lock()
 	// Keys are PATH elements, so a long-lived process sees a handful of them
@@ -1176,9 +1216,69 @@ func gatesPathResolve(p string) string {
 	if len(gatesPathCache) >= gatesPathCacheMax {
 		clear(gatesPathCache)
 	}
-	gatesPathCache[p] = gatesPathEntry{info: fi, real: real}
+	gatesPathCache[p] = gatesPathEntry{hops: hops, real: real}
 	gatesPathMu.Unlock()
 	return real
+}
+
+// gatesPathHops records the links `p`'s own resolution goes through: `p`
+// itself first (stamped with the Lstat the caller already took, so the walk
+// costs nothing extra for the common unsymlinked element), then one entry per
+// link followed, each named by the path that NAMES that link so it can be
+// re-Lstatted later. A relative target is joined against its link's directory,
+// which is what the kernel does and what EvalSymlinks does.
+//
+// It is a second link-walk standing beside filepath.EvalSymlinks, and only
+// one of the two decides anything: EvalSymlinks still produces the cached
+// ANSWER, and this produces the stamps that say the answer is still true. So
+// a disagreement between them can only make validation weaker — never wrong —
+// and it bottoms out at the element's own stamp, which is what validation was
+// before this. That is why it stops on the first error rather than reporting
+// one.
+func gatesPathHops(p string, fi os.FileInfo) []gatesPathHop {
+	hops := []gatesPathHop{{path: p, info: fi}}
+	cur, info := p, fi
+	for len(hops) <= gatesPathHopMax {
+		if info.Mode()&os.ModeSymlink == 0 {
+			return hops
+		}
+		target, err := os.Readlink(cur)
+		if err != nil {
+			return hops
+		}
+		if !filepath.IsAbs(target) {
+			target = filepath.Join(filepath.Dir(cur), target)
+		}
+		next, err := os.Lstat(target)
+		if err != nil {
+			return hops
+		}
+		cur, info = target, next
+		hops = append(hops, gatesPathHop{path: cur, info: info})
+	}
+	return hops
+}
+
+// gatesPathHopsUnchanged is "every link this resolution went through is the
+// one it went through before". The element's own stamp is passed in rather
+// than re-read, because gatesPathResolve took it to decide whether to look in
+// the cache at all; the rest are re-Lstatted here, which is one syscall per
+// hop and the whole price of the invariant.
+//
+// An entry with no hops at all cannot be validated and so is never reused —
+// gatesPathHops always records at least the element, so that is a zero value
+// and not a reachable state.
+func gatesPathHopsUnchanged(hops []gatesPathHop, fi os.FileInfo) bool {
+	if len(hops) == 0 || !gatesPathSameStat(hops[0].info, fi) {
+		return false
+	}
+	for _, h := range hops[1:] {
+		cur, err := os.Lstat(h.path)
+		if err != nil || !gatesPathSameStat(h.info, cur) {
+			return false
+		}
+	}
+	return true
 }
 
 // gatesPathSameStat is "the same element, unchanged": os.SameFile for the
@@ -1193,10 +1293,27 @@ func gatesPathSameStat(a, b os.FileInfo) bool {
 		a.Mode() == b.Mode()
 }
 
-type gatesPathEntry struct {
+// gatesPathHop is one link on a PATH element's own resolution chain: the path
+// that names it, and the stamp gatesPathSameStat grades. The last hop of a
+// chain is not a link at all — it is what the chain arrives at — and it is
+// stamped like the rest, so a FILE swapped in at the end of the chain is a
+// miss as well.
+type gatesPathHop struct {
+	path string
 	info os.FileInfo
+}
+
+type gatesPathEntry struct {
+	hops []gatesPathHop
 	real string
 }
+
+// gatesPathHopMax bounds the fill-time chain walk. 40 is Linux's own ELOOP
+// limit, so a chain longer than this resolves to nothing on this box anyway
+// and the cached answer is the element's own name; the bound is here so a
+// symlink CYCLE cannot spin the walk, not because any real PATH approaches it
+// (this box's deepest element is two hops).
+const gatesPathHopMax = 40
 
 // gatesPathAsked and gatesPathWalked are the two counters
 // gatespathresolve_qa_test.go reads: every element gatesSplitPath asked

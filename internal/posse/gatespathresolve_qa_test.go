@@ -6,6 +6,7 @@ import (
 	"strconv"
 	"strings"
 	"testing"
+	"time"
 )
 
 // The cross-call half of gatesSplitPath's symlink walk (ranger-base-aji0d,
@@ -154,5 +155,176 @@ func TestGatesPathResolveCacheStaysBounded(t *testing.T) {
 		if n > capWas {
 			t.Fatalf("gatesPathCache holds %d entries after %d distinct elements, cap is %d", n, i+1, capWas)
 		}
+	}
+}
+
+// The re-point one hop IN, which is the half the element's own Lstat cannot
+// see (ranger-base-9txiu). Validating a cached entry by Lstatting the ELEMENT
+// covers every ancestor DIRECTORY of it — the kernel resolves those during
+// the path walk — but not the element's own TARGET chain: for p -> q -> r,
+// re-pointing q leaves Lstat(p) byte-identical, because p's own link inode,
+// mtime, size and mode never moved. The cache then answers r's resolution
+// while EvalSymlinks answers s's. Same for any hop past the first, which is
+// why the record is per-hop and not per-element.
+//
+// The guard in the middle is what makes this pin a pin: it asserts that the
+// element's own stamp really is unchanged across the re-point, so a future
+// reader cannot mistake this for the ancestor case the element's Lstat
+// already caught.
+func TestGatesPathResolveSeesAHopPastTheElementRepointed(t *testing.T) {
+	dir := t.TempDir()
+	plain := filepath.Join(dir, "plain", "bin")
+	gatesBin := filepath.Join(dir, "state", "gates", "alpha", "bin")
+	for _, d := range []string{plain, gatesBin} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// p -> q -> r. Neither link spells anything the literal half of
+	// gatesSplitPath catches, so the answer rests entirely on the resolution.
+	q := filepath.Join(dir, "mid")
+	p := filepath.Join(dir, "tools")
+	if err := os.Symlink(plain, q); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(q, p); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", p)
+
+	if got := PathOutsideGates(""); got != p {
+		t.Fatalf("PathOutsideGates(\"\") = %q, want %q — a two-hop alias to a plain bin dir is handed on", got, p)
+	}
+
+	before, err := os.Lstat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	// Same PATH string, same element, same FIRST link: only the middle hop moves.
+	if err := os.Remove(q); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(gatesBin, q); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Lstat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !gatesPathSameStat(before, after) {
+		t.Fatalf("os.Lstat(%q) moved when only %q was re-pointed — the element's own stamp was supposed to be blind to this, so this pin is no longer measuring the hop past it", p, q)
+	}
+
+	if got := PathOutsideGates(""); got != "" {
+		t.Errorf("after the MIDDLE link of %s -> %s -> ... was re-pointed at a gates bin dir under an unchanged $PATH, PathOutsideGates(\"\") still answered %q — the cached resolution is validated by the element alone and went stale one hop in (ADR 0077 D2, ranger-base-c33j6 for what a stale answer cost)", p, q, got)
+	}
+	if got := ForeignGatesElements(""); len(got) != 1 || got[0] != p {
+		t.Errorf("ForeignGatesElements(\"\") = %v, want [%s] — the other half of the same walk reads the same re-point", got, p)
+	}
+}
+
+// A RELATIVE hop. gatesPathHops records the path that names each link, and a
+// relative target only names one when it is joined against its own link's
+// directory — the same thing the kernel and EvalSymlinks do. Recording the
+// raw target instead leaves every hop after the first naming a path relative
+// to the PROCESS cwd, where its Lstat either errors (and the entry is never
+// reused, which only costs walks) or hits an unrelated file of that name and
+// validates a chain that has moved. Both are invisible to the absolute-path
+// pin above, because every link there is absolute.
+func TestGatesPathResolveSeesARepointedRelativeHop(t *testing.T) {
+	dir := t.TempDir()
+	plain := filepath.Join(dir, "plain", "bin")
+	gatesBin := filepath.Join(dir, "state", "gates", "alpha", "bin")
+	for _, d := range []string{plain, gatesBin} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	q := filepath.Join(dir, "mid")
+	p := filepath.Join(dir, "tools")
+	if err := os.Symlink(filepath.Join("plain", "bin"), q); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink("mid", p); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", p)
+
+	if got := PathOutsideGates(""); got != p {
+		t.Fatalf("PathOutsideGates(\"\") = %q, want %q — a relative two-hop alias to a plain bin dir is handed on", got, p)
+	}
+	if err := os.Remove(q); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("state", "gates", "alpha", "bin"), q); err != nil {
+		t.Fatal(err)
+	}
+	if got := PathOutsideGates(""); got != "" {
+		t.Errorf("after the relative middle link %s was re-pointed at a gates bin dir under an unchanged $PATH, PathOutsideGates(\"\") still answered %q — a relative hop was recorded under a name that does not resolve back to it", q, got)
+	}
+}
+
+// The bound. gatesPathHops follows links to find what to stamp, so a symlink
+// CYCLE is a loop in product code on the path that forks every bounded child
+// — and a cycle is three syscalls to plant. gatesPathHopMax ends it.
+//
+// Two assertions, because a bound can be lost two ways. That the call RETURNS
+// at all, which is the bound removed outright and reads here as this test's
+// own timeout rather than as a diff; and that the recorded chain is no longer
+// than the bound, which is the bound LOOSENED — a walk that still terminates
+// while recording a million hops per cycled element and re-Lstatting every
+// one of them on each later call. The second is the mutant this pin was
+// checked against (2026-12-28), because the first cannot be run on a shared
+// box without spending its memory to watch it.
+//
+// The answer is the element's own name, because EvalSymlinks reports ELOOP
+// and resolveLinks keeps the original. That makes the element non-gates by
+// resolution, so the literal half of gatesSplitPath is what judges it — which
+// is the pre-existing behaviour and not something the hop walk changed.
+func TestGatesPathResolveTerminatesOnASymlinkCycle(t *testing.T) {
+	dir := t.TempDir()
+	p := filepath.Join(dir, "tools")
+	q := filepath.Join(dir, "mid")
+	if err := os.Symlink(q, p); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(p, q); err != nil {
+		t.Fatal(err)
+	}
+
+	done := make(chan string, 1)
+	go func() { done <- gatesPathResolve(p) }()
+	select {
+	case got := <-done:
+		if got != p {
+			t.Errorf("gatesPathResolve(%q) = %q over a p -> q -> p cycle, want the element's own name — EvalSymlinks reports ELOOP and resolveLinks keeps the original", p, got)
+		}
+	case <-time.After(30 * time.Second):
+		t.Fatalf("gatesPathResolve(%q) did not return within 30s over a p -> q -> p cycle — the hop walk has no bound, and it runs once per bounded child posse forks", p)
+	}
+
+	// 64 is a LITERAL and not gatesPathHopMax+1, which is the first way this
+	// assertion was written and the reason mutant 4 escaped it: comparing a
+	// bound to the constant that sets it moves the yardstick with the mutant,
+	// so a bound loosened to 1<<20 recorded 1<<20+1 hops and passed. It is
+	// loose on purpose — above Linux's own ELOOP limit of 40, which is what
+	// the bound is set from, and orders below any loosening worth catching.
+	// A bound deliberately raised past 64 reds here, which is the pin asking
+	// to be re-read rather than a false alarm.
+	gatesPathMu.RLock()
+	hops := len(gatesPathCache[p].hops)
+	gatesPathMu.RUnlock()
+	if hops > 64 {
+		t.Errorf("a p -> q -> p cycle recorded %d hops — every one of those is an os.Lstat on every later call for this element, and no chain past Linux's ELOOP limit of 40 resolves at all", hops)
+	}
+
+	// And again, now that the entry is cached: the validator re-Lstats the
+	// recorded hops and must not re-enter the walk looking for more of them.
+	done2 := make(chan string, 1)
+	go func() { done2 <- gatesPathResolve(p) }()
+	select {
+	case <-done2:
+	case <-time.After(30 * time.Second):
+		t.Fatalf("the second gatesPathResolve(%q) over a cycle did not return within 30s — validation of a recorded chain is looping", p)
 	}
 }
