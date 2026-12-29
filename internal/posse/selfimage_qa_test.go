@@ -50,10 +50,25 @@ func TestQASelfImageStampRefusesOnceTheInstallRenamesOverItsPath(t *testing.T) {
 }
 
 // No evidence is not a verdict: a stamp with no identity never refuses.
+//
+// THE GUARD IS A CONJUNCTION AND THE TABLE HAS TO DISCRIMINATE IT. Three rows
+// used to stand here and all three abstained for the Path half's reason —
+// {} and {Path: gone} have an empty Path, and {ID: "1:2"} is compared against
+// a path that holds nothing, so `now == s.ID` is "" == "" — which left
+// `s.ID == ""` undriven: narrowing the guard to `if s.Path == ""` stayed green
+// over the whole package (MEASURED 2026-12-29 at 7f8dddc6, ranger-base-7hnuw),
+// and under that mutant a stamp with no ID and a READABLE path refuses every
+// launch. The last row is that case. selfImage returns the two empty together
+// on every platform posse builds for, so nothing live reaches it today;
+// ImageStamp is exported and the abstain rule is this pin's whole subject.
 func TestQASelfImageStampAbstainsWithoutEvidence(t *testing.T) {
 	t.Parallel()
 	gone := filepath.Join(t.TempDir(), "never-there")
-	for _, s := range []ImageStamp{{}, {Path: gone}, {ID: "1:2"}} {
+	here := filepath.Join(t.TempDir(), "posse")
+	if err := os.WriteFile(here, []byte("there"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	for _, s := range []ImageStamp{{}, {Path: gone}, {ID: "1:2"}, {Path: here}} {
 		if why := s.Replaced("this cockpit"); why != "" {
 			t.Errorf("%+v refused without evidence: %q", s, why)
 		}

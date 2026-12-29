@@ -424,6 +424,15 @@ func TestQABoxCensusAbstentionIsNeverRenderedAsAnAllClear(t *testing.T) {
 // the two lines in the report states its own reach and neither claims the
 // other's — the per-instance one says the subject is box-wide and it read one
 // instance, this one says which processes it enumerated and how it keyed them.
+//
+// THE REACH HAS TWO ARMS AND THIS PIN HOLDS BOTH. It asserted the enumeration
+// and the loop arm only, so when ranger-base-21mxz grew the scope sentence a
+// second arm — the launcher record — the sentence that states the reader's
+// reach grew past the pin that is this file's doctrine about stating it:
+// deleting the launcher clause from boxScopeSentence outright stayed green
+// over the whole package (MEASURED 2026-12-29 at 7f8dddc6, ranger-base-7hnuw).
+// A reader told the census keys on /proc/<pid>/exe and a dispatch-watch.pid
+// would read a named cockpit as a thing the census inferred.
 func TestQABoxCensusEveryRenderingStatesItsOwnReach(t *testing.T) {
 	t.Parallel()
 	path, probe := theMeasuredBox(9999)
@@ -446,8 +455,17 @@ func TestQABoxCensusEveryRenderingStatesItsOwnReach(t *testing.T) {
 		if !strings.Contains(s, "never an argv match") {
 			t.Errorf("%s: the rendering does not say what it did NOT key on, which is the rule it is holding (AGENTS.md, \"Ending anything\"):\n%s", name, s)
 		}
+		if !strings.Contains(s, "state/launchers/<pid>.launcher") {
+			t.Errorf("%s: the rendering does not say what confirms the OTHER half of its reach — a launcher is a process that left that record, and a reader who is not told so reads a named cockpit as an inference:\n%s", name, s)
+		}
+		if !strings.Contains(s, "the kernel's start time") {
+			t.Errorf("%s: the rendering does not say what FENCES that record against pid reuse, which is the one thing that makes a record about a dead pid not a claim about a live one:\n%s", name, s)
+		}
 		if !strings.Contains(s, "ranger-base-is1qp") {
 			t.Errorf("%s: the rendering carries no bead id to chase:\n%s", name, s)
+		}
+		if !strings.Contains(s, "ranger-base-21mxz") {
+			t.Errorf("%s: the launcher arm of the reach carries no bead id to chase:\n%s", name, s)
 		}
 	}
 }
@@ -1840,6 +1858,105 @@ func TestQABoxCensusDoesNotCallABoxWithAStaleCockpitAndNoLoopAClearOne(t *testin
 		if !strings.Contains(s, want) {
 			t.Errorf("the rendering must carry %q even when there is no loop at all; got:\n%s", want, s)
 		}
+	}
+}
+
+// TestQABoxCensusDrivesEveryBranchOfTheNonLoopLauncherClause. The clause has
+// three arms — none stale, all stale, and some — and until this pin only the
+// all-stale one was driven by a fixture. Both surviving mutants change the
+// line an operator reads after an install (MEASURED 2026-12-29 at 7f8dddc6,
+// ranger-base-7hnuw):
+//
+//   - the none-stale arm rendering boxStaleLauncherWarning instead of "all
+//     already on the installed image" — a launcher that is ALREADY on the
+//     installed image told that a launch from it renders the old walls and
+//     that its pane needs restarting;
+//   - the mixed arm returning the bare list, dropping the count AND the
+//     warning — which is the silence direction, and the exact thing
+//     boxStaleLauncherWarning's head comment says must never happen ("what
+//     has to hold is that EVERY rendering of a stale launcher carries it").
+//
+// So each row asserts in both directions: what its arm must say, and what it
+// must never say. The mixed row is also the only fixture in this file where
+// OtherLaunchers and StaleOtherLaunchers differ, which is what holds the
+// latter's filter at all — its two other callers both count it over fixtures
+// where every non-loop launcher is already stale, so deleting the filter
+// outright stayed green, and the method has no shipped caller to notice
+// (boxOtherLauncherClause counts staleness itself). It is kept and pinned
+// rather than dropped for the reason the OtherLaunchers pin one test over
+// gives: BoxReading is exported, StaleLoops is its sibling, and an exported
+// method whose distinguishing behaviour nothing proves is a promise to a
+// future caller that is not kept.
+func TestQABoxCensusDrivesEveryBranchOfTheNonLoopLauncherClause(t *testing.T) {
+	t.Parallel()
+	const fresh, replaced = "14541392", "36016247"
+	for _, c := range []struct {
+		name        string
+		rows        []boxFixtureProc
+		stale       int
+		want, avoid []string
+	}{{
+		name: "none stale",
+		rows: []boxFixtureProc{
+			{pid: 2278704, ino: fresh, home: "/homes/ranger", launcher: boxCockpitRecord(2278704)},
+		},
+		want: []string{"2278704", "cockpit", "all already on the installed image"},
+		// The warning IS the stale rendering, and a launcher on the installed
+		// image is in none of the condition it describes.
+		avoid: []string{"STALE", "old walls", "restart", "guardrail 3",
+			"still on the image the rename replaced"},
+	}, {
+		name: "some stale",
+		rows: []boxFixtureProc{
+			{pid: 2278703, ino: replaced, home: "/homes/ranger", launcher: boxCockpitRecord(2278703)},
+			{pid: 2278704, ino: fresh, home: "/homes/sibling", launcher: boxCockpitRecord(2278704)},
+		},
+		stale: 1,
+		want: []string{
+			"2278703", "2278704",
+			"1 of them still on the image the rename replaced", // the count
+			"STALE, runs inode 54:" + replaced,                 // which one it is
+			"on the installed image",                           // and which one it is not
+			"old walls", "restart", "guardrail 3",              // the warning, whole
+		},
+		avoid: []string{"all already on the installed image"},
+	}, {
+		name: "all stale",
+		rows: []boxFixtureProc{
+			{pid: 2278703, ino: replaced, home: "/homes/ranger", launcher: boxCockpitRecord(2278703)},
+		},
+		stale: 1,
+		want:  []string{"2278703", "STALE", "old walls", "restart", "guardrail 3"},
+		// Every row already says STALE, so a count here is the per-row and
+		// per-clause duplication this arm's own comment declines to render.
+		avoid: []string{"all already on the installed image",
+			"still on the image the rename replaced"},
+	}} {
+		t.Run(c.name, func(t *testing.T) {
+			t.Parallel()
+			path, probe := boxFixture(fresh, c.rows, map[string]int{}, 9999)
+			r := readBoxLoops(path, probe)
+			if r.Err != nil {
+				t.Fatalf("the fixture answers everything: %v", r.Err)
+			}
+			if got := len(r.OtherLaunchers()); got != len(c.rows) {
+				t.Fatalf("CONTROL: every row here is a non-loop launcher; census confirmed %d of %d: %+v", got, len(c.rows), r.Procs)
+			}
+			if got := len(r.StaleOtherLaunchers()); got != c.stale {
+				t.Fatalf("StaleOtherLaunchers is the non-loop half of StaleLoops and nothing shipped reads it, so this count is the whole of what holds its filter: want %d, got %d", c.stale, got)
+			}
+			s := r.Sentence()
+			for _, want := range c.want {
+				if !strings.Contains(s, want) {
+					t.Errorf("the clause must carry %q; got:\n%s", want, s)
+				}
+			}
+			for _, avoid := range c.avoid {
+				if strings.Contains(s, avoid) {
+					t.Errorf("the clause carries %q, which this arm must never say; got:\n%s", avoid, s)
+				}
+			}
+		})
 	}
 }
 
