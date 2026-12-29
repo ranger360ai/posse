@@ -910,6 +910,22 @@ func runCockpit(a *posse.App, hb *posse.HerdrBackend, out io.Writer) error {
 	// be overwritten. It covers the displayOnly path below for free, where
 	// it is simply the place these lines always went.
 	defer c.notices.flush(os.Stderr)
+	// This process CAN LAUNCH, and nothing outside it could say so
+	// (ranger-base-21mxz, from ranger-base-olxbv item 2). The 'd' key calls
+	// c.disp.LaunchBead, so a cockpit renders a seat's walls from ITS OWN
+	// image — and `posse upgrade`'s box census confirmed a launcher only
+	// through `dispatch-watch.pid`, which no cockpit writes, so a cockpit
+	// left on a replaced inode was reported as "not a dispatch loop" in a
+	// clause that read as "renders no launch". The record is how that census
+	// can name it without keying on argv, which AGENTS.md forbids.
+	//
+	// HERE AND NOT IN newCockpit, for RouteProcessNotices' reason above: a
+	// pid record is PROCESS state, and a constructor every cmd/posse test
+	// calls would write one per test into whatever home the test built.
+	// After the notices are routed, so an unwritable state dir says so on
+	// this screen's own sink rather than onto the frame being drawn.
+	unregisterLauncher := posse.RegisterLauncher(a, posse.LauncherKindCockpit)
+	defer unregisterLauncher()
 	fd := int(os.Stdin.Fd())
 	if !term.IsTerminal(fd) {
 		return c.displayOnly()

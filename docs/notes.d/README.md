@@ -12,6 +12,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-olxbv](ranger-base-olxbv.md) — A cockpit refuses `d` once an install has renamed over its binary (ranger-base-olxbv) — 2026-12-29
 - [ranger-base-bvyr6](ranger-base-bvyr6.md) — The host in a remote is not always a hostname (ranger-base-bvyr6) — 2026-12-29
 - [ranger-base-9m7e2](ranger-base-9m7e2.md) — A relative hop was joined lexically, so the recorded hop named another file (ranger-base-9m7e2) — 2026-12-29
+- [ranger-base-21mxz](ranger-base-21mxz.md) — A cockpit launches, so the box census had to be able to see one (ranger-base-21mxz) — 2026-12-29
 - [ranger-base-1jj1g](ranger-base-1jj1g.md) — The aliased-make pin aliased the xcrun shim, not make — 2026-12-29
 - [ranger-base-0w5bl](ranger-base-0w5bl.md) — ranger-base-0w5bl — the landed check's `--output-sync` is a make 4 option, and macOS ships 3.81 — 2026-12-29
 - [ranger-base-z54g4](ranger-base-z54g4.md) — Witnesses for two render refusals' non-link arms (ranger-base-z54g4) — 2026-12-28

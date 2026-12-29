@@ -31,6 +31,32 @@ package posse
 // sees loops nobody declared, and it cannot see an instance that is not
 // running one.
 //
+// WIDENED TO LAUNCHERS (ranger-base-21mxz, from ranger-base-olxbv item 2;
+// ADR 0092 D8 amendment 2). The hazard a rename leaves behind is a LAUNCH on
+// the old image, and a dispatch loop was only the launcher this census could
+// already see. `posse cockpit` holds an in-process Dispatcher and launches a
+// seat on a 'd' keypress (cmd/posse/cockpit.go), is no dispatch loop, and so
+// was named in the clause whose header read "render no launch". MEASURED
+// 2026-12-29: pid 2278703, a cockpit started 2026-12-27 08:17:18 on a DELETED
+// inode two installs behind, which this census read and said nothing
+// actionable about. So the coined set now has a second record arm:
+//
+//	a launcher on this binary = a process whose image came from the path
+//	being replaced, and which EITHER is its own RHQ_HOME's recorded
+//	dispatch loop OR left `state/launchers/<pid>.launcher` in that home
+//	naming itself, fenced on the kernel's start time for that pid.
+//
+// The arm is a RECORD for the same reason the first one is, and launcherpid.go
+// argues it at length: a process's ability to launch is a fact inside that
+// process, no reader outside it can see one, and argv — the one key that
+// would work without a record — is forbidden here by AGENTS.md ("Ending
+// anything") and by D8 itself, with `posse cockpit` as the easiest argv in
+// the tree to match and therefore the trap. The two kinds are reported in
+// separate clauses, never merged: a loop is confirmed by a per-home invariant
+// another process keeps, and its restart is the coordinator's; a cockpit is
+// confirmed by a note it wrote about itself, and its restart is its pane
+// owner's.
+//
 // THE KEY IS THE EXE LINK, NEVER ARGV. Candidacy is `/proc/<pid>/exe`
 // resolving to the target path — the kernel's own statement about which image
 // a process runs, which survives the rename and says so (readlink appends
@@ -127,11 +153,33 @@ type BoxProc struct {
 	Image string // dev:ino of the image it runs, from /proc/<pid>/exe
 	Home  string // the RHQ_HOME it declares; "" when the reader could not say
 	Loop  bool   // this pid IS its home's recorded dispatch loop
-	// Why is the reason Loop is false, for the one line that names it. A
+	// Launcher is the OTHER way a candidate renders a launch: it left a
+	// launcher record in its own home naming itself, fenced on the kernel's
+	// start time for that pid (launcherpid.go, ranger-base-21mxz). A
+	// `posse cockpit` is the live member — it holds an in-process
+	// Dispatcher and launches on a keypress — and before this field the
+	// census classed it "not a dispatch loop", which is true and was read as
+	// "renders no launch", which is false.
+	//
+	// Never both: a pid its home records as the loop is a Loop, and the
+	// record arm is not asked. Launches() is the union and is the subject.
+	Launcher bool
+	// Kind is what a launcher record says the process is, from
+	// launcherpid.go's closed vocabulary — "" for a Loop, which needs no
+	// word, and for a record whose kind this binary does not know.
+	Kind string
+	// Why is the reason Launches is false, for the one line that names it. A
 	// candidate that could not be attributed is NAMED and never dropped:
 	// silent under-reporting is the hole this reader exists to close.
 	Why string
 }
+
+// Launches is the subject of the reading: this process can render a seat's
+// walls, by either route. ADR 0092 D8 coined the loop half; D8 amendment 2
+// (ranger-base-21mxz) widened it to this one, because the hazard a rename
+// leaves behind is a LAUNCH on the old image and a dispatch loop was only the
+// launcher the census could already see.
+func (p BoxProc) Launches() bool { return p.Loop || p.Launcher }
 
 // Stale is the condition, against what the path holds now: this process runs
 // an image that is no longer the one at the path it came from.
@@ -199,15 +247,65 @@ func (r BoxReading) StaleLoops() []BoxProc {
 	return out
 }
 
-// Unattributed are the candidates that are not loops: a process running the
-// same image whose instance's record names someone else, or whose instance
-// the reader could not name. They are reported as a count and their pids,
-// because naming them is honest and dropping them would be the failure this
-// reader exists to prevent — but briefly, because they render no launch.
+// Launchers are every candidate that can render a launch — the loops plus
+// the processes that left a launcher record. This is the subject of D8
+// amendment 2 and the superset Loops() is one half of.
+func (r BoxReading) Launchers() []BoxProc {
+	var out []BoxProc
+	for _, p := range r.Procs {
+		if p.Launches() {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// OtherLaunchers are the launchers that are NOT dispatch loops, which is the
+// clause the census grew for ranger-base-21mxz. They are rendered separately
+// rather than counted in with the loops because the two are different
+// evidence about different processes: a loop is confirmed by the invariant
+// watchpid.go keeps and is the thing D6's restart is about, and one of these
+// is confirmed by a record a process wrote about itself and is restarted by
+// whoever owns its pane. Merging them would make every pinned sentence in
+// this file say "dispatch loop" over a cockpit.
+func (r BoxReading) OtherLaunchers() []BoxProc {
+	var out []BoxProc
+	for _, p := range r.Procs {
+		if p.Launcher && !p.Loop {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// StaleOtherLaunchers are the non-loop launchers a rename left behind: the
+// ones a keypress would launch a seat through, on the old walls.
+func (r BoxReading) StaleOtherLaunchers() []BoxProc {
+	var out []BoxProc
+	for _, p := range r.OtherLaunchers() {
+		if p.Stale(r.OnDisk) {
+			out = append(out, p)
+		}
+	}
+	return out
+}
+
+// Unattributed are the candidates that launch nothing this reader can see: a
+// process running the same image whose instance's record names someone else,
+// or whose instance the reader could not name. They are reported as a count
+// and their pids, because naming them is honest and dropping them would be
+// the failure this reader exists to prevent — but briefly, because nothing
+// says they render a launch.
+//
+// "NOTHING SAYS THEY LAUNCH" AND NOT "THEY RENDER NO LAUNCH", which is the
+// correction ranger-base-21mxz made to this clause. The stronger sentence was
+// what let a stale cockpit sit here for two days: it is a negative claim
+// about a process the census knows almost nothing about, and the census's own
+// doctrine is that an unknown is not a no (ADR 0013).
 func (r BoxReading) Unattributed() []BoxProc {
 	var out []BoxProc
 	for _, p := range r.Procs {
-		if !p.Loop {
+		if !p.Launches() {
 			out = append(out, p)
 		}
 	}
@@ -233,21 +331,64 @@ type boxProbe struct {
 	// never confirms a loop (boxloops_linux.go says why that distinction is
 	// not the argv matching AGENTS.md forbids).
 	CommOf func(pid int) (string, bool)
-	Self   int // the reading process, which is skipped — see readBoxLoops
+	// LauncherOf is the other record arm (launcherpid.go,
+	// ranger-base-21mxz): the launcher record a pid of this home left about
+	// itself. Same direction as RecPid — a path derived from a pid /proc
+	// already produced — so it needs no homes root either.
+	LauncherOf func(home string, pid int) (LauncherPid, bool)
+	// StartOf is the kernel's start time for a pid, which fences a launcher
+	// record against pid reuse. It is a probe field and the comparison sits
+	// in readBoxLoops rather than in the live reader, for the reason
+	// boxHomeIsWellFormed is checked twice: the filter is the portable
+	// chokepoint every probe and every future platform goes through, so a
+	// fence written here holds for a reader written after this file.
+	StartOf func(pid int) (string, bool)
+	Self    int // the reading process, which is skipped — see readBoxLoops
 }
 
 // liveBoxProbe is the real one.
 func liveBoxProbe() boxProbe {
 	return boxProbe{
-		Pids:   boxPids,
-		ExeOf:  procExe,
-		HomeOf: boxHomeOf,
-		RecPid: boxRecordedLoopPid,
-		Ident:  fileIdentity,
-		Owned:  boxPidOwned,
-		CommOf: boxCommOf,
-		Self:   os.Getpid(),
+		Pids:       boxPids,
+		ExeOf:      procExe,
+		HomeOf:     boxHomeOf,
+		RecPid:     boxRecordedLoopPid,
+		Ident:      fileIdentity,
+		Owned:      boxPidOwned,
+		CommOf:     boxCommOf,
+		LauncherOf: boxLauncherRecord,
+		StartOf:    boxProcStart,
+		Self:       os.Getpid(),
 	}
+}
+
+// boxLauncherRecord is the launcher record a pid of this instance left about
+// itself — the second record arm's right-hand side, and the only other thing
+// this reader asks of another instance's state dir.
+//
+// The non-regular-file fence lives in ReadLauncherPid, in the same words
+// boxRecordedLoopPid uses and for the same ranger-base-cwboz (b) reason: this
+// path is named by another process and an open(2) of a FIFO there would hang
+// `posse upgrade` after its swap.
+func boxLauncherRecord(home string, pid int) (LauncherPid, bool) {
+	rec, ok := ReadLauncherPid(launcherPidPathIn(home, pid))
+	if !ok {
+		return LauncherPid{}, false
+	}
+	return *rec, true
+}
+
+// boxProcStart is the kernel's start time for a pid, through the one spelling
+// this package already fences pid reuse with (procstart_linux.go,
+// runtimesession.go) — so the census and that fence cannot grow two readings
+// of the same fact, which is TestQABoxCensusReadsAnImageThroughTheSame...'s
+// rule applied to the second fact this census needs.
+func boxProcStart(pid int) (string, bool) {
+	s, err := procStartOf(pid)
+	if err != nil || s == "" {
+		return "", false
+	}
+	return s, true
 }
 
 // boxRecordedLoopPid is the pid an instance's own record names as its
@@ -471,12 +612,24 @@ func readBoxLoops(path string, p boxProbe) BoxReading {
 			proc.Home = declaredHome
 			recPid, ok := p.RecPid(declaredHome)
 			switch {
-			case !ok:
-				proc.Why = "that instance has no readable state/dispatch-watch.pid, so nothing says it is the loop"
-			case recPid == pid:
+			case recPid == pid && ok:
 				proc.Loop = true
 			default:
-				proc.Why = fmt.Sprintf("that instance's dispatch-watch.pid names pid %d, not this one", recPid)
+				// THE LOOP RECORD IS ASKED FIRST AND THE LAUNCHER RECORD
+				// SECOND, never both (ranger-base-21mxz). A loop is the
+				// stronger reading — a per-home invariant another process
+				// keeps about this one — and it is the subject of D6's
+				// restart, so a pid that is its home's loop is reported as
+				// one whatever else it wrote about itself.
+				kind, why := boxLauncherOf(p, declaredHome, pid)
+				switch {
+				case why == "":
+					proc.Launcher, proc.Kind = true, kind
+				case !ok:
+					proc.Why = "that instance has no readable state/dispatch-watch.pid, so nothing says it is the loop, and " + why
+				default:
+					proc.Why = fmt.Sprintf("that instance's dispatch-watch.pid names pid %d, not this one, and %s", recPid, why)
+				}
 			}
 		}
 		r.Procs = append(r.Procs, proc)
@@ -491,6 +644,67 @@ func readBoxLoops(path string, p boxProbe) BoxReading {
 	}
 	return r
 }
+
+// boxLauncherOf asks the second record arm about one candidate: did this pid
+// leave a launcher record in the home it declares, and does that record
+// survive the fence? It answers the KIND and an empty reason on a
+// confirmation, or "" and the reason it is not one — the reason going on
+// BoxProc.Why, which is the reader's own sentence and never text from the
+// record (boxOtherList's rule).
+//
+// THE FENCE IS THE KERNEL'S START TIME FOR THE PID, and it is the whole of
+// what makes a pidfile usable here (launcherpid.go says why at length). A
+// cockpit killed with its pane leaves its record behind; the pid is then
+// recyclable, and the pid NUMBER alone would confirm a stranger as a
+// launcher. So: the record must name this pid, carry a start time, and that
+// start time must be the one the kernel reports for the pid now.
+//
+// EVERY REFUSAL IS A WITHHELD CONFIRMATION AND NEVER A DROPPED PROCESS. The
+// candidate is on r.Procs either way; what a failed fence costs is the word
+// "launcher" on its row, and the row then carries this function's reason. The
+// census cannot be made SILENT about a process through this arm, which is the
+// property the whole file is written to keep.
+func boxLauncherOf(p boxProbe, home string, pid int) (kind, why string) {
+	if p.LauncherOf == nil {
+		return "", "no launcher record reader on this platform"
+	}
+	rec, ok := p.LauncherOf(home, pid)
+	if !ok {
+		return "", "it left no readable launcher record there either (state/launchers/<pid>.launcher)"
+	}
+	if rec.Pid != pid {
+		// Only reachable through a record that names a pid other than the one
+		// its own filename does — a hand-edited or half-written file. The
+		// pid is the reader's, never the record's.
+		return "", "the launcher record at its own pid's path names a different pid"
+	}
+	if rec.Start == "" {
+		return "", "its launcher record carries no kernel start time, so it cannot be told from one a dead process of the same pid left behind"
+	}
+	if p.StartOf == nil {
+		return "", "this reader cannot read a process's kernel start time, so a launcher record cannot be fenced against pid reuse"
+	}
+	start, ok := p.StartOf(pid)
+	if !ok {
+		return "", "this reader could not read the kernel's start time for it, so its launcher record cannot be fenced against pid reuse"
+	}
+	if start != rec.Start {
+		return "", "its home holds a launcher record for this pid NUMBER from a process that started at another time — a record a dead launcher left behind, fenced out"
+	}
+	if !LauncherKindIsKnown(rec.Kind) {
+		// Confirmed, and the word comes from this reader. A newer posse's
+		// cockpit is still a launcher; refusing the record over a kind this
+		// binary has not heard of would go silent about exactly the process a
+		// mixed-image box has — which is this bead's own hole.
+		return boxUnknownKind, ""
+	}
+	return rec.Kind, ""
+}
+
+// boxUnknownKind is what a record of a kind this binary does not know renders
+// as. It is the reader's phrase: nothing of the record's own text reaches a
+// line, for ranger-base-fugew F1's reason.
+const boxUnknownKind = "a launcher kind this posse does not know"
 
 // boxRefusalWorthReporting decides whether a pid we were refused counts
 // against the reading's completeness.
@@ -546,7 +760,8 @@ const boxCommLen = 15
 func boxScopeSentence(path string) string {
 	return "scope: every process on this box whose /proc/<pid>/exe names " + AbbrevHome(path) +
 		" — the kernel's statement about which image a process runs, never an argv match, " +
-		"and a dispatch loop is one whose own instance's state/dispatch-watch.pid names it (ranger-base-is1qp)"
+		"and a dispatch loop is one whose own instance's state/dispatch-watch.pid names it (ranger-base-is1qp); " +
+		"any OTHER launcher is one that left state/launchers/<pid>.launcher in the home it declares, fenced on the kernel's start time for that pid (ranger-base-21mxz)"
 }
 
 // Sentence is the rendering the upgrade verb prints: the box-wide companion
@@ -556,6 +771,10 @@ func (r BoxReading) Sentence() string {
 		return fmt.Sprintf("dispatch (box): not read — %v. So the only loop reading in this report is the per-instance one above, and ADR 0092 D6's \"restart the dispatch loops\" still reaches instances nothing here looked at (ranger-base-is1qp).", r.Err)
 	}
 	loops, stale := r.Loops(), r.StaleLoops()
+	// The non-loop launchers are read HERE and not only in their own clause,
+	// because one branch below makes a claim about the whole box that their
+	// existence falsifies (ranger-base-21mxz).
+	others := r.OtherLaunchers()
 	var b strings.Builder
 	b.WriteString("dispatch (box): ")
 	switch {
@@ -565,6 +784,14 @@ func (r BoxReading) Sentence() string {
 		// the thing an operator would act on (ranger-base-rph5z).
 		b.WriteString(fmt.Sprintf("no dispatch loop runs %s among the processes this reader COULD read, and %s of this account it could NOT read may hold one — so this is UNKNOWN and not a clear box",
 			AbbrevHome(r.Path), boxCount(r.Unreadable, "process", "processes")))
+	case len(loops) == 0 && len(others) > 0:
+		// THE CLAUSE BELOW WOULD BE FALSE HERE (ranger-base-21mxz). "nothing
+		// it renders either" is a claim about LAUNCHES, and a cockpit on this
+		// binary renders one on a keypress while being no dispatch loop at
+		// all — which is the exact live arrangement ranger-base-olxbv found
+		// and the one this reading was silent about.
+		b.WriteString("no dispatch loop on this box runs " + AbbrevHome(r.Path) +
+			", so a rename of it left no loop behind — but launches are not only a loop's, and the clause after this one names what else can render one")
 	case len(loops) == 0:
 		b.WriteString("no dispatch loop on this box runs " + AbbrevHome(r.Path) +
 			" — nothing a rename of it left behind, and nothing it renders either")
@@ -586,14 +813,103 @@ func (r BoxReading) Sentence() string {
 				boxCount(r.Unreadable, "process", "processes")))
 		}
 	}
+	if len(others) > 0 {
+		b.WriteString(". " + boxOtherLauncherClause(others, r.OnDisk))
+	}
 	if other := r.Unattributed(); len(other) > 0 {
-		b.WriteString(fmt.Sprintf(". %s on this binary %s: %s",
+		// "NOTHING SAYS THEY LAUNCH", not "they render no launch", which is
+		// what this clause used to say and is what let a stale cockpit sit in
+		// it for two days (ranger-base-21mxz). These are processes the census
+		// knows almost nothing about; the strong negative was a claim it had
+		// no evidence for.
+		b.WriteString(fmt.Sprintf(". %s on this binary %s and left no launcher record either, so nothing here says %s a launch: %s",
 			boxCount(len(other), "other process", "other processes"),
 			plural(len(other), "is not a dispatch loop", "are not dispatch loops"),
+			plural(len(other), "it renders", "they render"),
 			boxOtherList(other)))
 	}
 	b.WriteString(". " + boxScopeSentence(r.Path))
 	return b.String()
+}
+
+// boxOtherLauncherClause names the launchers that are not dispatch loops —
+// the clause ranger-base-21mxz added, and the one an operator acts on when
+// the loop half of the line is already clean.
+//
+// IT CARRIES THE SAME WARNING AND THE SAME REFUSAL as the stale-loop branch,
+// because a stale cockpit is in exactly the condition a stale loop is: a
+// launch through it renders the walls of an image the rename replaced. What
+// differs is WHOSE restart it is. A dispatch loop is the coordinator's or the
+// operator's (ADR 0092 D6); a cockpit is a pane, and the pane's owner is
+// whoever opened it — so the clause says "restart the pane" and this census
+// still touches nothing, which is guardrail 3 and D8's "a reader, and nothing
+// else".
+//
+// PER-PROCESS STATE IS ALWAYS ON HERE, unlike boxProcList's loops. The loop
+// branches already said the state of all of them before listing, so repeating
+// it per row was noise; this clause has no such preamble, and there is at
+// most a handful of rows.
+func boxOtherLauncherClause(ps []BoxProc, onDisk string) string {
+	var stale int
+	for _, p := range ps {
+		if p.Stale(onDisk) {
+			stale++
+		}
+	}
+	s := fmt.Sprintf("%s on this binary %s a dispatch loop and %s a launch of its own: %s",
+		boxCount(len(ps), "other launcher", "other launchers"),
+		plural(len(ps), "is not", "are not"),
+		plural(len(ps), "renders", "render"),
+		boxLauncherList(ps, onDisk))
+	switch {
+	case stale == 0:
+		return s + " — all already on the installed image"
+	case stale == len(ps):
+		// Every row already says STALE, so repeating the count here would be
+		// the per-row/per-clause duplication boxProcList's perProcState flag
+		// exists to avoid, one clause over. The warning is what is left.
+		return s + boxStaleLauncherWarning(stale)
+	default:
+		return s + fmt.Sprintf(" — %d of them still on the image the rename replaced", stale) + boxStaleLauncherWarning(stale)
+	}
+}
+
+// boxStaleLauncherWarning is the half of the clause that is the same however
+// many of them are stale: what a launch through one renders, and whose
+// restart it is. One function because what has to hold is that EVERY
+// rendering of a stale launcher carries it, and two branches assemble the
+// clause.
+func boxStaleLauncherWarning(stale int) string {
+	return fmt.Sprintf(" — a launch from %s renders the old walls until %s restarted, and restarting a live one is its pane's owner's (ADR 0092 D6, guardrail 3)",
+		plural(stale, "it", "them"), plural(stale, "it is", "they are"))
+}
+
+// boxLauncherList names each non-loop launcher by its instance, pid, kind and
+// image state. The kind is the only new word on the row and it comes from
+// `BoxProc.Kind`, which boxLauncherOf fills from a CLOSED vocabulary or
+// replaces with the reader's own phrase — so no text out of a peer's state
+// file reaches this line, which is boxOtherList's rule and ranger-base-fugew
+// F1's. The home still goes through boxRenderHome, the one quoted route.
+func boxLauncherList(ps []BoxProc, onDisk string) string {
+	parts := make([]string, 0, len(ps))
+	for _, p := range ps {
+		where := "an instance this reader could not name"
+		if p.Home != "" {
+			where = boxRenderHome(p.Home)
+		}
+		kind := p.Kind
+		if kind == "" {
+			kind = boxUnknownKind
+		}
+		row := fmt.Sprintf("%s pid %d (%s)", where, p.Pid, kind)
+		if p.Stale(onDisk) {
+			row += " STALE, runs inode " + p.Image
+		} else {
+			row += " on the installed image"
+		}
+		parts = append(parts, row)
+	}
+	return boxJoinRows(parts)
 }
 
 // boxRefusedNote is the one phrase that must appear whenever a reading did
@@ -655,9 +971,22 @@ func boxProcList(ps []BoxProc, onDisk string, perProcState bool) string {
 // 512 bytes or 2.6KB depending on what the peers declared. The budget is
 // bytes, and the rows are whole — a row cut in half would be a path a reader
 // could mistake for a shorter one.
+//
+// A THIRD LIST MOVED THE LINE'S CEILING (ranger-base-21mxz), and it is said
+// here because "the budget is spent once per list" is the sentence that makes
+// adding a list cost nothing to write and something to read. The non-loop
+// launchers are a list of their own, reachable by a peer for the cost of a
+// fork plus a launcher record for its own pid. MEASURED 2026-12-29 through
+// the package's fixture seam, 64 peers each declaring a 256-byte home this
+// fence admits: 908 bytes through the loop list, 1190 through the launcher
+// list, 1197 through the unattributed one, and 2115 with all three full —
+// the line's worst case, against 1435 when there were two. The constant is
+// unchanged: 512 is still three times the longest list this box renders, and
+// what grew is how many lists a reading can carry.
 const boxRowsMaxBytes = 512
 
-// boxJoinRows is the one join both per-process lists use, and the clause it
+// boxJoinRows is the one join every per-process list uses — the loops, the
+// other launchers and the unattributed — and the clause it
 // appends when it drops rows says HOW MANY it dropped. Nothing about the
 // count is lost that way: every branch that renders a list prints the total
 // ahead of it (boxCount), so what truncation costs is which rows, never how

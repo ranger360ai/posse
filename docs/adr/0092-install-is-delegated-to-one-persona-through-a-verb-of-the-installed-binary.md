@@ -658,6 +658,106 @@ what remains: ranger-base-cwboz's other three items and ranger-base-fugew's
 two are closed, so the residual is the planted RECORD and no longer also the
 text such a plant could render.
 
+*D8 amendment 2: the subject is every LAUNCHER on this binary, not only the
+dispatch loops* (ranger-base-21mxz, deciding item 2 of ranger-base-olxbv's
+fix). D8 coined its set from the file D3.5 renames and keyed membership on one
+record, `dispatch-watch.pid`. That key is exactly right for a dispatch loop and
+it was the whole of the set, so a `posse cockpit` — which builds a
+`posse.NewDispatcher` in its own process and calls `LaunchBead` on a 'd'
+keypress (`cmd/posse/cockpit.go`) — was classed "not a dispatch loop" and
+rendered in the clause whose own header said those processes render no launch.
+MEASURED 2026-12-29 by hoover from a seat, during the re-verify of this verb's
+own install: pid 2278703, `posse cockpit`, started 2026-12-27 08:17:18, running
+a DELETED inode (36016247, 19152235 bytes) that is neither the installed binary
+nor `posse.prev` — two installs behind, so it lacks every wall fix since,
+including the Dec 27-28 carve-out and deny-leaf fixes. `kill -0` answered EPERM,
+so it was alive. The verb read that process, said it was not a dispatch loop,
+and printed nothing an operator would act on.
+
+The hazard D8 is about is a LAUNCH on the old image, and a dispatch loop was
+only the launcher the census could already see. So the coined set gains a
+second record arm:
+
+> **a launcher on this binary** = a process whose image came from the path
+> being replaced, and which EITHER is its own `RHQ_HOME`'s recorded dispatch
+> loop OR left `state/launchers/<pid>.launcher` in that home naming itself,
+> fenced on the kernel's start time for that pid.
+
+*Why a record, and what is refused.* An ARGV key is forbidden here by D8 itself
+and by AGENTS.md ("Ending anything"), and `posse cockpit` is the easiest argv in
+the tree to match, which makes it the trap and not the shortcut; `comm` is the
+same key one field over, and D8 admits it for exactly one decision — whether a
+refusal is worth reporting — and never to confirm anything. "Holds a Dispatcher"
+is a fact INSIDE a process and no reader outside it can see one. What is left is
+for the process to say so, in the one direction D8 already established: the pid
+comes from `/proc`, and the census stats the ONE path that pid's declared home
+would hold, so the second arm needs no homes root either and nothing enumerates
+that directory.
+
+*The record answers identity and never liveness,* which is what makes a pidfile
+usable here at all. A pidfile conflates the two and its truth decays on every
+exit path nobody wrote; the field's answer is to derive liveness from state the
+kernel ties to the process (`flock`'s release IS death) and to check identity
+separately (liveness-and-identity, ADR 0011 §1). The census already has
+liveness from the kernel — `/proc/<pid>` is there, never `kill -0`, for D8's
+own reason — so this file is asked the identity half alone. The identity is NOT
+the pid number: a cockpit killed with its pane leaves its record, the pid is
+then recyclable, and the number alone would confirm a stranger. The record
+carries `/proc/<pid>/stat` field 22 verbatim, through the one spelling this
+package already fences pid reuse with (`procStartOf`, runtimesession.go), and
+the census compares it at the portable chokepoint rather than in the platform
+reader, for the reason `boxHomeIsWellFormed` is checked twice.
+
+*A failed fence withholds a confirmation and never drops a process.* The
+candidate stays on the reading carrying the reader's own reason, which is where
+such a process sits today — so this arm cannot make the census silent about
+anything, which is the property the whole reading is built to keep. There is no
+pruner, deliberately: a leftover record is inert under the fence and is ~80
+bytes, and deleting a shared record needs proof of death at delete time plus a
+grace period for in-flight actors (safe-reclamation, ADR 0011 §2) — machinery
+whose only payment here would be disk.
+
+*One file per pid, not one per home,* which is the difference from
+`dispatch-watch.pid`. That record is one per `RHQ_HOME` because the invariant it
+keeps is "at most one loop dispatching this queue". Nothing says there is at
+most one cockpit — it is a popup an operator can open twice — and a single file
+would have the second overwrite the first, leaving a live launcher unnamed,
+which is this amendment's own hole one layer in.
+
+*The two kinds are reported in separate clauses and never merged.* A loop is
+confirmed by an invariant another process keeps about it and its restart is the
+coordinator's or the operator's (D6); one of these is confirmed by a note a
+process wrote about itself and its restart is its pane owner's. Merging them
+would make every sentence in the reading say "dispatch loop" over a cockpit.
+Both clauses carry D6's refusal: this is still a reader, and it restarts,
+signals and touches nothing. The `kind` field travels the same route `RHQ_HOME`
+does and gets the same treatment — a CLOSED vocabulary rather than a byte set,
+because there is one word rather than an open path grammar, and a kind this
+binary does not know still CONFIRMS the launcher (a newer posse's cockpit is
+still a launcher) while rendering as the reader's own phrase with no text out of
+the record in it.
+
+*What this amendment costs the branch that read best.* "No dispatch loop on this
+box runs `<path>` — nothing a rename of it left behind, and nothing it renders
+either" was a claim about LAUNCHES, and a cockpit falsifies it while being no
+dispatch loop at all. That is the live arrangement above read through the one
+branch where the sentence is worst, because the loop half is a clean all-clear.
+It now says a rename left no LOOP behind and points at the clause that names
+what else can render one.
+
+*Residual, replacing the one above.* The planted-record residual widens by one
+spelling: a same-uid process can plant a well-formed home holding a regular
+launcher record that names its own pid and carries its own real start time, and
+so present itself as a stale launcher. It is the same read-only nuisance and
+the same uid boundary doing the work, and it is now a nuisance the fence cannot
+narrow at all — a process CAN truthfully say what its start time is. Stated
+rather than fenced, for D8's reason. The line's byte ceiling also moved, because
+`boxRowsMaxBytes` is spent once per list and there are three lists now: MEASURED
+2026-12-29 through the package's fixture seam, 64 peers each declaring a
+256-byte home the fence admits render 2115 bytes with all three clauses full,
+against 1435 over two. The constant is unchanged; what grew is how many lists a
+reading can carry, and the pin asserts the sum.
+
 **D9 — The install's second half belongs to each owning home, and the hook
 line names its home and says so; it is not widened** (ranger-base-2hjnr, the
 hook-wall sibling of D8). D4 amendment 1 gave the verb one duty to the hook
