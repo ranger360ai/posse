@@ -399,7 +399,15 @@ func TestQAMakefileRunsEverySuiteArm(t *testing.T) {
 
 	// arm 1 is `./...` — the whole tree in the default build — and the two
 	// tagged arms name the one package that has arms.
-	if !strings.Contains(joined, "test -timeout 25m ./...") {
+	//
+	// The `-count=1` is part of the spelling because it is load-bearing here
+	// and not a cache preference: without it cmd/go stores and re-reads
+	// internal/posse's 2.95 GB testlog, and the `go test` driver held
+	// 8,900 MB of anonymous heap against 58 MB with it (ranger-base-vqcsv,
+	// MEASURED 2026-12-28/29). suitecount_qa_test.go holds the flag on every
+	// queued line in this file by derivation; this literal holds it on the
+	// one line six other pins read by its bytes.
+	if !strings.Contains(joined, "test -timeout 25m -count=1 ./...") {
 		t.Errorf("`make test`'s recipe no longer runs the default build over ./...:\n%s", joined)
 	}
 	for a := 2; a <= 3; a++ {

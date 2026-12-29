@@ -129,6 +129,10 @@ DISK_FLOOR_MB=${DISK_FLOOR_MB:-5120}
 # picked: see the block above `free_inodes`.
 DISK_FLOOR_INODES=${DISK_FLOOR_INODES:-65536}
 
+# The floor below which the MEM line becomes a warning. MEASURED, not picked:
+# see the block above `mem_preflight`.
+MEM_FLOOR_MB=${MEM_FLOOR_MB:-4096}
+
 warn() { printf 'test-times: %s\n' "$*" >&2; }
 
 # to_seconds <go duration> — "25m" -> 1500. Only the forms a -timeout carries.
@@ -398,6 +402,95 @@ disk_preflight() {
   warn "  Running anyway. What to clear on a shared box is the operator's call, not this"
   warn "  script's: \`go clean -cache\` slows every concurrent session and deleting from"
   warn "  \$TMPDIR can take a live test's TempDir out from under it."
+  return 0
+}
+
+# ------------------------------------------------------------------ the memory
+#
+# THE THIRD THING A RUN RUNS OUT OF, and until ranger-base-vqcsv this script had
+# no column for it at all. The DISK lines above exist because a full filesystem
+# is reported as ~80 unrelated test failures; a full BOX is reported as nothing
+# — the kernel or the runtime reaps something, the suite that caused it finishes
+# green, and whoever reads the box next finds a seat missing and no line anywhere
+# saying why.
+#
+# MEASURED 2026-12-28/29, this box (linux 7.2.15, 16 cores, 27.2 GiB): two full
+# suites at once left 208 MB and 1,601 MB available in two readings, and Claude
+# Code reaped a background process for memory pressure three times in one day.
+# Both suites were correctly queued — the slot lock was working — because the
+# cost was one process each: the `go test` driver holding a parse of
+# internal/posse's 2.95 GB testlog, 8,726,572 kB of it RssAnon. `-count=1` on
+# the suite lines took one suite's peak from 8,926-11,373 MB to 2,095 MB (the
+# Makefile's own block has the table), so the queue's two slots fit this box
+# again.
+#
+# THE FLOOR IS 4096 MB, and it is that number because of the line above and not
+# a round guess: one full suite peaked at 2,095 MB here, the queue hands out two
+# slots, so a box with less than ~4.2 GB to spare cannot hold the suites it has
+# already said yes to. Below the floor, THIS run is the one that may be reaped,
+# or may be what reaps a sibling.
+#
+# IT IS A WARNING AND NEVER A FAILURE, for the disk floor's reason and not a
+# weaker one: a floor is a claim about a box, and a red belonging to the box is
+# the class this script exists to prevent rather than to introduce. It also
+# never kills anything — what to stop on a shared box is the operator's call,
+# exactly as it is for the bytes.
+#
+# LINUX ONLY, SAID OUT LOUD. MemAvailable is the kernel's own estimate of what
+# can be had without swapping, and it is the one number here worth a floor.
+# darwin, where this script also runs, has no equivalent this file can take
+# honestly — free + inactive + purgeable out of `vm_stat` is a derivation
+# nobody here has measured against a real reaping — and a number that is wrong
+# reads exactly like a number that is right, which `free_inodes` already says
+# is worse than no line at all. So the reading is skipped there, in words.
+
+# Where the reading comes from. A SEAM, not a configuration knob: without it
+# the no-reading arm below is unreachable on any box that has the file, which
+# is every box this script runs on except the one it was written for — so the
+# darwin sentence would ship untested by construction, and so would "a
+# malformed line yields nothing rather than a wrong number", which is the whole
+# claim of the awk guard. --self-test drives all three paths through it.
+MEM_MEMINFO=${MEM_MEMINFO:-/proc/meminfo}
+
+# mem_mb <MemTotal|MemAvailable> — that field of $MEM_MEMINFO in MB, or empty
+# where there is no such file. The units column is kB on every kernel that has
+# this file; a line that is not three fields of the expected shape yields
+# nothing rather than a wrong number.
+mem_mb() {
+  [ -r "$MEM_MEMINFO" ] || return 0
+  awk -v want="$1:" '$1 == want && $2 ~ /^[0-9]+$/ && $3 == "kB" { printf "%d\n", $2 / 1024; exit }' "$MEM_MEMINFO" 2>/dev/null
+}
+
+# mem_preflight — one MEM line before the packages run, and a warning under the
+# floor. Called after disk_preflight, so the two readings a run can be refused
+# by sit together.
+mem_preflight() {
+  local total avail
+  total=$(mem_mb MemTotal)
+  avail=$(mem_mb MemAvailable)
+
+  if [ -z "$total" ] || [ -z "$avail" ]; then
+    printf 'test-times: MEM: no memory reading on this platform — /proc/meminfo is where\n'
+    printf 'test-times: MEM:   MemAvailable lives and there is no honest darwin equivalent\n'
+    printf 'test-times: MEM:   this script takes (ranger-base-vqcsv).\n'
+    return 0
+  fi
+
+  printf 'test-times: MEM: %s MB available of %s MB — the whole box, every seat on it\n' "$avail" "$total"
+  [ "$avail" -ge "$MEM_FLOOR_MB" ] && return 0
+
+  warn "MEMORY BELOW THE ${MEM_FLOOR_MB} MB FLOOR — a red from this run may belong to the box,"
+  warn "  and so may a seat that vanishes while it runs. Nothing reports this one: the"
+  warn "  kernel or the runtime reaps a process, the suite finishes green, and the only"
+  warn "  trace is something missing (ranger-base-vqcsv: 208 MB available under two"
+  warn "  suites, three reapings in one day). One full suite peaked at 2095 MB here and"
+  warn "  the queue allows two, so under ${MEM_FLOOR_MB} MB the box cannot hold what it has"
+  warn "  already said yes to. What is actually holding it, measured:"
+  warn "    ps -eo pid,rss,args --sort=-rss | head        # per process, biggest first"
+  warn "    scripts/suite-lock.sh --status                # which seats hold the slots"
+  warn "  Running anyway. What to stop on a shared box is the operator's call and not"
+  warn "  this script's, for the reason it never is: the biggest process on the box"
+  warn "  belongs to a live sibling seat and nothing inside it says whose."
   return 0
 }
 
@@ -1429,6 +1522,125 @@ STUB
     *) bad 'disk floor: does not say the run continues' ;;
   esac
 
+  # J2: the MEM line and ITS floor (ranger-base-vqcsv), in arm J's shape and
+  # for arm J's reason — a floor nobody consults and a floor that always fires
+  # look the same from one run, so both directions are asserted with only the
+  # floor moved.
+  #
+  # AND THEN THROUGH THE SEAM, which arm J has no equivalent of and needs none:
+  # a filesystem can be made to look full with a floor, but a box cannot be made
+  # to have no /proc/meminfo. So the three paths this guard has — a real
+  # reading, an absent one, and one in units it will not read — are driven by
+  # pointing MEM_MEMINFO at a fixture, and the darwin sentence is tested on the
+  # linux box that will never show it.
+  #
+  # The REAL reading first, whatever platform this is. Both numbers are
+  # required to be numbers and to stand in the one relation a box can be in —
+  # a box cannot have more memory available than it has — because the mutation
+  # that found this arm wanting zeroed the TOTAL and every earlier draft of it
+  # passed: the available column was real, the line matched, and nothing read
+  # the other half.
+  local mem_fixture="$tmp/meminfo"
+  printf 'MemTotal:       28494748 kB\nMemFree:         1234567 kB\nMemAvailable:   22137412 kB\n' > "$mem_fixture"
+  run_arm clean.log 0 -timeout 25m
+  local mem_ok=0 mem_avail= mem_total= mem_rest=
+  if [ -r "$MEM_MEMINFO" ]; then
+    if line_after 'test-times: MEM: '; then
+      mem_avail=${seen%% *}
+      mem_rest=${seen#* }
+      case $mem_rest in
+        'MB available of '*' MB — the whole box'*)
+          mem_total=${mem_rest#MB available of }
+          mem_total=${mem_total%% *}
+          if digits "$mem_avail" && digits "$mem_total" &&
+            [ "$mem_total" -gt 0 ] && [ "$mem_avail" -le "$mem_total" ]; then
+            mem_ok=1
+          fi
+          ;;
+      esac
+    fi
+    if [ "$mem_ok" = 1 ]; then
+      ok 'mem: the preflight line names available MB, the total, and whose box it is'
+    else
+      bad 'mem: no MEM line naming a real available MB out of a real total'
+      dump_out
+    fi
+  else
+    case $out in
+      *'MEM: no memory reading on this platform'*)
+        ok 'mem: the preflight line names available MB, the total, and whose box it is (no reading here: asserts the sentence instead)' ;;
+      *)
+        bad 'mem: this platform has no meminfo and the preflight neither said so nor took a reading'
+        dump_out ;;
+    esac
+  fi
+
+  # ...then the two paths NO box can show on its own, driven through the seam:
+  # a reading that is absent, and one whose units column is not the kB every
+  # kernel writes. Both must produce the sentence and never a number — a zero
+  # printed here would clear every floor below it.
+  MEM_MEMINFO="$tmp/no-such-meminfo" run_arm clean.log 0 -timeout 25m
+  case $out in
+    *'MEM: no memory reading on this platform'*) ok 'mem: a missing reading is a sentence, not a zero' ;;
+    *) bad 'mem: a missing meminfo did not produce the no-reading sentence'; dump_out ;;
+  esac
+  printf 'MemTotal:       28494748 pages\nMemAvailable:   22137412 pages\n' > "$tmp/meminfo-odd"
+  MEM_MEMINFO="$tmp/meminfo-odd" run_arm clean.log 0 -timeout 25m
+  case $out in
+    *'MEM: no memory reading on this platform'*) ok 'mem: a reading in units this file cannot read is a sentence, not a wrong number' ;;
+    *) bad 'mem: a non-kB units column was read as a number anyway'; dump_out ;;
+  esac
+  # ...and that the numbers printed are the ones the reading carried, rather
+  # than anything this script decided: 28494748 kB is 27826 MB, 22137412 is
+  # 21618. A line that quotes its source wrongly is the class the inode column
+  # was reading for free_inodes, one file over.
+  MEM_MEMINFO="$mem_fixture" run_arm clean.log 0 -timeout 25m
+  case $out in
+    *'test-times: MEM: 21618 MB available of 27826 MB — the whole box'*)
+      ok 'mem: the two numbers are the reading, converted and not invented' ;;
+    *) bad 'mem: the MEM line does not carry the fixture it was given'; dump_out ;;
+  esac
+  # ...and the floor is read against the READING and not against the box, so a
+  # fixture above a high floor stays silent while the same fixture below it
+  # warns.
+  MEM_MEMINFO="$mem_fixture" MEM_FLOOR_MB=999999999 run_arm clean.log 0 -timeout 25m
+  case $out in
+    *'MEMORY BELOW THE 999999999 MB FLOOR'*) ok 'mem floor: a fixture under the floor warns, on any platform' ;;
+    *) bad 'mem floor: the floor is not consulted against the reading'; dump_out ;;
+  esac
+
+  # ...and the silent direction over the same fixture, so "silent" and "warns"
+  # are one fixture apart and not one platform apart.
+  MEM_MEMINFO="$mem_fixture" MEM_FLOOR_MB=1 run_arm clean.log 0 -timeout 25m
+  case $out in
+    *'MEMORY BELOW THE'*) bad 'mem floor: warned with the floor at 1 MB' ;;
+    *) ok 'mem floor: silent above the floor' ;;
+  esac
+  # ...and what the warning has to SAY, which is the half that earns it: the
+  # symptom nothing else reports, and where to look. Over the fixture, so these
+  # read the same on a box with no reading of its own.
+  MEM_MEMINFO="$mem_fixture" MEM_FLOOR_MB=999999999 run_arm clean.log 0 -timeout 25m
+  case $out in
+    *'MEMORY BELOW THE 999999999 MB FLOOR'*) ok 'mem floor: warns below the floor, and quotes the floor it used' ;;
+    *) bad 'mem floor: no warning with the floor above any real box — the floor is not consulted' ;;
+  esac
+  case $out in
+    *'Running anyway'*) ok 'mem floor: says it is running anyway' ;;
+    *) bad 'mem floor: does not say the run continues' ;;
+  esac
+  case $out in
+    *'so may a seat that vanishes while it runs'*) ok 'mem floor: names the symptom that reports itself as nothing' ;;
+    *) bad 'mem floor: does not say what an out-of-memory box looks like from the outside' ;;
+  esac
+  case $out in
+    *'scripts/suite-lock.sh --status'*) ok 'mem floor: sends the reader to the holders as well as to ps' ;;
+    *) bad 'mem floor: does not name how to find who holds the box' ;;
+  esac
+  case $out in
+    *"operator's call"*) ok 'mem floor: names the stopping as the operator call, not the script'"'"'s' ;;
+    *) bad 'mem floor: does not say whose call it is to stop something' ;;
+  esac
+
   # K: the ENOSPC block, which is the whole bead. It must fire, count the
   # ENOSPC lines rather than the tests, and leave the exit status alone.
   run_arm enospc.log 1 -timeout 25m
@@ -1791,6 +2003,11 @@ suite_lock_acquire "$@"
 # ...and the DISK line AFTER the queue, so its number describes the run that
 # is about to start rather than the box as it was when this run got in line.
 disk_preflight "$1"
+
+# ...and the MEM line beside it, for the same reason and in the same place: a
+# box with no room left is the one condition here that reports itself as
+# nothing at all (ranger-base-vqcsv).
+mem_preflight
 
 "$@" | tee "$log"
 status=${PIPESTATUS[0]}

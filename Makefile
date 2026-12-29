@@ -245,6 +245,56 @@ release-notes:
 # is NOT queued — but an ARM is (see below), because an arm is a full suite.
 # `make verify-suite-lock` (~17s) pins the slots.
 #
+# AND EVERY ARM CARRIES `-count=1`, WHICH IS A MEMORY FLAG HERE AND NOT A
+# CACHE PREFERENCE (ranger-base-vqcsv). Two suites at once left this 27.2 GiB
+# box under a gigabyte twice in one day and the runtime reaped background
+# processes for memory pressure three times; the queue above was working
+# throughout, which is what moved the bead off the slot count. The cost is not
+# the tests and not parallelism — it is ONE process per suite, the `go test`
+# DRIVER, holding a parse of internal/posse's testlog.
+#
+# A testlog is one line per file operation, written so cmd/go can decide
+# whether a cached test result is still valid. internal/posse's is
+# 2,949,120,006 bytes, 98.5% `stat` lines — on the order of 50 million stats
+# (cmd/posse's, for scale, is 8.9 MB). cmd/go loads it to hash it and re-stats
+# its entries, and a CACHED internal/posse pays that in full, which is why the
+# fast path was the expensive one. MEASURED 2026-12-28/29, this box (linux
+# 7.2.15, 16 cores, 27.2 GiB, go1.27.3), subtree RSS sampled every 2s and
+# attributed per pid, one `scripts/test-times.sh $(GOBIN) test -timeout 25m
+# ./...` against the same command with `-count=1`:
+#
+#                     wall    peak subtree   the driver   box MemAvailable low
+#   no -count=1      1031s        8,926 MB     8,900 MB             1,601 MB
+#   no -count=1       786s       11,373 MB     8,923 MB               208 MB
+#   -count=1          281s        2,095 MB         58 MB            16,519 MB
+#
+# — 3.7x the wall and 4.3x the peak, and the 281s run tested MORE than the
+# 786s one did (that run had internal/posse cached; the -count=1 run ran all
+# five packages, internal/posse at 280.2s, under test-times' 300s line for the
+# first time). /proc/<pid>/status on the driver at the peak: RssAnon
+# 8,726,572 of VmRSS 8,742,200 kB, VmSwap 0 — anonymous heap, not page cache,
+# not reclaimable, and nothing a slot count or a MemoryMax can bound without
+# bounding an artifact. `go test -p` cannot reach it at all: at the peak the
+# driver has no child processes, and on ci.yml's 3-4 core runners a literal
+# cap would RAISE parallelism.
+#
+# What the flag does, MEASURED: `go test -x -run '^TestNoSuchTestZZZ$$'
+# ./cmd/coldexec` passes `-test.testlogfile=$$WORK/b001/testlog.txt` to the
+# binary; the same command with `-count=1` passes no testlogfile at all. So
+# nothing is written, nothing is stored, and there is no cached entry to
+# validate. The same testlog is the 2.6-2.8 GB /tmp holder ranger-base-jp25i
+# measured in a leaked cmd/go work dir, and 317.6 GB of the 703 GB build cache
+# on this box (148 entries over 1 GB, every one of them a `# test log`); both
+# stop growing with this flag and go's own trim clears the rest.
+#
+# THE SIX LINES BELOW WERE THE ONLY SUITE-SHAPED LINES IN THIS FILE WITHOUT
+# IT. `make treepins`, all five coldexec arms, all three tmpdir-check arms and
+# the arm-tags door already carried `-count=1`; what this changed is that the
+# house suite now agrees with them. The remaining ~50 million stats are a real
+# cost of internal/posse's tests whatever cmd/go does with them — that is
+# ranger-base-vqcsv's handoff and not this flag's job.
+# suitecount_qa_test.go pins the flag on every queued line.
+#
 # AND IT IS THREE RUNS, NOT ONE (ranger-base-qp1hm). internal/posse tested as
 # one binary and one clock: 640.9s on CI, 42% of the budget and 2.1x over
 # test-times' own 300s line, and 1091.8s in a seat. Half of that wall is a
@@ -334,15 +384,15 @@ release-notes:
 # door ever ran.
 test: fmt-check verify-test-times verify-parallel verify-suite-lock verify-pattern-kill-census verify-silent-reverts verify-shell-syntax verify-python-syntax verify-reap-test-tmp verify-wall-check tree-check
 	scripts/test-times.sh $(GOBIN) test ./internal/treepins -timeout 15m -count=1 -run '^TestQAEverySuiteArmTypeChecks$$'
-	scripts/test-times.sh $(GOBIN) test -timeout 25m ./...
-	scripts/test-times.sh $(GOBIN) test -timeout 25m -tags posse_arm2 ./internal/posse
-	scripts/test-times.sh $(GOBIN) test -timeout 25m -tags posse_arm3 ./internal/posse
+	scripts/test-times.sh $(GOBIN) test -timeout 25m -count=1 ./...
+	scripts/test-times.sh $(GOBIN) test -timeout 25m -count=1 -tags posse_arm2 ./internal/posse
+	scripts/test-times.sh $(GOBIN) test -timeout 25m -count=1 -tags posse_arm3 ./internal/posse
 	@scripts/audit-silent-reverts.sh --quiet
 
 # One arm each, for CI, which runs them as three jobs. A seat wanting the
 # whole thing types `make test`.
 test-arm1: fmt-check verify-test-times verify-parallel verify-suite-lock verify-pattern-kill-census verify-silent-reverts verify-shell-syntax verify-python-syntax verify-reap-test-tmp verify-wall-check tree-check
-	scripts/test-times.sh $(GOBIN) test -timeout 25m ./...
+	scripts/test-times.sh $(GOBIN) test -timeout 25m -count=1 ./...
 	@scripts/audit-silent-reverts.sh --quiet
 
 # The door runs FIRST in both recipes below (ranger-base-p1r17): make aborts
@@ -352,11 +402,11 @@ test-arm1: fmt-check verify-test-times verify-parallel verify-suite-lock verify-
 # existing unreachable for the bug shape it exists to catch.
 test-arm2:
 	scripts/test-times.sh $(GOBIN) test ./internal/treepins -timeout 15m -count=1 -run '^TestQAEverySuiteArmTypeChecks$$'
-	scripts/test-times.sh $(GOBIN) test -timeout 25m -tags posse_arm2 ./internal/posse
+	scripts/test-times.sh $(GOBIN) test -timeout 25m -count=1 -tags posse_arm2 ./internal/posse
 
 test-arm3:
 	scripts/test-times.sh $(GOBIN) test ./internal/treepins -timeout 15m -count=1 -run '^TestQAEverySuiteArmTypeChecks$$'
-	scripts/test-times.sh $(GOBIN) test -timeout 25m -tags posse_arm3 ./internal/posse
+	scripts/test-times.sh $(GOBIN) test -timeout 25m -count=1 -tags posse_arm3 ./internal/posse
 
 # THE `-race` ARM, and it is THREE COMMANDS (ranger-base-nhc23). On demand
 # only: type it when a change touches dispatch/passcarry/watch or a race is
