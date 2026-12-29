@@ -36,7 +36,11 @@ section was written to avoid.
 `gatesPathHop{path, info}` per link — the element first, stamped with the
 `Lstat` the caller already took, then each link followed, named by the path
 that NAMES it. A relative target is joined against its own link's directory,
-which is what the kernel and `EvalSymlinks` do. `gatesPathHopsUnchanged`
+which is what the kernel and `EvalSymlinks` do. (It was joined against that
+directory as SPELLED, which is NOT what they do when the target contains a
+`..` and the directory path traverses a link — corrected under
+[ranger-base-9m7e2](ranger-base-9m7e2.md), which also carries what the wrong
+order cost.) `gatesPathHopsUnchanged`
 re-`Lstat`s every recorded hop; each hop's own ancestors come with its own
 `Lstat`, by the same kernel walk that covered the element's.
 
@@ -116,7 +120,12 @@ implying both were measured.
 
 ### Not closed here
 
-Nothing. The two residuals that remain are named in `gatesPathResolve`'s
+Nothing that was known then. One was found later: this bead's own defect
+survived for a relative target containing `..`, whose pin here plants neither
+a `..` nor a symlinked parent and so was green either way — see
+[ranger-base-9m7e2](ranger-base-9m7e2.md).
+
+The two residuals that remain are named in `gatesPathResolve`'s
 comment rather than guarded: a chain re-pointed to a different path reaching
 the same inode with an identical stamp (aji0d's residual, unchanged), and a
 hop the fill-time walk could not read — past `gatesPathHopMax`, or an

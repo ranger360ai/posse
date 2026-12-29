@@ -432,3 +432,128 @@ func TestGatesPathResolveDoesNotCacheAChainThatStoppedOnADanglingHop(t *testing.
 		t.Errorf("ForeignGatesElements(\"\") = %v, want [%s] — the other half of the same walk reads the same creation", got, p)
 	}
 }
+
+// A relative hop target containing "..", on a link whose own directory path
+// traverses a symlink — the one shape the relative pin above cannot reach,
+// because every target there is a plain descent with no climb in it
+// (ranger-base-9m7e2, from ranger-base-dko75). gatesPathHops used to join the
+// target against filepath.Dir(cur), and filepath.Join CLEANS, so ".." was
+// collapsed LEXICALLY while the kernel and filepath.EvalSymlinks resolve the
+// link's directory FIRST and only then apply it. The two name different
+// files, so the recorded hop stamped a file the chain never went through.
+//
+//	base/slink      -> base/u/real
+//	base/u/real/mid -> ../other/bin   (the chain: base/u/other/bin)
+//	PATH element p  =  base/slink/mid
+//	recorded hop 1  =  base/other/bin (lexical; an unrelated directory)
+//
+// This arm is the STALE ANSWER half, which needs the lexically joined path to
+// EXIST: the walk reads it, the entry is cached, and a re-point of the hop the
+// chain really goes through moves nothing that entry recorded — so validation
+// answers TRUE and isGatesPath reads false over a gates bin dir (ADR 0077 D2).
+// That is ranger-base-9txiu's own defect for a ".." target. The arm below is
+// the same mis-join when the lexical path does not exist.
+func TestGatesPathResolveSeesARepointedRelativeDotDotHop(t *testing.T) {
+	// Resolved, because these two pins compare gatesPathResolve's answer —
+	// which is resolveLinks, so already EvalSymlinks'd — against paths built
+	// from the temp root. On darwin that root is under /var, which is itself
+	// a link to private/var, so an unresolved base makes the fixture's own
+	// Fatalf fire on the macos legs and nowhere else.
+	base, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
+	gatesBin := filepath.Join(base, "u", "state", "gates", "alpha", "bin")
+	for _, d := range []string{
+		filepath.Join(base, "u", "real"),
+		filepath.Join(base, "u", "other", "bin"), // what the chain reaches
+		filepath.Join(base, "other", "bin"),      // what the lexical join named
+		gatesBin,
+	} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if err := os.Symlink(filepath.Join(base, "u", "real"), filepath.Join(base, "slink")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "other", "bin"), filepath.Join(base, "u", "real", "mid")); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(base, "slink", "mid")
+	hop := filepath.Join(base, "u", "other", "bin")
+
+	if got := gatesPathResolve(p); got != hop {
+		t.Fatalf("gatesPathResolve(%q) = %q, want %q — fixture is not this shape", p, got, hop)
+	}
+	gatesPathMu.RLock()
+	e := gatesPathCache[p]
+	gatesPathMu.RUnlock()
+	if len(e.hops) < 2 {
+		t.Fatalf("the walk recorded %d hops — it stopped, so this is the other arm's shape", len(e.hops))
+	}
+
+	// Re-point the hop the chain REALLY goes through. Under the lexical join
+	// nothing the entry recorded moved.
+	if err := os.RemoveAll(hop); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(gatesBin, hop); err != nil {
+		t.Fatal(err)
+	}
+	if got := resolveLinks(p); got != gatesBin {
+		t.Fatalf("resolveLinks(%q) = %q, want %q — the fixture did not move the chain", p, got, gatesBin)
+	}
+	if got := gatesPathResolve(p); got != gatesBin {
+		t.Errorf("after the hop %s was re-pointed at a gates bin dir, gatesPathResolve(%q) still answered %q, want %q — the recorded hop names a lexically joined path that never moved, so the entry validated TRUE over a chain that has moved (ADR 0077 D2; ranger-base-9txiu's own defect, for a \"..\" target)", hop, p, got, gatesBin)
+	}
+}
+
+// The same mis-join when the lexically joined path does not EXIST, which is
+// the ORDINARY case — `../lib/node_modules/.bin` under a `latest` symlink is
+// the npm/mise install shape, and there is no sibling of the symlinked
+// directory for the lexical climb to land on. gatesPathHops reported `unread`,
+// gatesPathResolve declined to cache (ranger-base-1tpq9's branch, correctly),
+// and a fully resolvable element was re-walked once per call — once per
+// bounded child posse forks, which is the cost ranger-base-aji0d removed.
+//
+// Counted and not timed, for the reason the pin at the head of this file
+// gives. The slack is 4: the walk is entered once to fill the entry, and a
+// cached entry re-Lstats its hops instead of walking.
+func TestGatesPathResolveCachesAnElementWithARelativeDotDotHop(t *testing.T) {
+	base, err := filepath.EvalSymlinks(t.TempDir()) // resolved — see the pin above
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, d := range []string{
+		filepath.Join(base, "u", "real"),
+		filepath.Join(base, "u", "other", "bin"),
+	} {
+		if err := os.MkdirAll(d, 0o755); err != nil {
+			t.Fatal(err)
+		}
+	}
+	// base/other/bin is deliberately absent: the lexical join named it.
+	if err := os.Symlink(filepath.Join(base, "u", "real"), filepath.Join(base, "slink")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.Symlink(filepath.Join("..", "other", "bin"), filepath.Join(base, "u", "real", "mid")); err != nil {
+		t.Fatal(err)
+	}
+	p := filepath.Join(base, "slink", "mid")
+	want := filepath.Join(base, "u", "other", "bin")
+
+	if got := gatesPathResolve(p); got != want {
+		t.Fatalf("gatesPathResolve(%q) = %q, want %q", p, got, want)
+	}
+	const n = 50
+	walked0 := gatesPathWalked.Load()
+	for i := 0; i < n; i++ {
+		if got := gatesPathResolve(p); got != want {
+			t.Fatalf("call %d = %q, want %q", i, got, want)
+		}
+	}
+	if walked := gatesPathWalked.Load() - walked0; walked > 4 {
+		t.Errorf("%d symlink walks over %d calls of an unchanged element that resolves fine (want 0, slack 4) — the hop walk recorded a lexically joined path that does not exist, reported unread, and the entry is never cached", walked, n)
+	}
+}

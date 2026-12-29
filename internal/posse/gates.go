@@ -1246,8 +1246,11 @@ func gatesPathResolve(p string) string {
 // itself first (stamped with the Lstat the caller already took, so the walk
 // costs nothing extra for the common unsymlinked element), then one entry per
 // link followed, each named by the path that NAMES that link so it can be
-// re-Lstatted later. A relative target is joined against its link's directory,
-// which is what the kernel does and what EvalSymlinks does.
+// re-Lstatted later. A relative target is joined against its link's RESOLVED
+// directory, which is what the kernel does and what EvalSymlinks does —
+// resolve first, then climb. Joining against the directory as SPELLED is not
+// the same thing, and was the defect ranger-base-9m7e2 fixed: filepath.Join
+// Cleans, so a ".." in the target ate a component that was itself a link.
 //
 // It is a second link-walk standing beside filepath.EvalSymlinks, and only
 // one of the two decides anything: EvalSymlinks still produces the cached
@@ -1277,7 +1280,25 @@ func gatesPathHops(p string, fi os.FileInfo) (hops []gatesPathHop, unread bool) 
 			return hops, true
 		}
 		if !filepath.IsAbs(target) {
-			target = filepath.Join(filepath.Dir(cur), target)
+			// The link's own directory is RESOLVED before the target is
+			// joined onto it, because filepath.Join Cleans: a ".." in the
+			// target would otherwise be collapsed lexically, dropping a
+			// component of `cur` that may itself be a symlink, while the
+			// kernel and EvalSymlinks resolve the directory first and only
+			// then climb. The two name different files whenever both are
+			// true, so a lexical join recorded a hop the chain never went
+			// through (ranger-base-9m7e2). It costs one resolve per relative
+			// hop on a COLD walk only, beside the resolveLinks the caller is
+			// about to do anyway. The error arm is unreachable in practice —
+			// Readlink(cur) just succeeded, so every component of Dir(cur)
+			// resolved — and is reported as a stopped walk for the same
+			// reason the Lstat below is: a hop that cannot be named cannot be
+			// stamped.
+			dir, err := filepath.EvalSymlinks(filepath.Dir(cur))
+			if err != nil {
+				return hops, true
+			}
+			target = filepath.Join(dir, target)
 		}
 		next, err := os.Lstat(target)
 		if err != nil {
