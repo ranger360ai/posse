@@ -8,6 +8,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 
 ## 2026-12
 
+- [ranger-base-wyoz5](ranger-base-wyoz5.md) — What makes a paragraph a promise: the release-render pin's gate (ranger-base-wyoz5) — 2026-12-29
 - [ranger-base-orzjg](ranger-base-orzjg.md) — ranger-base-orzjg — one tag, two renders, and the docs that knew only one — 2026-12-29
 - [ranger-base-ont3e](ranger-base-ont3e.md) — ranger-base-ont3e — the landed check read `make[1]` as the door, and re-ran a goal called `1` — 2026-12-29
 - [ranger-base-olxbv](ranger-base-olxbv.md) — A cockpit refuses `d` once an install has renamed over its binary (ranger-base-olxbv) — 2026-12-29
