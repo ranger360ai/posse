@@ -295,6 +295,11 @@ func main() {
 		// And the same for the reopen census's child, for the same two
 		// reasons (ranger-base-pk9pd).
 		"TestQAScorecardReopenStreamChild": "child of a cross-process test; its line is a heap reading",
+		// And the same for the dispatch pass's child, for the same two
+		// reasons and one more: this one RUNS A PASS, so anything the
+		// parallel phase did to the launcher state would be inside both the
+		// reading and the pass (ranger-base-i2vhy).
+		"TestQADispatchPassHeapChild": "child of a cross-process test; its line is a heap reading over a whole pass",
 		// Tests that assert on flock ACQUISITION. Two of them side by side
 		// read a released lock as still held, on lock files that are per
 		// test — 3-6 failures in 60 at -parallel 8 over launchlock_test.go

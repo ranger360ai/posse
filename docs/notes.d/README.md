@@ -18,6 +18,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-ldpxm](ranger-base-ldpxm.md) — ranger-base-ldpxm — the state-dir pin's retirement marker let a re-assertion through — 2026-12-28
 - [ranger-base-jwue1](ranger-base-jwue1.md) — The type becomes the boundary: ADR 0103 D3's pin, and the thirty-one gradings that hold it (ranger-base-jwue1) — 2026-12-28
 - [ranger-base-jp25i](ranger-base-jp25i.md) — The quota explainer named the wrong holder (ranger-base-jp25i) — 2026-12-28
+- [ranger-base-i2vhy](ranger-base-i2vhy.md) — Four guards nobody could see red (ranger-base-i2vhy) — 2026-12-28
 - [ranger-base-g4l0h](ranger-base-g4l0h.md) — labelsWith's write-through pin reads the backing array, because that is the only place the damage lands (ranger-base-g4l0h) — 2026-12-28
 - [ranger-base-fwkrl](ranger-base-fwkrl.md) — A live pid is not a fixture until it is an identity (ranger-base-fwkrl) — 2026-12-28
 - [ranger-base-fo1vb](ranger-base-fo1vb.md) — A file-shaped deny a seat could have planted keeps its name (ranger-base-fo1vb) — 2026-12-28
