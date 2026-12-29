@@ -18,7 +18,7 @@ import (
 func TestQACockpitRefusesALaunchFromAReplacedImage(t *testing.T) {
 	dir := t.TempDir()
 	bin := filepath.Join(dir, "posse")
-	if err := os.WriteFile(bin, []byte("old"), 0o755); err != nil {
+	if err := os.WriteFile(bin, []byte("old"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	// What a start-time stamp of a process run from bin would read.
@@ -49,7 +49,7 @@ func TestQACockpitRefusesALaunchFromAReplacedImage(t *testing.T) {
 	}
 
 	next := filepath.Join(dir, "posse.new")
-	if err := os.WriteFile(next, []byte("new"), 0o755); err != nil {
+	if err := os.WriteFile(next, []byte("new"), 0o644); err != nil {
 		t.Fatal(err)
 	}
 	if err := os.Rename(next, bin); err != nil {
