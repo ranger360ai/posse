@@ -843,3 +843,108 @@ failed door alone, last, so that the door's own complaint is the tail.**
 
 - ranger-base-hzh0w
 - ranger-base-25kki (D6.7, code)
+
+## Amendment: `--output-sync` is asked of make, because the option that buys legibility was deciding whether the check ran at all (ranger-base-0w5bl, from ranger-base-xvmxg, 2026-12-29)
+
+D6.7 took `make -j4 --output-sync=target`. `--output-sync` arrived in GNU Make
+4.0. macOS ships 3.81 — the one Xcode's command line tools carry — and 3.81
+answers `unrecognized option '--output-sync=target'`, prints its usage and
+exits **2**, before a single door runs.
+
+**MEASURED on GitHub Actions run 52445364640's macos arm 2** (runner image
+macos-26-arm64 20261215.0569.1, macOS 26.7.3, GNU Make 3.81 from Xcode 26.6;
+triage on ranger-base-xvmxg, whose fragment is not in this tree yet):
+
+- No door ran. All ten of `landedcheckplan_qa_test.go`'s real-run arms red on
+  their own fixture guards — "a real run did not run the door", "make printed
+  no (ignored) line", "the last non-empty line is <the no-door-parsed
+  sentence>" — which is those guards working and not a second bug.
+- The shipped judge would not have judged a darwin box at all.
+- The five arms that read `--plan` were GREEN on that leg, which is the
+  measurement that bounds this: the `-p -n` probe, the `# Files` scan and the
+  derivation itself all work on 3.81, and `--output-sync` was the whole of the
+  divergence that stopped the run.
+- Attribution: `221d4621` (ranger-base-25kki, D6.7's landing) is the first red
+  run, with macos arm 2 the only red job of six, and its parent is the last
+  green run this repo has had on main. 138 consecutive red runs followed.
+
+**D6.8 — `scripts/posse-landed-check` asks make whether it takes
+`--output-sync` and drops the flag where it does not. The run goes ahead
+either way: everything else about D6.7 — `-j4`, no `-k`, and the serial re-run
+that makes the tail — is unchanged.**
+
+- The probe is `make --output-sync=target --version`: one child, no makefile,
+  no TMPDIR. MEASURED 2026-12-29, linux, GNU Make 4.4.1 — exit 0 where the
+  option exists, exit 2 where it does not, with a `--bogus-option` in the same
+  position as the control. Asked of the tool, the way D6 asks make for the
+  prerequisites rather than keeping a list by hand; a table of release numbers
+  is the hand list one step removed.
+- **It is dropped rather than declared a prerequisite, because the judge
+  claims darwin.** D3 is "bwrap on Linux and sandbox-exec on darwin", and
+  `boxLandedCage` renders a seatbelt profile for `landedCageJudge` on that
+  arm. The one kind it refuses there is ADR 0097's wall VENUE, by a refusal
+  written by hand and citing ADR 0096. A judge that exits 2 on every darwin
+  landing would be the only part of the landed check that does not hold up its
+  end of D3 — and it would be a REFUSAL dressed as a verdict, which is the
+  class D1 exists to keep out.
+- **What the flag buys is legibility and never the verdict, and this script
+  already lives with its absence.** Where TMPDIR is not writable make itself
+  says `cannot open output-sync lock file, suppressing output-sync` and
+  carries on interleaved (MEASURED 2026-11-22, D6.7's own reading): every door
+  still runs and the `*** [...] Error` lines the re-run is chosen from are
+  untouched. D6.8 is that same degraded run, on a venue where make reaches it
+  by having no such option at all.
+- The tail does not turn on it. Since D6.7 the tail is MADE by the serial
+  re-run, so the three lines that reach a bead are the dead door's own
+  complaint whatever the body's output discipline was.
+
+**MEASURED 2026-12-29, linux, GNU Make 4.4.1, behind a planted `make` that
+refuses the option as 3.81 does:** the flag is dropped, the four doors run,
+the five doors behind the first batch do not start, the `test:` recipe is
+untouched, the tail is `*** [Makefile:4: door-a] Error 1` after the re-run,
+and the exit is 2. The step line carries no stray word — `${output_sync:+…}`
+and not an empty array element, because an empty word in that argv would be a
+make GOAL, and because macOS's own bash is 3.2, where `"${arr[@]}"` over an
+empty array is an unbound variable under `set -u`.
+
+**Consequences.**
+- One extra `make --version` per judged landing. It reads no makefile and
+  runs no recipe; the ceiling (D6.2, 240s) and the hang bound (D6.1) are
+  untouched.
+- On a pre-4.0 make the step-1 transcript interleaves four doors. A reader of
+  that transcript is told so, in a line the script prints before the step and
+  which names this decision.
+- The pin pair is now venue-aware and asks make the same question the script
+  asks, of the same oracle. MEASURED 2026-12-29 by mutation: deleting the
+  probe (the flag unconditional, the pre-D6.8 state) reds
+  `…RunsWhereMakeHasNoOutputSync` alone; making the probe always answer "no"
+  reds the four arms that spell step 1 in full, plus that arm's own control.
+  So a script that stops probing and a script that probes wrongly red in
+  opposite places.
+- Still ASSUMED, and only a macos leg can settle it: that 3.81 under `-j4`
+  with no `-k` prints `*** [<door>] Error <n>` and `Waiting for unfinished
+  jobs....` the way 4.4.1 does, modulo the `Makefile:N:` prefix that arrived
+  in 4.3. The parser's pre-4.3 arm is MEASURED over that spelling (see the
+  notes fragment) and the pins' tail assertions hold under both, so what is
+  unmeasured is make's behaviour and not this repo's reading of it.
+
+**Alternatives rejected.**
+- *Declare GNU Make 4.0 a prerequisite and refuse loudly.* Honest, and it is
+  what the bead offered as the cost ceiling. It leaves the judge refusing on
+  every darwin landing while D3 says the judge has a darwin arm, so the
+  refusal would have to be read as a verdict by whoever got the bead.
+- *Take the exit hatch: delete `-j4 --output-sync=target` and the re-run.*
+  That gives back D6.7's growth law to fix an option's spelling.
+- *Drop `--output-sync` unconditionally, on every venue.* One spelling
+  everywhere and no probe, and the flag is only legibility — but it pays a
+  real cost on the venue every landing actually uses to fix one that is
+  deferred, and the interleaved transcript is what a reader opens when the
+  three lines on the bead are not enough.
+- *Gate the pins on the venue and leave the script alone.* Ten green arms over
+  a script that still cannot run there. That is the shape ranger-base-jyqk4
+  has now been filed for five times.
+
+**Beads.**
+
+- ranger-base-0w5bl
+- ranger-base-xvmxg (the triage that attributed the streak)

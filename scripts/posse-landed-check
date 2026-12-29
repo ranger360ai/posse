@@ -138,8 +138,39 @@
 # re-run is chosen from are untouched, so that degradation costs legibility
 # and never the verdict.
 #
-# THE EXIT HATCH is two deletions — `-j4 --output-sync=target` and the
-# `serial_rerun` call — which restores the serial runner this replaced.
+# AND WHERE make HAS NO `--output-sync` AT ALL, THE FLAG IS DROPPED AND THE
+# RUN GOES AHEAD (D6.8, ranger-base-0w5bl). The option arrived in GNU Make
+# 4.0 and macOS ships 3.81 — the one Xcode's command line tools carry — which
+# answers `unrecognized option '--output-sync=target'`, prints its usage and
+# exits 2 BEFORE a single door runs. So the flag that buys legibility was
+# deciding, on that venue, whether this check ran at all: MEASURED on run
+# 52445364640's macos arm 2 (GNU Make 3.81 from Xcode 26.6), where it reddened
+# all ten of this script's real-run pins on their own fixture guards, and the
+# judge would not have judged a darwin box at all.
+#
+# It is DROPPED rather than declared a prerequisite because the judge claims
+# darwin: ADR 0088 D3 is "bwrap on Linux and sandbox-exec on darwin", and
+# boxLandedCage renders a seatbelt profile for `landedCageJudge` on that arm —
+# the one kind it refuses there is ADR 0097's wall VENUE, by a refusal written
+# by hand and citing ADR 0096. A judge that exits 2 on every darwin landing
+# would be the only part of the landed check that does not hold up its end of
+# D3. And the degradation is already a shape this script lives with: it is the
+# same interleaved run make itself falls back to when the lock file cannot be
+# opened, measured in the paragraph above as costing legibility and never the
+# verdict.
+#
+# ASKED OF make, NOT OF A VERSION TABLE. The probe is
+# `make --output-sync=target --version` — one child, no makefile, no TMPDIR,
+# exit 0 where the option exists and 2 where it does not (MEASURED 2026-12-29,
+# linux, GNU Make 4.4.1; the control, a `--bogus-option` in the same position,
+# exits 2). That is the same choice D6 made for the prerequisites: a tool that
+# can answer the question is asked it, rather than a table of releases kept by
+# hand. This script's pin asks make the same question, of the same oracle, and
+# a disagreement between the two reds a plan arm.
+#
+# THE EXIT HATCH is three deletions now — `-j$jobs_at_a_time`, the
+# `${output_sync:+…}` word with the probe above it, and the `serial_rerun`
+# call — which restores the serial runner this replaced.
 #
 # WHAT IT COSTS, paid outside the lock and holding nothing: see
 # docs/notes.d/ranger-base-r3pqf.md, which is the ONE place this script's
@@ -210,6 +241,21 @@ die() {
 # the run and every sentence this script prints about a red quote the same
 # number.
 jobs_at_a_time=4
+
+# WHETHER THIS make HAS `--output-sync` (D6.8). Asked of make and not of a
+# version table — see the header paragraph of that name. The answer is held as
+# the flag itself or as the empty string, so the one call site below spells it
+# once and the step line a reader sees is the argv that ran.
+#
+# `${output_sync:+"$output_sync"}` and not an array, deliberately: macOS's own
+# bash is 3.2, where `"${arr[@]}"` over an EMPTY array is an unbound variable
+# under `set -u` — so the portable spelling on the venue this paragraph exists
+# for is the one that cannot trip over itself. Empty, it expands to no word at
+# all, which is why the step line carries no stray space.
+output_sync=--output-sync=target
+if ! make "$output_sync" --version >/dev/null 2>&1; then
+  output_sync=
+fi
 
 # One choke point for every child, so the plan and the run cannot disagree
 # about what this check is. The step line goes out BEFORE the child, so on a
@@ -334,11 +380,15 @@ say "make test's prerequisites here: $goals"
 # tree-check as well) and so that its own job server, and not a runner written
 # beside it, decides what runs next. No `-k`: the run stops at the first red,
 # and `--output-sync=target` keeps each door's output in one block instead of
-# interleaving the four.
+# interleaving the four — where this make HAS that option, which is the probe
+# above and D6.8, and where it does not the line below carries no such word.
 # `--no-print-directory` keeps the tail the door's own complaint even where
 # something put make into directory-announcing mode past the scrub above.
 rc=0
-step make --no-print-directory "-j$jobs_at_a_time" --output-sync=target $goals || rc=$?
+if [ -z "$output_sync" ]; then
+  say "this make has no \`--output-sync\` (it arrived in GNU Make 4.0, and macOS ships 3.81), so the $jobs_at_a_time doors' output interleaves below — the verdict and the re-run that makes the tail are unchanged (ADR 0088 D6.8)"
+fi
+step make --no-print-directory "-j$jobs_at_a_time" ${output_sync:+"$output_sync"} $goals || rc=$?
 print_captured
 
 if [ "$plan_only" = 1 ]; then

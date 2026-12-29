@@ -42,6 +42,16 @@ package posse
 // doors behind the first batch never start (which is what "no -k" means once
 // the body is parallel).
 //
+// AND SINCE D6.8, THE OPTION IS NOT ASSUMED TO EXIST (ranger-base-0w5bl).
+// `--output-sync` arrived in GNU Make 4.0 and macOS ships 3.81, which answers
+// `unrecognized option` and exits 2 before a single door runs — so the flag
+// that buys legibility was deciding, on that venue, whether the check ran at
+// all, and all ten of this file's real-run arms red there on their own fixture
+// guards. The script asks make and drops the flag where it is absent;
+// ldcParallelStep asks make the same question, and one arm here moves the
+// discriminator onto this box with a planted make that refuses the option,
+// because the only other venue for that path is a macos leg.
+//
 // `--plan` FOR THE DERIVATION ARMS AND A REAL RUN FOR THE REST, which is what
 // keeps this in an arm rather than behind a door: plan mode runs no make goal
 // at all, and the fixtures whose doors DO run spell them `@:`. Nothing here
@@ -167,8 +177,32 @@ var ldcStepLine = regexp.MustCompile(`^posse-landed-check: step ([0-9]+): (.*)$`
 // time, output-synced, with no `-k` (ADR 0088 D6.7). The job count is spelled
 // out here rather than read off the script, because a constant the pin takes
 // from its subject is a constant the pin cannot hold.
+//
+// `--output-sync` IS NOT A CONSTANT, AND THAT IS THE DIFFERENCE (D6.8,
+// ranger-base-0w5bl). The option arrived in GNU Make 4.0 and macOS ships
+// 3.81, which answers `unrecognized option` and exits 2 before any door runs —
+// so since D6.8 the script asks make whether it takes the flag and drops it
+// where it does not. The expectation here follows, and it is asked of MAKE
+// rather than read off the script: the pin and its subject put the same
+// question to the same oracle, so a script that stopped probing, or probed
+// wrongly, reds these arms instead of agreeing with them. That is the one
+// thing a pin may re-derive — the venue — and the job count above is still
+// the thing it may not.
 func ldcParallelStep(goals ...string) string {
-	return "make --no-print-directory -j4 --output-sync=target " + strings.Join(goals, " ")
+	step := "make --no-print-directory -j4"
+	if ldcMakeTakesOutputSync() {
+		step += " --output-sync=target"
+	}
+	return step + " " + strings.Join(goals, " ")
+}
+
+// ldcMakeTakesOutputSync is that question, in the spelling the script's own
+// probe uses: one child, no makefile, no TMPDIR. MEASURED 2026-12-29 on linux
+// with GNU Make 4.4.1 — exit 0 for `--output-sync=target` and exit 2 for a
+// `--bogus-option` in the same position, so the probe discriminates on the
+// option and not merely on make's willingness to print its version.
+func ldcMakeTakesOutputSync() bool {
+	return exec.Command("make", "--output-sync=target", "--version").Run() == nil
 }
 
 // ldcRerunStep is step 2: the serial re-run that MAKES the tail. `--plan`
@@ -727,6 +761,131 @@ func TestQALandedCheckTailNamesTheDoorUnderAParentMake(t *testing.T) {
 	last := tail[len(tail)-1]
 	if strings.Contains(last, "irectory") || !strings.Contains(last, "door-a") {
 		t.Errorf("under MAKELEVEL=1 the last non-empty line is %q — it must name the door that died, not the directory make left\nfull output:\n%s", last, out)
+	}
+}
+
+// ldcNoOutputSyncPath plants a `make` that refuses `--output-sync` the way
+// GNU Make 3.81 does and returns the environment that puts it in front: the
+// macos venue's one axis, on a box whose own make is 4.x.
+//
+// A SHIM AND NOT A SKIP, because the alternative is the weakness that made
+// this class expensive. D6.8's whole content is what the script does where
+// make lacks that option, and the only honest venue for it is a macos CI leg
+// — which on this repo had been red for 50 days with nobody reading it
+// (ranger-base-xvmxg), and which is the same "its only venue is a leg nobody
+// reads" shape as `make tmpdir-check`'s class. So the discriminator is moved
+// instead: the shim answers the PROBE as 3.81 answers it and execs the real
+// make for everything else, which is exactly the one divergence under test.
+// It does not emulate 3.81 in any other respect and does not claim to — its
+// error-line spelling is this box's make's, and what that costs is said in
+// docs/notes.d/ranger-base-0w5bl.md.
+//
+// `#!/bin/sh` and a POSIX body (ranger-base-5syu4's pin), the real make found
+// by absolute path so the shim does not exec itself, and through
+// WriteExecutable like every other planted shim here. No deadline is asserted
+// anywhere in the arm below, so the first-exec cost ADR 0085 prices is a cost
+// and not a flake.
+func ldcNoOutputSyncPath(t *testing.T) []string {
+	t.Helper()
+	realMake, err := exec.LookPath("make")
+	if err != nil {
+		t.Skipf("no make on PATH: %v", err)
+	}
+	dir := t.TempDir()
+	shim := "#!/bin/sh\n" +
+		"# Stands in for a GNU Make older than 4.0, where --output-sync does not\n" +
+		"# exist (it arrived in 4.0, and macOS ships 3.81). Everything else is the\n" +
+		"# real make: the one divergence is the one under test.\n" +
+		"for a in \"$@\"; do\n" +
+		"  case $a in\n" +
+		"    --output-sync*)\n" +
+		"      printf '%s: unrecognized option %s\\n' \"$0\" \"$a\" >&2\n" +
+		"      printf 'Usage: make [options] [target] ...\\n' >&2\n" +
+		"      exit 2 ;;\n" +
+		"  esac\n" +
+		"done\n" +
+		"exec " + realMake + " \"$@\"\n"
+	if err := WriteExecutable(filepath.Join(dir, "make"), []byte(shim), 0o755); err != nil {
+		t.Fatalf("plant the make shim: %v", err)
+	}
+	return []string{"PATH=" + dir + string(os.PathListSeparator) + os.Getenv("PATH")}
+}
+
+// TestQALandedCheckRunsWhereMakeHasNoOutputSync is D6.8: on a make without
+// `--output-sync` the flag is DROPPED and the run goes ahead, rather than
+// dying at `unrecognized option` before a single door has run.
+//
+// WHAT IT COST BEFORE (MEASURED on run 52445364640's macos arm 2, GNU Make
+// 3.81 from Xcode 26.6, ranger-base-0w5bl): make printed `unrecognized option
+// '--output-sync=target'`, its usage, and exited 2 — so NO DOOR RAN, and all
+// ten of this file's real-run arms reddened on their own fixture guards,
+// which was those guards working. The shipped judge would not have judged a
+// darwin box at all, and ADR 0088 D3 is "bwrap on Linux and sandbox-exec on
+// darwin".
+//
+// The fixture is the batch shape, so this arm grades the whole red path and
+// not merely the step line: the doors behind the first batch of four must
+// still not start, and the tail must still be the dead door's own complaint
+// plus make's line naming it. Interleaving is what the dropped flag costs,
+// and it costs it to a transcript — the tail is MADE by the serial re-run
+// (D6.7), which is why the verdict and the bead's three lines are untouched.
+func TestQALandedCheckRunsWhereMakeHasNoOutputSync(t *testing.T) {
+	t.Parallel()
+	tree := ldcTree(t, ldcBatchMakefile())
+	out, code := ldcRunEnv(t, tree, ldcNoOutputSyncPath(t))
+	if code == 0 {
+		t.Fatalf("a run behind a make that refuses --output-sync, over a fixture whose first door fails, exited 0\n%s", out)
+	}
+	// THE FIXTURE CONTROL, and it is the whole of what makes this arm about
+	// D6.8: the script has to have SEEN a make without the option. Without
+	// this line a shim that never got in front of the real make would leave
+	// every assertion below passing for the ordinary reason.
+	if !strings.Contains(out, "no `--output-sync`") {
+		t.Fatalf("the run does not say it found a make without `--output-sync` — then the shim is not in front and this arm is a second copy of the arms above\n%s", out)
+	}
+	steps := ldcStepsIn(t, out)
+	if len(steps) != 2 {
+		t.Fatalf("the run took %d step(s) (%q), want 2 — the parallel body, then the re-run that makes the tail\n%s", len(steps), steps, out)
+	}
+	if strings.Contains(steps[0], "--output-sync") {
+		t.Errorf("step 1 is %q — it still carries the option this make refuses, so the run dies at `unrecognized option` before a door runs (ADR 0088 D6.8)\n%s", steps[0], out)
+	}
+	if !strings.Contains(steps[0], "-j4") {
+		t.Errorf("step 1 is %q — dropping the option must not drop the job count with it: D6.7's growth law is the `-j`, and `--output-sync` is legibility (ADR 0088 D6.8)\n%s", steps[0], out)
+	}
+	if strings.Contains(steps[0], "  ") {
+		t.Errorf("step 1 is %q — the dropped option left an empty word in the argv, and an empty word is a make GOAL (ADR 0088 D6.8)\n%s", steps[0], out)
+	}
+	for _, door := range ldcLateDoors {
+		if _, err := os.Stat(filepath.Join(tree, door+"-ran")); err == nil {
+			t.Errorf("%s ran — it is behind the first batch of four, so the run carried on past the red (ADR 0088 D6.7)\nfull output:\n%s", door, out)
+		}
+	}
+	if _, err := os.Stat(filepath.Join(tree, ldcArmWitness)); err == nil {
+		t.Errorf("the run executed the `test:` recipe (%s exists) — those are the suite arms (ADR 0088 D6)", ldcArmWitness)
+	}
+	tail := ldcTail(t, out)
+	if n := len(tail); n > landCheckTailLines {
+		tail = tail[n-landCheckTailLines:]
+	}
+	said := strings.Join(tail, "; ")
+	if last := tail[len(tail)-1]; !strings.Contains(last, "door-a") || !strings.Contains(last, "*** [") {
+		t.Errorf("the last non-empty line is %q — the tail the runner flattens into a bead is %q, and dropping `--output-sync` may not cost the tail: it is MADE by the serial re-run, not by the body's output discipline (ADR 0088 D1/D6.7/D6.8)\nfull output:\n%s", last, said, out)
+	}
+	if strings.Contains(said, ldcChatter) {
+		t.Errorf("the tail the runner flattens into a bead is %q — it carries a GREEN door's output, which is what the serial re-run exists to displace and what interleaving must not put back (ADR 0088 D6.7/D6.8)\nfull output:\n%s", said, out)
+	}
+	// AND THE CONTROL, where this box can give one: with the shim out of the
+	// way the same fixture must spell the option. On a venue whose own make
+	// is pre-4.0 there is nothing to control against — the box IS the venue —
+	// and ldcParallelStep's probe says which of the two this is.
+	if !ldcMakeTakesOutputSync() {
+		t.Log("this box's own make takes no --output-sync either, so the control below is the same reading as the arm; the venue is the box")
+		return
+	}
+	plain, _ := ldcRun(t, ldcTree(t, ldcBatchMakefile()))
+	if !strings.Contains(plain, "--output-sync=target") {
+		t.Errorf("the same fixture run WITHOUT the shim spells no `--output-sync=target` on a box whose make takes it — then the arm above is not about the shim\n%s", plain)
 	}
 }
 
