@@ -12,6 +12,7 @@ import (
 	"os"
 	"path/filepath"
 	"strings"
+	"syscall"
 	"testing"
 )
 
@@ -43,6 +44,19 @@ func dflHomeLeaf(rel string) func(t *testing.T, f wrcFixture) (string, string) {
 // dflCodexDBWant is the remedy both refusals over codex's db print: this
 // bead's and the producer's own, which fires first once it is in the tree.
 var dflCodexDBWant = []string{"Remove it on the host and relaunch"}
+
+// dflUnsearchable names the producers whose unsearchable directory reaches
+// denyFileLeafRefusal's lstat-error arm (ranger-base-z54g4). The rest do not,
+// for reasons that are not this arm's: under an unsearchable codex home,
+// codexMemoriesDB's own lstat refuses first (its witness is
+// TestQAWallRuntimeConfigCodexMemoriesDBNonRegularNameRefuses), so a codex
+// row would stay red with this arm narrowed to a skip. The git rows:
+// ranger-base-ah0q5.
+var dflUnsearchable = map[string]bool{
+	"claude exec config (seeded)":         true,
+	"grok exec member (seeded)":           true,
+	"claude server-policy cache (masked)": true,
+}
 
 func dflCases() []dflCase {
 	fo := []string{"ranger-base-fo1vb"}
@@ -98,6 +112,15 @@ func dflHasAny(err error, want []string) bool {
 // names the link's target.
 func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testing.T) {
 	// No t.Parallel: the fixture sets HOME and the CLI home variables.
+	names := map[string]bool{}
+	for _, tc := range dflCases() {
+		names[tc.name] = true
+	}
+	for n := range dflUnsearchable {
+		if !names[n] {
+			t.Errorf("dflUnsearchable names %q, which is no row of dflCases, so its unsearchable arm runs nowhere", n)
+		}
+	}
 	for _, tc := range dflCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			f := wrcFixtureIn(t, t.TempDir())
@@ -136,11 +159,21 @@ func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testin
 			if err := os.WriteFile(target, []byte("x"), 0o644); err != nil {
 				t.Fatal(err)
 			}
-			for _, pl := range []struct{ name, to string }{
-				{"link to a seat-writable file", target},
-				{"dangling link", filepath.Join(f.dir, "nowhere")},
+			// A link is the case the bead was for; a directory and a FIFO are
+			// the refusal's breadth PAST a link, which its comment promises
+			// and which no other mechanism witnesses for most producers
+			// (ranger-base-z54g4). Narrowing the arm to links alone reds the
+			// last two rows.
+			for _, pl := range []struct {
+				name, to string
+				plant    func() error
+			}{
+				{"link to a seat-writable file", target, func() error { return os.Symlink(target, leaf) }},
+				{"dangling link", filepath.Join(f.dir, "nowhere"), func() error { return os.Symlink(filepath.Join(f.dir, "nowhere"), leaf) }},
+				{"directory", "", func() error { return os.Mkdir(leaf, 0o755) }},
+				{"fifo", "", func() error { return syscall.Mkfifo(leaf, 0o644) }},
 			} {
-				if err := os.Symlink(pl.to, leaf); err != nil {
+				if err := pl.plant(); err != nil {
 					t.Fatal(err)
 				}
 				r, err := f.a.bwrapRender(f.ag, rt, cwd, f.gates)
@@ -150,9 +183,11 @@ func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testin
 				if _, err := f.a.RenderSeatbelt(f.ag, cwd, rt.StateDirs...); !dflHasAny(err, tc.want) {
 					t.Errorf("%s at %s: seatbelt render err=%v, want a refusal citing %v", pl.name, leaf, err, tc.want)
 				}
-				c := carve()
-				if containsString(c.Deny, absResolve(pl.to)) || containsString(c.DenyFile, absResolve(pl.to)) {
-					t.Errorf("%s at %s: the carve names the link's target %s: deny=%v", pl.name, leaf, pl.to, c.Deny)
+				if pl.to != "" {
+					c := carve()
+					if containsString(c.Deny, absResolve(pl.to)) || containsString(c.DenyFile, absResolve(pl.to)) {
+						t.Errorf("%s at %s: the carve names the link's target %s: deny=%v", pl.name, leaf, pl.to, c.Deny)
+					}
 				}
 				if _, err := os.Lstat(filepath.Join(f.dir, "nowhere")); !os.IsNotExist(err) {
 					t.Errorf("%s at %s: the dangling link's target was created: %v", pl.name, leaf, err)
@@ -160,6 +195,29 @@ func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testin
 				if err := os.Remove(leaf); err != nil {
 					t.Fatal(err)
 				}
+			}
+
+			// A name that cannot be ASKED about refuses too
+			// (ranger-base-z54g4): the leaf's directory is the seat's to
+			// chmod, and with it unsearchable the lstat answers EACCES, not
+			// ENOENT, which no plant above reaches.
+			if !dflUnsearchable[tc.name] || os.Geteuid() == 0 {
+				return // see dflUnsearchable; root searches a mode-000 directory
+			}
+			dir := filepath.Dir(leaf)
+			if err := os.Chmod(dir, 0o000); err != nil {
+				t.Fatal(err)
+			}
+			defer func() { _ = os.Chmod(dir, 0o755) }()
+			if _, err := os.Lstat(leaf); err == nil || os.IsNotExist(err) {
+				t.Fatalf("lstat %s under a mode-000 directory: err=%v, want a non-ENOENT error, so nothing here is measured", leaf, err)
+			}
+			r, err := f.a.bwrapRender(f.ag, rt, cwd, f.gates)
+			if !dflHasAny(err, tc.want) {
+				t.Errorf("unsearchable %s: bwrap render err=%v, want a refusal citing %v\n argv: %q", dir, err, tc.want, r.Argv)
+			}
+			if _, err := f.a.RenderSeatbelt(f.ag, cwd, rt.StateDirs...); !dflHasAny(err, tc.want) {
+				t.Errorf("unsearchable %s: seatbelt render err=%v, want a refusal citing %v", dir, err, tc.want)
 			}
 		})
 	}

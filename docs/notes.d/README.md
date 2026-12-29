@@ -8,6 +8,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 
 ## 2026-12
 
+- [ranger-base-z54g4](ranger-base-z54g4.md) — Witnesses for two render refusals' non-link arms (ranger-base-z54g4) — 2026-12-28
 - [ranger-base-wfd25](ranger-base-wfd25.md) — A scope label is a label `posse freeze` would accept — both halves of that, not one (ranger-base-wfd25) — 2026-12-28
 - [ranger-base-w1fvh](ranger-base-w1fvh.md) — Two pins that were wrong about what they measure (ranger-base-w1fvh) — 2026-12-28
 - [ranger-base-sj78i](ranger-base-sj78i.md) — codex's memories db, carved read-only only when present (ranger-base-sj78i) — 2026-12-28

@@ -941,6 +941,35 @@ func TestQAWallRuntimeConfigCodexMemoriesDBNonRegularNameRefuses(t *testing.T) {
 		})
 	}
 
+	// A name that cannot be ASKED about refuses too (ranger-base-z54g4): the
+	// codex home is the seat's to chmod, and with it unsearchable the lstat
+	// answers EACCES, not ENOENT. Every plant above lstats fine, so only this
+	// reaches the arm. The direct call is the strict witness: with the arm
+	// narrowed to a skip, a later refusal over another leaf in the same home
+	// could still fail the renders.
+	t.Run("unsearchable codex home", func(t *testing.T) {
+		if os.Geteuid() == 0 {
+			t.Skip("NOTHING MEASURED: root searches a mode-000 directory")
+		}
+		if err := os.Chmod(h, 0o000); err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() { _ = os.Chmod(h, 0o755) })
+		if _, err := os.Lstat(db); err == nil || os.IsNotExist(err) {
+			t.Fatalf("lstat %s under a mode-000 home: err=%v, want a non-ENOENT error, so nothing here is measured", db, err)
+		}
+		if err := codexMemoriesDBRefusal(rt.StateDirs); err == nil || !strings.Contains(err.Error(), "ranger-base-mwdaq") {
+			t.Errorf("codexMemoriesDBRefusal under an unsearchable home: err=%v, want the mwdaq refusal", err)
+		}
+		r, err := f.a.bwrapRender(f.ag, rt, f.dir, f.gates)
+		if err == nil || !strings.Contains(err.Error(), "ranger-base-mwdaq") {
+			t.Errorf("bwrap render under an unsearchable %s: err=%v, want the mwdaq refusal\n argv: %q", h, err, r.Argv)
+		}
+		if _, err := f.a.RenderSeatbelt(f.ag, f.dir, rt.StateDirs...); err == nil || !strings.Contains(err.Error(), "ranger-base-mwdaq") {
+			t.Errorf("seatbelt render under an unsearchable %s: err=%v, want the mwdaq refusal", h, err)
+		}
+	})
+
 	// A grok seat on the same box is not refused over codex's name: no grant
 	// of its reaches it.
 	if err := os.Symlink(planted, db); err != nil {
