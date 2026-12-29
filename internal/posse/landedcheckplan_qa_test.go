@@ -547,17 +547,83 @@ func TestQALandedCheckStopsAtTheFirstRedAndTheTailNamesIt(t *testing.T) {
 // IT ASSERTS MAKE'S OWN COMPLAINT AND NOT MERELY THE DOOR'S NAME, which is
 // not pedantry: this script PRINTS a line naming the door before it re-runs
 // it, so a check for the name alone is satisfied by that line and the arm
-// survives the removal of the whole re-run (MEASURED 2026-11-22, mutation A
-// below, before this was tightened). What D6.7 promises is the door's own
+// survives the removal of the whole re-run (MEASURED 2026-11-22 with the
+// dropped-re-run mutant recorded below, before this was tightened; it reds
+// under that mutant today, which is the tightening holding). What D6.7
+// promises is the door's own
 // complaint plus make's line naming it — the sentence a seat would read — so
 // that is what is pinned.
 //
-// MUTATIONS (MEASURED 2026-11-22, this file's arms, `-run LandedCheck`):
-//   - dropping the `serial_rerun` call from the script's red path reds this
-//     arm and `…ADoorGreenWhenReRunAloneIsStillRed`, and nothing else;
+// THE DROPPED-RE-RUN MUTANT HAS ONE SPELLING, and this is the place that says
+// which (ranger-base-oxym3). It is the whole re-run BLOCK in the red path:
+// `rerun_rc=0`, the `serial_rerun "$first_door"` call, the `if [ "$rerun_rc"
+// -ne 0 ]` exit and the green-alone `die`, replaced by `exit "$rc"` — so the
+// parallel body's own status is the verdict and no second make runs. That
+// spelling is fixed here because the one-line reading is a DIFFERENT mutant
+// and nobody could tell which the record meant: deleting the `serial_rerun`
+// call alone leaves `rerun_rc=0` on the line above it, so the script still
+// runs under `set -u` and every red falls through to the green-alone `die` —
+// a script that re-runs nothing AND reports every dead door as a flake, which
+// is not "the re-run dropped" but a wrong-finding mutant wearing its name.
+// (The bead's note that the bare deletion leaves `rerun_rc` unset is wrong,
+// and MEASURED so: that assignment has preceded the call since
+// ranger-base-25kki wrote both.)
+//
+// MUTATIONS (re-MEASURED 2026-12-29, this file's arms, `-run LandedCheck`,
+// linux, GNU Make 4.4.1, baseline 26 arms green in 4.07s; each of the two
+// mutants below run three times with an identical set every time, which is
+// worth the runs because these are ranger-base-5bdkg's load-dependent
+// fixtures and a one-run set can be a fixture guard rather than a mutant.
+// docs/notes.d/ranger-base-oxym3.md has the readings and the method):
+//   - the dropped-re-run block above reds EIGHT arms: this one, `…ADoorGreen
+//     WhenReRunAloneIsStillRed`, `…ReRunsTheFirstFailedDoorAloneWhenTwoDied`,
+//     `…StopsAtTheFirstRedAndTheTailNamesIt`, `…IgnoresAnInheritedKeepGoing`,
+//     `…TailNamesTheDoorUnderARecursiveDoor`, `…StripsALevelUnderAnAliasedMake`
+//     and `…RunsWhereMakeHasNoOutputSync`. Every one of the other seven reads
+//     the tail the re-run MAKES, which is why they red.
+//   - the one-line mutant — the `serial_rerun` CALL alone — reds SIX, a set
+//     that is neither a subset nor a superset of that one: five of the above
+//     (this arm, `…ReRuns…`, `…TailNamesTheDoorUnderARecursiveDoor`,
+//     `…StripsALevelUnderAnAliasedMake`, `…RunsWhereMakeHasNoOutputSync`) plus
+//     `…DoesNotReadAnIgnoredErrorAsTheCause`, which reds because every red door
+//     is now reported as a flake. `…ADoorGreen…`, `…StopsAtTheFirstRed…` and
+//     `…IgnoresAnInheritedKeepGoing` all SURVIVE it: each reads the last line,
+//     and the green-alone `die` this mutant keeps names the door on it. That
+//     divergence is the whole argument for fixing the spelling.
+//   - THE 2026-11-22 RECORD HERE IS REPRODUCED BY NEITHER, and "arms added
+//     since" does not explain it. That record read "this arm and
+//     `…ADoorGreen…`, and nothing else". Four of the block mutant's eight
+//     arms do postdate the commit that wrote it (221d4621): `…ReRuns…`,
+//     `…RunsWhereMakeHasNoOutputSync`, `…StripsALevelUnderAnAliasedMake` and
+//     `…TailNamesTheDoorUnderARecursiveDoor`. But `…StopsAtTheFirstRed…` and
+//     `…IgnoresAnInheritedKeepGoing` were both there, asserting the same "last
+//     non-empty line names door-a" they assert today, over a red path that is
+//     byte-identical to today's — so the block mutant reddened them then too,
+//     and the one-line mutant left `…ADoorGreen…` green then as now. The
+//     record was incomplete when it was written as well as aged. It was
+//     re-measured rather than audited: the script and these fixtures have
+//     both moved since (ranger-base-ont3e, -0w5bl, -1jj1g, -5bdkg), so the
+//     2026-11-22 reading is not reproducible on this tree at all.
 //   - putting the body back to a serial `make` with the re-run kept reds this
 //     arm too, at its fixture guard: with no `-j` the slow green sibling never
 //     runs at all, so the shape this arm is about does not exist.
+//
+// NO ARM-TO-MUTANT SET HERE CLAIMS EXCLUSIVITY ANY MORE, deliberately. Both
+// records in this file that did have failed inside five weeks — this one and
+// the LAST-dead-door mutant's below, re-measured on ranger-base-5bdkg — and
+// both the same way: an arm written for an unrelated clause of D6 reads the
+// tail, so it reds on anything that stops the tail being made. That is how an
+// exclusivity claim ages, and, as the bullet above shows, also how one is
+// wrong on the day it is written — the arms it has to account for are every
+// arm in the file, and nothing makes the author of one mutant think about
+// them. An "and nothing else" is a claim about the whole file that reads like
+// a claim about one arm, which is why it keeps being made and keeps being
+// false. A
+// count of reddened arms is therefore a fact about how many arms exist, which
+// every landing may move, while the claim worth keeping is that the mutant
+// reds THIS arm. The sets are recorded with their date because they are
+// evidence the arm bites, not because the next reader should expect the same
+// numbers.
 //
 // `--output-sync=target` is NOT pinned by behaviour, and the comment says so
 // rather than implying it: removing it reds only the four plan arms, which
@@ -673,9 +739,13 @@ func ldcStepsIn(t *testing.T, out string) []string {
 //     `TailNamesTheDoorUnderARecursiveDoor`. make reports a recursive failure
 //     twice, so those transcripts hold two dead-door lines as well and the
 //     last of them is the inner target. That is the arm-to-mutant claim
-//     holding and its exclusivity having aged, not the pin weakening; see
-//     ranger-base-5bdkg for the same drift in the record below, which was not
-//     re-measured.
+//     holding and its exclusivity having aged, not the pin weakening. The
+//     dropped-re-run record above drifted the same way and has now been
+//     re-measured too (ranger-base-oxym3, which also fixed WHICH mutant that
+//     sentence names); neither record claims exclusivity any more, and the
+//     reason is at the end of that block. This arm is in that mutant's set as
+//     well, for the reason this bullet gives: with no re-run there is no step
+//     2 to assert.
 //   - ALONE needs a TWO-line mutant, and that is worth saying because the
 //     one-line one is EQUIVALENT: `serial_rerun $doors` changes nothing,
 //     since `serial_rerun`'s body is `step make … "$1"` and drops every word
@@ -742,10 +812,25 @@ func TestQALandedCheckReRunsTheFirstFailedDoorAloneWhenTwoDied(t *testing.T) {
 // passes afterwards, so the `-j4` body reds and the re-run alone is green,
 // with no timing anywhere in it.
 //
-// MUTATION (MEASURED 2026-11-22): exiting with the re-run's own status — the
-// one-line change that reads serial green as green — reds this arm alone.
-// Dropping the re-run entirely reds it as well, and that is the right
-// coupling: with no second make there is no serial verdict to misread.
+// MUTATIONS. Exiting with the re-run's own status — the one-line change that
+// reads serial green as green — reds this arm alone (MEASURED 2026-11-22).
+//
+// Dropping the re-run reds it as well, and that is the right coupling: with
+// no second make there is no serial verdict to misread. But only under ONE of
+// the two readings that sentence used to have, which is why the spelling is
+// now fixed in one place — `…TailIsTheFailedDoorsAndNotASlowGreenSiblings`,
+// which has the set this file's arms red under each, re-MEASURED 2026-12-29
+// (ranger-base-oxym3). Dropping the whole re-run BLOCK, so the parallel
+// body's status is the verdict, reds this arm. Deleting the `serial_rerun`
+// CALL and nothing else does not: `rerun_rc=0` above it survives, every red
+// then falls through to the green-alone `die`, and this arm reads that die —
+// it asserts the exit is nonzero and the last line names the door and says
+// "green alone", all three of which that mutant still delivers while re-running
+// nothing at all. So this arm is coupled to the serial VERDICT and not to the
+// second make, and the arm that catches the call-only mutant is
+// `…DoesNotReadAnIgnoredErrorAsTheCause`, which reds because a door that
+// passed is now reported as a flake. No count here claims exclusivity; the
+// reason is at the end of that other arm's block.
 func TestQALandedCheckADoorGreenWhenReRunAloneIsStillRed(t *testing.T) {
 	t.Parallel()
 	mk := "test: door-a door-b\n" +
