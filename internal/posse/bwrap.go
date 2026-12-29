@@ -1876,8 +1876,15 @@ func bwrapWallRoot() string {
 // nothing binds their parents), and a bead that adds one widens this
 // function rather than exempting itself.
 func bwrapPinned(p string, grants, dsts []string) (string, bool) {
+	return bwrapPinnedWith(newPathMemo(), p, grants, dsts)
+}
+
+// bwrapPinnedWith is bwrapPinned resolving through m, so a caller asking it
+// of every bind source in one render resolves the grant and mount lists once
+// for all of them rather than once per source per component.
+func bwrapPinnedWith(m *pathMemo, p string, grants, dsts []string) (string, bool) {
 	for _, c := range bwrapPathComponents(p) {
-		if !bwrapStrictlyInsideGrant(c, grants) || bwrapIsMountDst(c, dsts) {
+		if !bwrapStrictlyInsideGrantMemo(m, c, grants) || bwrapIsMountDstMemo(m, c, dsts) {
 			continue
 		}
 		return c, false
@@ -1909,8 +1916,15 @@ func bwrapPathComponents(p string) []string {
 
 // bwrapStrictlyInsideGrant is "c's parent is writable in this render".
 func bwrapStrictlyInsideGrant(c string, grants []string) bool {
+	return bwrapStrictlyInsideGrantMemo(nil, c, grants)
+}
+
+// bwrapStrictlyInsideGrantMemo is that question resolving through m: the
+// grant set is fixed for a render and was re-resolved for every component of
+// every bind source (pathMemo's comment prices it).
+func bwrapStrictlyInsideGrantMemo(m *pathMemo, c string, grants []string) bool {
 	for _, g := range grants {
-		for _, gs := range []string{g, absResolve(g)} {
+		for _, gs := range []string{g, m.resolve(g)} {
 			if gs != c && insideDir(gs, c) {
 				return true
 			}
@@ -1985,9 +1999,18 @@ func (m bwrapGrantMount) what() string {
 // is to refuse a RENAME from inside the namespace, which is about the NEXT
 // render and not this run.
 func bwrapGrantMounts(grants []string) []bwrapGrantMount {
+	return bwrapGrantMountsWith(newPathMemo(), grants)
+}
+
+// bwrapGrantMountsWith is bwrapGrantMounts with the memo supplied, so a pin
+// can read how many paths one call resolved (sealresolve_qa_test.go).
+func bwrapGrantMountsWith(m *pathMemo, grants []string) []bwrapGrantMount {
 	isGrant := func(c string) bool {
 		for _, g := range grants {
-			if g == c || absResolve(g) == absResolve(c) {
+			if g == c {
+				return true
+			}
+			if m.resolve(g) == m.resolve(c) {
 				return true
 			}
 		}
@@ -1997,7 +2020,7 @@ func bwrapGrantMounts(grants []string) []bwrapGrantMount {
 	var pins []string
 	for _, g := range grants {
 		for _, c := range bwrapPathComponents(g) {
-			if isGrant(c) || !bwrapStrictlyInsideGrant(c, grants) {
+			if isGrant(c) || !bwrapStrictlyInsideGrantMemo(m, c, grants) {
 				continue
 			}
 			if _, seen := pinFor[c]; seen {
@@ -2197,6 +2220,15 @@ func bwrapLeafStat(shape, p string, grants []string) (exists bool, fi os.FileInf
 // mount that lands LATER still pins a name against a rename, which is all
 // this list is for.
 func bwrapCarvePins(head, tail, grants []string) []string {
+	return bwrapCarvePinsWith(newPathMemo(), head, tail, grants)
+}
+
+// bwrapCarvePinsWith is bwrapCarvePins with the memo supplied, so a pin can
+// read how many paths one call resolved (sealresolve_qa_test.go). This is the
+// loop pathMemo's comment prices highest: components of every mount source
+// and destination, each asked of the whole mount list and the whole grant
+// set, and every question re-resolved both lists.
+func bwrapCarvePinsWith(pm *pathMemo, head, tail, grants []string) []string {
 	ms := bwrapMounts(tail)
 	dsts := append(bwrapMountDsts(bwrapMounts(head)), bwrapMountDsts(ms)...)
 	var pins []string
@@ -2206,7 +2238,7 @@ func bwrapCarvePins(head, tail, grants []string) []string {
 				continue // a --tmpfs has no source at all
 			}
 			for _, c := range bwrapPathComponents(p) {
-				if c == p || bwrapIsMountDst(c, dsts) || !bwrapStrictlyInsideGrant(c, grants) {
+				if c == p || bwrapIsMountDstMemo(pm, c, dsts) || !bwrapStrictlyInsideGrantMemo(pm, c, grants) {
 					continue
 				}
 				pins = append(pins, c)
@@ -2233,8 +2265,20 @@ func bwrapCarvePinFor(tail []string, p string) string {
 
 // bwrapIsMountDst is "this render mounts something at exactly c".
 func bwrapIsMountDst(c string, dsts []string) bool {
+	return bwrapIsMountDstMemo(nil, c, dsts)
+}
+
+// bwrapIsMountDstMemo is that question resolving through m. It was the most
+// expensive loop in the package — 17.7% of arm 1's CPU through
+// bwrapCarvePins alone — because it resolved BOTH sides per destination: a
+// 30-entry mount list asked c's own resolution thirty times, and the mount
+// list is fixed for the render.
+func bwrapIsMountDstMemo(m *pathMemo, c string, dsts []string) bool {
 	for _, d := range dsts {
-		if d == c || absResolve(d) == absResolve(c) {
+		if d == c {
+			return true
+		}
+		if m.resolve(d) == m.resolve(c) {
 			return true
 		}
 	}
@@ -2418,11 +2462,12 @@ func bwrapRefuseUnpinnedSource(argv, grants []string) error {
 	}
 	ms := bwrapMounts(argv)
 	dsts := bwrapMountDsts(ms)
+	pm := newPathMemo()
 	for _, m := range ms {
 		if m.Src == "" {
 			continue
 		}
-		loose, ok := bwrapPinned(m.Src, grants, dsts)
+		loose, ok := bwrapPinnedWith(pm, m.Src, grants, dsts)
 		if ok {
 			continue
 		}
@@ -2520,11 +2565,12 @@ func bwrapRefuseUnpinnedDst(argv, grants []string) error {
 	}
 	ms := bwrapMounts(argv)
 	dsts := bwrapMountDsts(ms)
+	pm := newPathMemo()
 	for _, m := range ms {
 		if m.Src == m.Dst {
 			continue
 		}
-		loose, ok := bwrapPinned(m.Dst, grants, dsts)
+		loose, ok := bwrapPinnedWith(pm, m.Dst, grants, dsts)
 		if ok {
 			continue
 		}

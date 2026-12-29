@@ -2903,12 +2903,23 @@ type pidDeny struct {
 // project, the home is elsewhere — that is one entry or none; it is the
 // session dispatched INTO the constitution repo that grows the list, which
 // is the session this bead is about.
+// It takes a pathMemo because it is one of the four loops pathMemo's comment
+// prices: every ancestor of every denied path asked the whole writable set,
+// and each question re-resolved both sides. The denied paths share their
+// ancestors, so the distinct set is small and the memo is nearly all of the
+// saving.
 func renameSeal(denied, writable []string) []string {
+	return renameSealWith(newPathMemo(), denied, writable)
+}
+
+// renameSealWith is renameSeal with the memo supplied, so a pin can read how
+// many paths one call resolved (sealresolve_qa_test.go).
+func renameSealWith(m *pathMemo, denied, writable []string) []string {
 	var out []string
 	for _, d := range denied {
 		for p := filepath.Dir(d); ; p = filepath.Dir(p) {
 			parent := filepath.Dir(p)
-			if parent == p || !writeGranted(writable, p) || !writeGranted(writable, parent) {
+			if parent == p || !writeGrantedMemo(m, writable, p) || !writeGrantedMemo(m, writable, parent) {
 				break
 			}
 			out = append(out, p)
@@ -2920,8 +2931,19 @@ func renameSeal(denied, writable []string) []string {
 // writeGranted reports whether any entry of a writable set covers p — the
 // question the sandbox asks of the allow block, not string equality.
 func writeGranted(writable []string, p string) bool {
+	return writeGrantedMemo(nil, writable, p)
+}
+
+// writeGrantedMemo is writeGranted resolving through m. Beside the memo it
+// also hoists p's own resolution out of the loop: underDir resolved BOTH
+// sides per entry, so a 20-entry writable set asked p's resolution twenty
+// times for one question. Same answer — one call, one filesystem — and it is
+// the half of the saving every one of writeGranted's own callers gets for
+// free, memo or not.
+func writeGrantedMemo(m *pathMemo, writable []string, p string) bool {
+	rp := m.resolve(p)
 	for _, w := range writable {
-		if underDir(w, p) {
+		if insideDir(m.resolve(w), rp) {
 			return true
 		}
 	}
@@ -3011,6 +3033,73 @@ func absResolve(p string) string {
 		p = abs
 	}
 	return resolveExisting(p)
+}
+
+// pathMemo answers absResolve once per distinct path for ONE UNIT OF WORK.
+//
+// absResolve is a filesystem read — filepath.EvalSymlinks over the longest
+// existing prefix, one Lstat per component, and resolveExisting climbs when
+// the leaf does not exist yet — and the render path asks it of the same
+// FIXED lists inside nested loops: a grant set per path component per bind
+// source (bwrapCarvePins, bwrapPinned, bwrapGrantMounts), a writable set per
+// ancestor per denied path (renameSeal). None of those lists changes while
+// the loop runs, and every iteration re-resolved all of it.
+//
+// MEASURED 2026-12-28, this box (linux 7.2.15, 16 cores, 27.2 GiB,
+// go1.27.3-X:nodwarf5), internal/posse's arm 1 run whole with its testlog
+// streamed to a counter: 70,579,600 logged os calls, 69,682,242 of them
+// `stat`, and 45.8% of the package's CPU samples inside
+// filepath.EvalSymlinks. Four loops were 30.8% of the arm between them —
+// bwrapCarvePins 17.7%, renameSeal 8.0%, bwrapPinned 3.8%, bwrapGrantMounts
+// 1.3% — all of it spent re-resolving a list each had already resolved. The
+// arm's own wall, the two binaries run back to back in one suite slot:
+// 310s before, 198s after. ranger-base-sspjk has the census;
+// docs/notes.d/ranger-base-sspjk.md has the per-caller table.
+//
+// SCOPED TO A CALL AND NOT TO THE PROCESS, and that is the whole of its
+// safety. A package-level cache would be a claim that no path this process
+// resolves ever moves, and this package's own tests plant a symlink at a
+// name, render, remove it and render again — the second answer has to be the
+// new one, which is the defect those tests exist to catch. A memo made at
+// the top of one render claims only that the filesystem does not move DURING
+// that render, which every one of these loops already assumed: each resolved
+// the same string repeatedly and compared the answers as if they were one
+// answer. Where that claim does not hold the loop was already incoherent.
+//
+// A NIL *pathMemo RESOLVES EVERY TIME, which is the behaviour before this
+// existed. It is the right value for a call site with nothing to memoise —
+// one question about one path — and it keeps the helpers below usable from
+// the twenty-odd callers that are not in a loop without making each of them
+// declare a scope it does not have.
+// TWO COUNTERS AND NOT ONE, because a pin needs both halves to be
+// discriminating (sealresolve_qa_test.go). `resolves` alone cannot see a
+// loop that stops asking the memo at all — a call site put back to
+// absResolve, or handed nil — because such a loop reports zero, which reads
+// exactly like the cheapest possible answer. `asks` is what says the
+// questions are still being asked, and the property is the RATIO: ask the
+// nested loop's worth, resolve the distinct paths. Neither a wall clock nor
+// a syscall count is a thing a test on this box can assert.
+type pathMemo struct {
+	seen     map[string]string
+	asks     int // calls to resolve, memo hits included
+	resolves int // calls that reached absResolve, i.e. the filesystem
+}
+
+func newPathMemo() *pathMemo { return &pathMemo{seen: make(map[string]string)} }
+
+// resolve is absResolve, once per distinct path for the life of m.
+func (m *pathMemo) resolve(p string) string {
+	if m == nil {
+		return absResolve(p)
+	}
+	m.asks++
+	if r, ok := m.seen[p]; ok {
+		return r
+	}
+	r := absResolve(p)
+	m.resolves++
+	m.seen[p] = r
+	return r
 }
 
 // underDir reports whether p is dir or inside it, compared as the sandbox
