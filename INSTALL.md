@@ -470,10 +470,20 @@ That build carries the seed tree (`examples/`) embedded, so `posse init`
 works with no repo beside it. `@latest` installs the newest release tag —
 currently `v0.6.0`, which trails `main`.
 
-**Verify:** `posse version` prints `0.6.0` — the tag, with no `+<sha>`,
-which is how a release install reads. Installed off a later commit
-(`@main`, or once the tag moves) it prints `0.6.0+<sha>` instead, naming
-that commit out of the binary's own build info (ranger-base-bzu).
+**Verify:** `posse version` prints `0.6.0` — the tag, with no `+<sha>`.
+Installed off a later commit (`@main`, or once the tag moves) it prints
+`0.6.0+<sha>` instead, naming that commit out of the binary's own build info
+(ranger-base-bzu).
+
+**That bare number is this route's render and no other** (ranger-base-orzjg).
+It is NOT how a release install reads: the `brew install` in step 2 above
+prints `0.6.0+<sha>` at the very same tag, and so does the GitHub release
+tarball. The difference is the stamp, not the commit — `scripts/release-artifacts.sh`
+stamps the sha it cut from (`posse gates` reads it to name which walls that
+release carries, and `internal/posse/releasestamp.go` refuses to believe a
+release stamp that names no commit), while `go install` stamps nothing at all,
+so the version falls back to the binary's own build info, which at this
+source's exact tag collapses to the tag rather than printing it twice.
 
 It is not the promotion path a fleet should use: the tag lags, and the fleet
 needs a build stamped with the exact commit. Prefer `make install`.

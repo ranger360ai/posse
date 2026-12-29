@@ -125,9 +125,20 @@ file, not just the current shell. That binary carries the seed tree embedded,
 so `posse init` needs no repo beside it. `@latest` resolves to the newest
 release tag — currently `v0.6.0` — which trails `main`, so what installs is
 the tag, not the tree whose README you are reading. That build says so:
-`posse version` prints `0.6.0`, the tag it came from, where a build of a
-later commit prints `0.6.0+<sha>`. `make install` stays the path for a
-fleet, because a fleet wants the exact commit.
+`posse version` prints `0.6.0`, the tag it came from, where a `go install` of
+a later commit prints `0.6.0+<sha>`.
+
+**The bare number is the `go install` route's render and no other**
+(ranger-base-orzjg). A binary you *download* — the GitHub release tarball, or
+the Homebrew tap, whose three-command sequence is
+[INSTALL.md §2](INSTALL.md) and not this page — prints
+`0.6.0+<sha>` at that very same tag. Both are right and they are the same
+tag: the release build stamps the commit it was cut from and `go install`
+stamps nothing, so a `go install` binary falls back to its own build info,
+which at this source's exact tag collapses to the tag rather than saying it
+twice. The release side's sha is load-bearing, not decoration — `posse gates`
+reads it to name which walls that release carries. `make install` stays the
+path for a fleet, because a fleet wants the exact commit.
 
 `posse version` prints `0.6.0+<sha>[-dirty]` for a build made here, and the
 cockpit header shows the same, so "which build is live" is one glance. The

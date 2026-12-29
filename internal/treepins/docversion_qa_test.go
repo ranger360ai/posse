@@ -46,7 +46,13 @@ func TestReaderDocsPromiseThisSourcesVersion(t *testing.T) {
 	// it, and the Released line IS a promise of this source's version: main
 	// carries the released number and the cut bumps the const and this line
 	// together (docs/runbooks/release.md).
-	const wantSites = 11
+	//
+	// Thirteen since ranger-base-orzjg: one `X.Y.Z+<sha>` on each page, where
+	// each now says what a DOWNLOADED release prints as against what the
+	// `go install` route prints. The bead was filed because the two renders
+	// were conflated — see releaseversiondoc_qa_test.go, which holds the prose
+	// to the distinction while this pin holds both numbers to the const.
+	const wantSites = 13
 
 	sites := 0
 	for _, f := range []string{"INSTALL.md", "README.md"} {
