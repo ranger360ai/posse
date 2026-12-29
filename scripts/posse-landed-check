@@ -169,8 +169,21 @@
 # a disagreement between the two reds a plan arm.
 #
 # THE EXIT HATCH is three deletions now — `-j$jobs_at_a_time`, the
-# `${output_sync:+…}` word with the probe above it, and the `serial_rerun`
-# call — which restores the serial runner this replaced.
+# `${output_sync:+…}` word with the probe above it, and the whole RE-RUN BLOCK,
+# with `exit "$rc"` in its place — which restores the serial runner this
+# replaced. The third is a BLOCK and not the one line it looks like: `rerun_rc=0`,
+# the `serial_rerun` call, the `if [ "$rerun_rc" -ne 0 ]` exit AND the
+# green-alone `die`, all four. Delete the call alone and `rerun_rc` stays 0, so
+# every red falls through to that `die` and the serial runner you have just
+# restored reports every door that really failed as "red under -j4 and green
+# alone" — a flake finding on a bead for a door that died. That is the class
+# `TestQALandedCheckDoesNotReadAnIgnoredErrorAsTheCause` exists to catch, and it
+# does: the one-line deletion reds it, and the hatch as spelled above does not.
+# MEASURED 2026-12-29, this sentence's own recipe and mutants (a) and (b):
+# docs/notes.d/ranger-base-oxym3.md, which is the ONE place those readings are
+# said. Until ranger-base-3ainz this sentence named "the `serial_rerun` call",
+# which was reading (a) — so a reader who followed it got the wrong finding, not
+# the serial runner.
 #
 # WHAT IT COSTS, paid outside the lock and holding nothing: see
 # docs/notes.d/ranger-base-r3pqf.md, which is the ONE place this script's

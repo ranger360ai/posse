@@ -144,3 +144,32 @@ wait, because a serial body never forks the second door — both expected.)
 The hatch needs the whole block gone, which is (b). Filed to the code lane as
 ranger-base-3ainz; it is a header sentence, so nothing a process does changes
 until somebody follows it.
+
+### The rewritten sentence, run (ranger-base-3ainz)
+
+The header says the block now, and the recipe it prescribes has been FOLLOWED
+and measured rather than only reasoned about — same box and filter as above,
+baseline green at 4.345s. Planted all three deletions as the new sentence
+spells them (`-j4`, the `${output_sync:+…}` word with its probe, and the block
+replaced by `exit "$rc"`), diffed against HEAD and `bash -n`'d:
+
+| mutant | arms red |
+|---|---|
+| **(hatch)** as it READ — three deletions, `serial_rerun` call as the third | 10 |
+| **(hatch′)** as it reads NOW — three deletions, the re-run BLOCK as the third | 10 |
+
+The count is the same and the set is not. `…DoesNotReadAnIgnoredErrorAsTheCause`
+is in the first and not the second: under (hatch′) it PASSES in 1.04s, as do
+`…StopsAtTheFirstRedAndTheTailNamesIt` and `…IgnoresAnInheritedKeepGoing` (30.07s
+each, the fixture guard's own wait). So the restored runner reds on a red and
+names the door, which is what the sentence claims and what reading (a) did not
+deliver. (hatch′)'s ten are the four plan arms, which hold `-j4` and
+`--output-sync` as text; three fixture guards that fatal after a 30s wait
+because a serial body never forks the second door
+(`…ReRunsTheFirstFailedDoorAloneWhenTwoDied`, `…RunsWhereMakeHasNoOutputSync`,
+`…TailIsTheFailedDoorsAndNotASlowGreenSiblings`); and
+`…StripsALevelUnderAnAliasedMake`, `…TailNamesTheDoorUnderARecursiveDoor`,
+`…ADoorGreenWhenReRunAloneIsStillRed`. All ten are arms whose subject IS the
+parallel design, so somebody taking the hatch is updating them on purpose —
+none of them is a wrong finding. No exclusivity is claimed for either set, for
+the reason the section above gives.
