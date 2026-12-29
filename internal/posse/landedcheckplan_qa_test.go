@@ -61,6 +61,7 @@ package posse
 // about fifteen minutes and three suite slots on this repo, untouched.
 
 import (
+	"fmt"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -783,6 +784,101 @@ func TestQALandedCheckTailNamesTheDoorUnderARecursiveDoor(t *testing.T) {
 	}
 }
 
+// ldcGmake links a real make into a fresh directory under the basename
+// `gmake` and returns that absolute path — the aliased make the arm below
+// recurses through.
+//
+// IT PROBES THE LINK INSTEAD OF TRUSTING LookPath, and that is the whole of
+// this helper. On macOS `exec.LookPath("make")` answers `/usr/bin/make`, which
+// is not make: it is Xcode's xcrun shim, and the shim dispatches on argv[0].
+// Invoked through a link called `gmake` it asks xcode-select for a tool of
+// THAT name, prints `xcode-select: Failed to locate 'gmake'` and exits 72 —
+// so make never runs, no `gmake[1]` line is ever printed, and this arm reds on
+// its own fixture guard having measured nothing. MEASURED 2026-12-29 on
+// ci.yml's macos arm-2 leg (GitHub run 52459647013, job 162285173631, Xcode
+// 26.6): `gmake: error: … -find gmake … failed`, then `make: *** [door-a]
+// Error 72`; it was the last red on that matrix (ranger-base-1jj1g).
+//
+// `xcrun -f make` names the make BEHIND the shim, which is an ordinary GNU
+// make and prints the basename it was invoked as like any other. The probe is
+// what CHOOSES it, rather than a `runtime.GOOS == "darwin"` branch: what this
+// arm needs is a binary that RUNS under another basename, which is a property
+// of the binary and not of the GOOS — a vendor make shimmed the same way on
+// some other platform is the same bug and the same answer. `gmake --version`
+// is the discriminator because the shim fails it the same way it fails
+// everything (nonzero, no make output) and every real make passes it.
+//
+// Candidates are tried in that order, so on linux the first one is taken and
+// nothing else is ever exec'd. Where none passes, the arm SKIPS naming each
+// candidate and why it was refused — a skip and not a red, which is the one
+// property worth stating: a venue whose make cannot be aliased at all costs
+// this arm's reading on THAT venue and never a red landing, and the arm still
+// grades the strip in full on every linux leg. The skip names the reason
+// because a skip nobody reads is indistinguishable from a green.
+//
+// MEASURED 2026-12-29 on this box (GNU Make 4.4.1, linux), the macos
+// discriminator moved here as a shim that dispatches on argv[0] the way
+// Xcode's does: HEAD's LookPath-only copy reds on the fixture guard with
+// `make: *** [Makefile:4: door-a] Error 72` — the leg's red, reproduced — and
+// this copy skips where the shim is the only make and PASSES where a real one
+// is reachable as a later candidate, which is the shape `xcrun -f make` puts
+// macOS in. The shim stands in for the dispatch and for nothing else; whether
+// the runner's `xcrun -f make` resolves is the macos leg's to answer, and the
+// two answers are "the arm runs" and "the arm skips".
+//
+// THE RESIDUAL: a seat that reads only a green macos leg cannot tell a run
+// from a skip. `-v` on that leg is what distinguishes them.
+func ldcGmake(t *testing.T) string {
+	t.Helper()
+	var tried []string
+	for _, cand := range ldcMakeCandidates() {
+		gmake := filepath.Join(t.TempDir(), "gmake")
+		if err := os.Symlink(cand, gmake); err != nil {
+			tried = append(tried, fmt.Sprintf("%s: link: %v", cand, err))
+			continue
+		}
+		out, err := exec.Command(gmake, "--version").CombinedOutput()
+		if err != nil {
+			tried = append(tried, fmt.Sprintf("%s: `gmake --version`: %v: %s", cand, err, strings.TrimSpace(string(out))))
+			continue
+		}
+		return gmake
+	}
+	t.Skipf("no make on this box runs under the basename `gmake` (an xcrun-style shim dispatches on argv[0] and refuses): %s", strings.Join(tried, "; "))
+	return ""
+}
+
+// ldcMakeCandidates names the makes ldcGmake probes, in the order it probes
+// them: the one on PATH, then — where an xcrun exists to ask — the one behind
+// the shim that PATH's usually is on darwin, then a `gmake` somebody has
+// already installed under that name. Each is absolute and deduplicated, since
+// on a box with GNU make installed as `gmake` and symlinked to `make` the
+// first and last are one file.
+func ldcMakeCandidates() []string {
+	var cands []string
+	add := func(p string) {
+		if p == "" {
+			return
+		}
+		for _, c := range cands {
+			if c == p {
+				return
+			}
+		}
+		cands = append(cands, p)
+	}
+	if p, err := exec.LookPath("make"); err == nil {
+		add(p)
+	}
+	if out, err := exec.Command("xcrun", "-f", "make").Output(); err == nil {
+		add(strings.TrimSpace(string(out)))
+	}
+	if p, err := exec.LookPath("gmake"); err == nil {
+		add(p)
+	}
+	return cands
+}
+
 // ldcAliasedMakeTree plants the fixture for the arm below: a tree holding a
 // Makefile whose one door recurses through a make called `gmake`, into a
 // target whose name is the digits `12`. It returns the tree.
@@ -796,22 +892,13 @@ func TestQALandedCheckTailNamesTheDoorUnderARecursiveDoor(t *testing.T) {
 // prints the BASENAME of how it was invoked, so an absolute path to a link
 // called `gmake` still prints `gmake[1]`.
 //
-// Skipped where make cannot be found, the same way ldcNoOutputSyncPath skips.
+// Skipped where no make on the box runs under that basename at all, the same
+// way ldcNoOutputSyncPath skips — see ldcGmake, which is where the resolution
+// and its one measured trap live.
 func ldcAliasedMakeTree(t *testing.T) string {
 	t.Helper()
-	realMake, err := exec.LookPath("make")
-	if err != nil {
-		t.Skipf("no make on PATH: %v", err)
-	}
+	gmake := ldcGmake(t)
 	root := t.TempDir()
-	bin := filepath.Join(root, "bin")
-	if err := os.MkdirAll(bin, 0o755); err != nil {
-		t.Fatalf("make the bin dir: %v", err)
-	}
-	gmake := filepath.Join(bin, "gmake")
-	if err := os.Symlink(realMake, gmake); err != nil {
-		t.Skipf("link a make called gmake: %v", err)
-	}
 	mk := "test: door-a\n" +
 		"\t@touch " + ldcArmWitness + "\n" +
 		"door-a:\n\t@" + gmake + " --no-print-directory 12\n" +
@@ -824,6 +911,20 @@ func ldcAliasedMakeTree(t *testing.T) string {
 
 // ldcAliasedCause is what that fixture's innermost recipe prints.
 const ldcAliasedCause = "twelve is unhappy"
+
+// ldcNumericTarget matches make's error line for that fixture's numeric target
+// under BOTH spellings make has for one. GNU Make 4.x prefixes the file and
+// line it is reporting from — `*** [Makefile:6: 12] Error 1` — and 3.81, which
+// is what macOS ships, does not: `*** [12] Error 1` (MEASURED 2026-12-29,
+// ci.yml's macos arm-2 leg, `make: *** [door-a] Error 72`, no prefix).
+//
+// THE CONTROL IS FOR THE TARGET, so it must not also be a control on the make
+// version: a fixture guard that reds on a venue's make spelling has measured
+// nothing about the strip, which is the one thing this arm exists to grade.
+// The script reads both spellings for the same reason and says so in
+// failed_doors' header — it takes the text after the LAST `: ` inside the
+// brackets only where there IS one.
+var ldcNumericTarget = regexp.MustCompile(`\*\*\* \[(Makefile:[0-9]+: )?12\] Error`)
 
 // TestQALandedCheckStripsALevelUnderAnAliasedMake grades the ONE word of that
 // strip the arm above cannot reach: the program name is MATCHED and not
@@ -840,7 +941,9 @@ const ldcAliasedCause = "twelve is unhappy"
 //
 // THE NUMERIC TARGET IS A CONTROL AND NOT A SECOND PIN, and that is worth
 // saying because the fixture reads like two arms in one. The inner target is
-// named `12`, so make prints `gmake[1]: *** [Makefile:6: 12] Error 1` — a
+// named `12`, so make prints `gmake[1]: *** [Makefile:6: 12] Error 1`, or on
+// a 3.81 like the one macOS ships `gmake[1]: *** [12] Error 1` — which is what
+// ldcNumericTarget is for. Either way it is a
 // level and a numerically-named target on one line, which is the shape that
 // would catch a strip widened past the digits. It does not: widening `[0-9]+`
 // to `.*`, or `[^][]*` to `.*`, reds NOTHING here or anywhere else in this
@@ -865,8 +968,8 @@ func TestQALandedCheckStripsALevelUnderAnAliasedMake(t *testing.T) {
 	if !strings.Contains(out, "gmake[1]: *** [") {
 		t.Fatalf("fixture: no `gmake[1]: *** [` line — the recursion did not go through the aliased make, or this make does not print the basename it was invoked as\n%s", out)
 	}
-	if !strings.Contains(out, ": 12] Error") {
-		t.Fatalf("fixture: no `: 12] Error` line — the inner target make is reporting on is not the numeric one this arm is about\n%s", out)
+	if !ldcNumericTarget.MatchString(out) {
+		t.Fatalf("fixture: no `*** [12] Error` line under either spelling make has for it (%s) — the inner target make is reporting on is not the numeric one this arm is about\n%s", ldcNumericTarget, out)
 	}
 
 	steps := ldcStepsIn(t, out)
