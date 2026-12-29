@@ -3279,6 +3279,11 @@ func denyFileLeaf(p string, writable []string) string {
 // other non-regular file is refused with it, as the mask arm does.
 // A skip would leave the name exactly as writable as the bug did.
 //
+// A HARD LINK is refused too (ranger-base-w23y4): it is a regular file, but
+// its inode has another name the seat may write, so a read-only carve over
+// this name leaves the content seat-controlled. storeSingleEntry's rule, as
+// keepLeafRefusal uses it; it fails closed when the count cannot be read.
+//
 // A DANGLING LINK AT A SEEDED NAME was not a write through the link before
 // this either: PrepSeed is O_EXCL, so the seed failed EEXIST and the ro-bind
 // of a missing source then failed the launch. It is refused here first, with
@@ -3296,6 +3301,8 @@ func denyFileLeafRefusal(c SeatbeltCarveOut, writable []string) error {
 			return Die("posse cannot wall %s read-only: lstat: %v — a name that cannot be asked about is not certified to be the file this deny is for (ranger-base-fo1vb)", p, err)
 		case !fi.Mode().IsRegular():
 			return Die("posse cannot wall %s read-only: it is a %s, not a regular file, in a directory this seat may write, so a deny over it would land on whatever it names and leave the name writable. Remove it on the host and relaunch, and never exempt it (ranger-base-fo1vb)", p, fi.Mode().Type())
+		case !storeSingleEntry(fi):
+			return Die("posse cannot wall %s read-only: it is a hard link, a regular file with more than one name, in a directory this seat may write, so a deny over this name leaves the same inode writable through its other name. Replace the hard link with a plain copy on the host and relaunch (ranger-base-w23y4)", p)
 		}
 	}
 	return nil

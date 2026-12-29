@@ -4,7 +4,9 @@ package posse
 
 // Pins for ranger-base-fo1vb: a file-shaped deny whose name a seat could have
 // planted keeps that name in the carve-out (denyFileLeaf), and both renders
-// refuse it when it is a link, live or dangling (denyFileLeafRefusal).
+// refuse it when it is a link, live or dangling (denyFileLeafRefusal). For
+// ranger-base-w23y4: they refuse a hard link there too, a regular file whose
+// inode has another, seat-writable name.
 //
 //	go test ./internal/posse -run 'WallDenyFileLeaf' -v
 
@@ -305,5 +307,62 @@ func TestQAWallDenyFileLeafFollowsALinkNoSeatCouldHavePlanted(t *testing.T) {
 	}
 	if _, err := f.a.RenderSeatbelt(f.ag, f.dir, rt.StateDirs...); err != nil {
 		t.Errorf("seatbelt render with an operator's dangling link at %s: %v", name, err)
+	}
+}
+
+// ranger-base-w23y4: a HARD link at a plantable name is a regular file, so
+// the lstat arms above pass it — but it shares its inode with a file the seat
+// writes elsewhere, and a read-only carve over one name leaves the content
+// writable through the other. Every plantable producer must refuse it in BOTH
+// renders, citing this bead; the codex db's own producer does not see it (its
+// arm is IsRegular only), so this refusal is the only one there too.
+func TestQAWallDenyFileLeafRefusesAPlantedHardLinkAtEveryPlantableProducer(t *testing.T) {
+	// No t.Parallel: the fixture sets HOME and the CLI home variables.
+	want := []string{"ranger-base-w23y4"}
+	for _, tc := range dflCases() {
+		t.Run(tc.name, func(t *testing.T) {
+			f := wrcFixtureIn(t, t.TempDir())
+			cwd, leaf := tc.setup(t, f)
+			rt := wrcRuntime(tc.rt)
+			w := f.a.SeatbeltWritable(f.ag, cwd, f.gates, rt.StateDirs...)
+			if !writeGranted(w, filepath.Dir(leaf)) {
+				t.Fatalf("%s's directory is in no write grant of this seat, so it is not a plantable producer: writable=%v", leaf, w)
+			}
+			_ = os.Remove(leaf)
+			target := filepath.Join(f.dir, "planted")
+			if err := os.WriteFile(target, []byte("x"), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			if !writeGranted(w, filepath.Dir(absResolve(target))) {
+				t.Fatalf("the link's other name %s is not seat-writable, so nothing here is measured: writable=%v", target, w)
+			}
+			if err := os.Link(target, leaf); err != nil {
+				t.Fatal(err)
+			}
+			// The fixture is the bug's shape: a regular file, two names.
+			if fi, err := os.Lstat(leaf); err != nil || !fi.Mode().IsRegular() || storeSingleEntry(fi) {
+				t.Fatalf("plant at %s is not a regular file with two names: fi=%v err=%v", leaf, fi, err)
+			}
+			r, err := f.a.bwrapRender(f.ag, rt, cwd, f.gates)
+			if !dflHasAny(err, want) {
+				t.Errorf("hard link at %s: bwrap render err=%v, want a refusal citing %v\n argv: %q", leaf, err, want, r.Argv)
+			}
+			if _, err := f.a.RenderSeatbelt(f.ag, cwd, rt.StateDirs...); !dflHasAny(err, want) {
+				t.Errorf("hard link at %s: seatbelt render err=%v, want a refusal citing %v", leaf, err, want)
+			}
+			// Control: the same name with one link renders again, so the
+			// refusal above is the count and nothing else about the fixture.
+			if err := os.Remove(target); err != nil {
+				t.Fatal(err)
+			}
+			if _, err := f.a.RenderSeatbelt(f.ag, cwd, rt.StateDirs...); err != nil {
+				t.Errorf("control: one name at %s, seatbelt render: %v", leaf, err)
+			}
+			if tc.bwrapBaseline {
+				if _, err := f.a.bwrapRender(f.ag, rt, cwd, f.gates); err != nil {
+					t.Errorf("control: one name at %s, bwrap render: %v", leaf, err)
+				}
+			}
+		})
 	}
 }
