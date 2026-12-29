@@ -31,6 +31,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-ela93](ranger-base-ela93.md) — verify-after groups by scope set, and the verify bead always carries it (ranger-base-ela93) — 2026-12-28
 - [ranger-base-egech](ranger-base-egech.md) — The work prompt teaches the bead's repo label, because a seat elsewhere reads no AGENTS.md of ours (ranger-base-egech) — 2026-12-28
 - [ranger-base-ds3m9](ranger-base-ds3m9.md) — ranger-base-ds3m9 — the clone scan's nested-root row said "already walked", and the fourth hand-written clause is the last one — 2026-12-28
+- [ranger-base-dda5z](ranger-base-dda5z.md) — The memo pins read the production call now, not a memo the test made (ranger-base-dda5z) — 2026-12-28
 - [ranger-base-d86f7](ranger-base-d86f7.md) — A filer added tomorrow is held to the one composition (ranger-base-d86f7) — 2026-12-28
 - [ranger-base-as7x8](ranger-base-as7x8.md) — ranger-base-as7x8 — a label posse reads by PREFIX is ADR 0103 D2's fifth arm — 2026-12-28
 - [ranger-base-aji0d](ranger-base-aji0d.md) — The gates-free PATH is resolved once per element now, not once per exec (ranger-base-aji0d) — 2026-12-28

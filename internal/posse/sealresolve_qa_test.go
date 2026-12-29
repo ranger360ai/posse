@@ -264,6 +264,204 @@ func TestQAWallCarvePinsResolvesEachPathOnceNotPerQuestion(t *testing.T) {
 	}
 }
 
+// ─── the production call sites ───────────────────────────────────────────────
+
+// The arms above read a memo the TEST made and handed to a `*With` variant.
+// What supplies the memo in production is one line per wrapper —
+// `xWith(newPathMemo(), …)` — and no arm above can see it: the answer is the
+// only thing those arms read off the production wrapper, and the memo is
+// REQUIRED not to change the answer, so a wrapper handed nil answers
+// identically and every bound above is read off the test's own memo anyway.
+// MEASURED 2026-12-28 (ranger-base-dda5z): reverting bwrapPinned,
+// bwrapGrantMounts, bwrapCarvePins or bwrapIsMountDstMemo to resolve without
+// a memo left all six arms above green, and the backstop below — 776,092 os
+// calls against a 2,000,000 ceiling — reached none of them either, the worst
+// getting to 1,018,486.
+//
+// These arms call the PRODUCTION wrapper and read pathCensus, which the
+// production path increments: `asks` in pathMemo.resolve, `reads` in
+// absResolve. That makes both reverts visible and by different halves — a
+// nil memo resolves every ask, so reads rises to meet asks; a call site put
+// back to a bare absResolve stops asking at all, so asks falls while reads
+// climbs past the paths the fixture can name. Each arm asserts both, and
+// pins the answer beside them.
+
+// The census is the instrument every arm below reads, so it is pinned
+// first: delete the counter in absResolve and `reads` reads zero, which is
+// the cheapest answer there is and would pass every upper bound beneath it
+// — the same shape as the `resolves`-alone hole the arms above are two-sided
+// for.
+func TestQAPathCensusCountsEveryResolveUnderItsRootAndNothingElse(t *testing.T) {
+	t.Parallel()
+	root := t.TempDir()
+	p := filepath.Join(root, "a")
+	outside := filepath.Join(t.TempDir(), "b")
+
+	var nilMemo *pathMemo
+	stop := pathCensusStart(root)
+	for i := 0; i < 5; i++ {
+		nilMemo.resolve(p) // 5 asks, and 5 reads: a nil memo resolves each time
+	}
+	absResolve(p)       // a sixth read, asked of nobody's memo
+	absResolve(outside) // under another root, so neither counter moves
+	nilMemo.resolve(outside)
+	asks, reads := stop()
+
+	if asks != 5 || reads != 6 {
+		t.Errorf("the census read %d asks and %d reads over 5 memo questions, 2 bare resolves and 2 paths outside its root; want 5 and 6 — the instrument the arms below read is not counting what they think it counts", asks, reads)
+	}
+
+	// And a census over another root counts none of this one's paths, which
+	// is what lets the arms below run in parallel beside every other test in
+	// the arm: each registers a root nothing else names, and a sibling's
+	// reads are filtered out rather than added in.
+	stop2 := pathCensusStart(filepath.Dir(outside))
+	absResolve(p)
+	nilMemo.resolve(p)
+	if a, r := stop2(); a != 0 || r != 0 {
+		t.Errorf("a census over another root counted (%d, %d) for two resolves under this one's — the prefix scope is not holding", a, r)
+	}
+}
+
+// srCensusBound is how many DISTINCT paths under root are among ps: the
+// paths one call can reach the filesystem for, derived from the fixture so
+// the bound cannot go stale when the fixture moves. Filtered by the same
+// prefix the census filters by, since the census counts nothing above the
+// root and the components above it are a fixed handful (`/` and, for a temp
+// root, its own ancestors).
+func srCensusBound(root string, ps ...string) int {
+	seen := map[string]bool{}
+	for _, p := range ps {
+		if strings.HasPrefix(p, root) {
+			seen[p] = true
+		}
+	}
+	return len(seen)
+}
+
+// srCensusGrade is the two bounds every arm below shares.
+func srCensusGrade(t *testing.T, what string, asks, reads int64, floor, bound int) {
+	t.Helper()
+	t.Logf("%s: %d asks, %d reads, floor %d, bound %d", what, asks, reads, floor, bound)
+	if asks < int64(floor) {
+		t.Errorf("one %s asked the memo %d times, want at least %d — a call site that resolves without asking is one that has no memo", what, asks, floor)
+	}
+	if reads > int64(bound) {
+		t.Errorf("one %s read the filesystem %d times; this fixture names %d distinct paths, so something is resolving per QUESTION again", what, reads, bound)
+	}
+	if reads >= asks {
+		t.Errorf("%s: %d asks and %d reads — the map answered nothing, so this call site is resolving without a memo", what, asks, reads)
+	}
+}
+
+func TestQAWallPinnedProductionCallSuppliesTheMemo(t *testing.T) {
+	t.Parallel()
+	// A root nothing else in this package names: the census is scoped by
+	// prefix, and a root a sibling test could also name would count that
+	// test's reads into this arm's.
+	root := "/g-dda5z-pinned"
+	grants := []string{root, root + "/a/b"}
+	dsts := []string{root + "/a/b/c", root + "/a/b/d"}
+	src := root + "/a/b/c/deep/source"
+
+	stop := pathCensusStart(root)
+	loose, ok := bwrapPinned(src, grants, dsts)
+	asks, reads := stop()
+
+	if wantLoose, wantOK := bwrapPinnedWith(newPathMemo(), src, grants, dsts); loose != wantLoose || ok != wantOK {
+		t.Fatalf("bwrapPinned answered (%q, %v) and bwrapPinnedWith answers (%q, %v)", loose, ok, wantLoose, wantOK)
+	}
+	// What this call can resolve: each grant (the containment arm resolves
+	// the grant side), each mount destination and each component of the
+	// source (the mount-dst arm resolves both sides).
+	ps := append(append([]string{}, grants...), dsts...)
+	ps = append(ps, bwrapPathComponents(src)...)
+	srCensusGrade(t, "bwrapPinned", asks, reads, len(grants), srCensusBound(root, ps...))
+}
+
+func TestQAWallGrantMountsProductionCallSuppliesTheMemo(t *testing.T) {
+	t.Parallel()
+	root := "/g-dda5z-grantmounts"
+	grants := []string{root, root + "/a/b"}
+
+	stop := pathCensusStart(root)
+	got := bwrapGrantMounts(grants)
+	asks, reads := stop()
+
+	if want := bwrapGrantMountsWith(newPathMemo(), grants); !reflect.DeepEqual(got, want) {
+		t.Fatalf("bwrapGrantMounts answered\n %v\nand bwrapGrantMountsWith answers\n %v", got, want)
+	}
+	ps := append([]string{}, grants...)
+	for _, g := range grants {
+		ps = append(ps, bwrapPathComponents(g)...)
+	}
+	srCensusGrade(t, "bwrapGrantMounts", asks, reads, len(grants), srCensusBound(root, ps...))
+}
+
+// This arm covers two of the four call sites at once: bwrapCarvePins' own
+// line, and bwrapIsMountDstMemo, which only this loop calls in anger. The
+// mount-dst revert ("absResolve(d) == absResolve(c)", verbatim the defect
+// ranger-base-sspjk names) shows up in the upper bound rather than the lower
+// one: it resolves both sides per destination per component, which is the
+// 30-entry mount list asking c's own resolution thirty times.
+func TestQAWallCarvePinsProductionCallSuppliesTheMemo(t *testing.T) {
+	t.Parallel()
+	root := "/g-dda5z-carve"
+	grants := []string{root}
+	var tail []string
+	for i := 0; i < 12; i++ {
+		d := root + "/a/b/c/deny" + string(rune('a'+i))
+		tail = append(tail, "--ro-bind", d, d)
+	}
+
+	stop := pathCensusStart(root)
+	got := bwrapCarvePins(nil, tail, grants)
+	asks, reads := stop()
+
+	if want := bwrapCarvePinsWith(newPathMemo(), nil, tail, grants); !reflect.DeepEqual(got, want) {
+		t.Fatalf("bwrapCarvePins answered\n %v\nand bwrapCarvePinsWith answers\n %v", got, want)
+	}
+	if len(got) == 0 {
+		t.Fatalf("the fixture pinned nothing, so neither bound measures the loop: tail=%v grants=%v", tail, grants)
+	}
+	ps := append([]string{}, grants...)
+	for _, mt := range bwrapMounts(tail) {
+		for _, p := range []string{mt.Src, mt.Dst} {
+			if p == "" {
+				continue
+			}
+			ps = append(ps, bwrapPathComponents(p)...)
+		}
+	}
+	srCensusGrade(t, "bwrapCarvePins", asks, reads, len(tail)/3, srCensusBound(root, ps...))
+}
+
+// renameSeal's production line is the one of the five the backstop DOES
+// reach, because the test it re-execs happens to exercise this path
+// (ranger-base-dda5z measured the revert caught there and nowhere else). It
+// gets the same arm anyway: the backstop catches it at 2.6x margin and a
+// package-level ceiling is not a statement about this call site.
+func TestQARenameSealProductionCallSuppliesTheMemo(t *testing.T) {
+	t.Parallel()
+	denied, writable, root := srSealFixture(t)
+
+	stop := pathCensusStart(root)
+	got := renameSeal(denied, writable)
+	asks, reads := stop()
+
+	if want := renameSealWith(newPathMemo(), denied, writable); !reflect.DeepEqual(got, want) {
+		t.Fatalf("renameSeal answered\n %v\nand renameSealWith answers\n %v", got, want)
+	}
+	if len(got) == 0 {
+		t.Fatalf("the fixture sealed nothing, so neither bound measures the walk: denied=%v writable=%v", denied, writable)
+	}
+	ps := append([]string{}, writable...)
+	for _, d := range denied {
+		ps = append(ps, srAncestors(root, d)...)
+	}
+	srCensusGrade(t, "renameSeal", asks, reads, len(denied), srCensusBound(root, ps...))
+}
+
 // ─── the package-level backstop ──────────────────────────────────────────────
 
 // srTestlogSubject is the test that dominated the 2.95 GB testlog: 6,838,184

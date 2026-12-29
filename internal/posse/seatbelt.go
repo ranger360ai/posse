@@ -28,6 +28,7 @@ import (
 	"runtime"
 	"strings"
 	"sync"
+	"sync/atomic"
 )
 
 // SeatbeltAvailable reports whether this HOST can run the seatbelt tier.
@@ -3029,6 +3030,7 @@ func (a *App) ConstitutionGrants(writable []string, siblings ...string) []string
 // absResolve is the path the sandbox will match on: absolute, with
 // symlinks resolved over the longest existing prefix.
 func absResolve(p string) string {
+	pathCensusCount(&pathCensusReads, p)
 	if abs, err := filepath.Abs(p); err == nil {
 		p = abs
 	}
@@ -3089,6 +3091,7 @@ func newPathMemo() *pathMemo { return &pathMemo{seen: make(map[string]string)} }
 
 // resolve is absResolve, once per distinct path for the life of m.
 func (m *pathMemo) resolve(p string) string {
+	pathCensusCount(&pathCensusAsks, p)
 	if m == nil {
 		return absResolve(p)
 	}
@@ -3100,6 +3103,81 @@ func (m *pathMemo) resolve(p string) string {
 	m.resolves++
 	m.seen[p] = r
 	return r
+}
+
+// pathCensus is how a pin reads what a PRODUCTION call resolved, rather than
+// what a memo the TEST made resolved.
+//
+// WHY IT EXISTS (ranger-base-dda5z). Every counter pin in
+// sealresolve_qa_test.go reads its asks/resolves pair off a memo the test
+// itself constructed and handed to a `*With` variant, and checks the
+// production wrapper only through reflect.DeepEqual of its ANSWER — which a
+// nil memo satisfies BY DESIGN, the memo being required not to change the
+// answer. So the one line each `*With` variant exists for,
+// `xWith(newPathMemo(), …)`, was covered by nothing: MEASURED 2026-12-28,
+// reverting any of bwrapPinned, bwrapGrantMounts, bwrapCarvePins or
+// bwrapIsMountDstMemo to resolve without a memo left all six pins green, and
+// the testlog backstop's 2.6x margin did not reach the worst of them either.
+// aji0d's gatesPathAsked/gatesPathWalked, landed in the same window, is the
+// shape that does not have this hole, and this is that shape: the counter
+// the PRODUCTION path increments, read around a production call.
+//
+// SCOPED BY PREFIX, because the counters are package-level and arm 1 runs
+// parallel. absResolve is called from nearly everything here, so a bare
+// delta around one call would count sibling tests' reads as this call's. A
+// census counts only paths under the root its pin registered — each arm's
+// fixture root is a name nothing else in the package uses — and both halves
+// are filtered identically, so the RATIO the pins assert is unchanged by
+// what the filter drops (the components above the root: `/`, and a temp
+// root's own ancestors).
+//
+// ONE RELAXED ATOMIC LOAD per absResolve and per memo ask is its whole cost
+// on the production path, against the EvalSymlinks walk it is counting;
+// with no census registered the load answers nil and nothing else runs.
+// (gatesPathAsked pays two unconditional adds on a path about to fork a
+// process, which is the same trade one notch less careful.)
+var (
+	pathCensusPrefix atomic.Pointer[string]
+	pathCensusAsks   atomic.Int64
+	pathCensusReads  atomic.Int64
+
+	// pathCensusMu serializes the censuses against each other: there is one
+	// counter pair, so two at once would each read the other's work.
+	pathCensusMu sync.Mutex
+)
+
+// pathCensusStart begins a census of paths at or under prefix and returns
+// the stop that ends it and reads it back: asks is every pathMemo question
+// about such a path, reads is every absResolve of one, memo or no memo.
+//
+// It holds pathCensusMu for the window, so stop goes IMMEDIATELY after the
+// call being measured, with nothing that can t.Fatal in between — a census
+// left open holds the lock and every other arm waits on it until the
+// package's own timeout.
+func pathCensusStart(prefix string) func() (asks, reads int64) {
+	pathCensusMu.Lock()
+	pathCensusAsks.Store(0)
+	pathCensusReads.Store(0)
+	p := prefix
+	pathCensusPrefix.Store(&p)
+	stopped := false
+	return func() (int64, int64) {
+		asks, reads := pathCensusAsks.Load(), pathCensusReads.Load()
+		if !stopped {
+			stopped = true
+			pathCensusPrefix.Store(nil)
+			pathCensusMu.Unlock()
+		}
+		return asks, reads
+	}
+}
+
+// pathCensusCount adds one to c when a census is running and p is under its
+// prefix.
+func pathCensusCount(c *atomic.Int64, p string) {
+	if pre := pathCensusPrefix.Load(); pre != nil && strings.HasPrefix(p, *pre) {
+		c.Add(1)
+	}
 }
 
 // underDir reports whether p is dir or inside it, compared as the sandbox
