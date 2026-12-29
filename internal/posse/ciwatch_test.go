@@ -201,6 +201,86 @@ func ghCalls(t *testing.T) string {
 	return string(b)
 }
 
+// ─── the fake ssh (ranger-base-bvyr6) ───────────────────────────────────────
+
+// fakeSSH answers `ssh -G <host>` the way ssh does — one `key value` line
+// per setting — out of fake-ssh-hosts in the test's fake dir, a file of
+// `<host> <hostname>` lines. A host with no line there resolves to ITSELF,
+// which is what real ssh does with a name no `Host` block matches, so a pin
+// does not have to enumerate the hosts it expects to miss. A
+// `fake-ssh-fail` marker is an ssh that exits 1 — absent, walled off,
+// unreadable config — which must read as "could not say" and never as a
+// slug. Every call is logged to ssh-calls.log, because half of what this
+// fix promises is that an https remote costs no fork at all.
+//
+// THE FAIL ARM PRINTS ITS ANSWER AND THEN FAILS ANYWAY, and that is the
+// whole of what makes the exit-status check pinnable. A fake that failed
+// with an empty stdout reads identically to one that answered nothing, so
+// sshHostNameFrom abstains either way and a sshHostName that IGNORED
+// cmd.Run's error passed the pin — MEASURED: that mutant survived the first
+// cut of this battery. Printing first is also the honest model of the case
+// the check exists for: ssh that got far enough to say something and then
+// did not finish.
+func fakeSSH(args []string) int {
+	if f, _ := os.OpenFile(filepath.Join(fakeDir(), "ssh-calls.log"), os.O_APPEND|os.O_CREATE|os.O_WRONLY, 0o644); f != nil {
+		fmt.Fprintln(f, strings.Join(args, " "))
+		f.Close()
+	}
+	host := ""
+	if len(args) >= 2 {
+		host = args[1]
+	}
+	name := host
+	if b, err := os.ReadFile(filepath.Join(fakeDir(), "fake-ssh-hosts")); err == nil {
+		for _, ln := range strings.Split(string(b), "\n") {
+			if f := strings.Fields(ln); len(f) == 2 && f[0] == host {
+				name = f[1]
+			}
+		}
+	}
+	// The real `ssh -G` prints the whole resolved config, so the fake does
+	// too: a parser that only works on a one-line answer is not the parser
+	// this needs.
+	fmt.Printf("user git\nhostname %s\nport 22\nidentityfile ~/.ssh/id_ed25519\n", name)
+	if _, err := os.Stat(filepath.Join(fakeDir(), "fake-ssh-fail")); err == nil {
+		fmt.Fprint(os.Stderr, "ssh: Could not resolve hostname")
+		return 1
+	}
+	return 0
+}
+
+// sshFake plants the fake ssh and the host map it answers from, and returns
+// the bin to hand CIQuery.SSHBin.
+func sshFake(t *testing.T, hosts map[string]string) string {
+	t.Helper()
+	var b strings.Builder
+	for host, name := range hosts {
+		fmt.Fprintf(&b, "%s %s\n", host, name)
+	}
+	if err := os.WriteFile(filepath.Join(fakeDirOf(t), "fake-ssh-hosts"), []byte(b.String()), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	return fakeBinFor(t, "ssh")
+}
+
+func sshCalls(t *testing.T) string {
+	t.Helper()
+	b, _ := os.ReadFile(filepath.Join(fakeDirOf(t), "ssh-calls.log"))
+	return string(b)
+}
+
+// ghAliasRepo is ghRepo with its origin rewritten to the scp-like alias form
+// this box records since the ssh cutover (ranger-base-zrja9), and a fake ssh
+// that resolves that alias to github.com.
+func ghAliasRepo(t *testing.T, workflow, alias string, runs ...string) (dir, ghbin, sshbin string) {
+	t.Helper()
+	dir, ghbin = ghRepo(t, workflow, runs...)
+	if _, err := git(dir, "remote", "set-url", "origin", alias+":ranger360ai/posse.git"); err != nil {
+		t.Fatal(err)
+	}
+	return dir, ghbin, sshFake(t, map[string]string{alias: "github.com"})
+}
+
 // ─── the reading ─────────────────────────────────────────────────────────────
 
 // The verdict rule, stated as the table the measurement produced: over
@@ -939,12 +1019,38 @@ func TestReadCIAbstainsRatherThanGuessing(t *testing.T) {
 		if _, err := git(dir, "remote", "set-url", "origin", "git@gitlab.com:o/n.git"); err != nil {
 			t.Fatal(err)
 		}
-		st := ReadCI(CIQuery{Dir: dir, Workflow: "ci.yml", GhBin: bin})
+		// The fake ssh resolves gitlab.com to itself, as real ssh does for
+		// a name no Host block matches — so nothing here forks the
+		// runner's own ssh, and the answer is the one a genuinely
+		// non-GitHub origin gives.
+		st := ReadCI(CIQuery{Dir: dir, Workflow: "ci.yml", GhBin: bin, SSHBin: sshFake(t, nil)})
 		if st.Known() || !strings.Contains(st.Why, "not on github.com") {
 			t.Errorf("why = %q", st.Why)
 		}
+		// NOT NoGate (ranger-base-bvyr6). The workflow file is in this
+		// checkout, so there IS a gate and only the slug is missing —
+		// silence here is the all-clear that hid 138 reds. The Why has to
+		// name the workflow it can see, because that is the half of the
+		// sentence that says why it is loud.
+		if st.NoGate {
+			t.Error("a ci.yml with an unresolvable origin is NOT NoGate — the gate is there and went unread, which must be said")
+		}
+		if !strings.Contains(st.Why, ".github/workflows/ci.yml") {
+			t.Errorf("why = %q, want the gate it CAN see named", st.Why)
+		}
+	})
+	t.Run("workflow file but no remote at all", func(t *testing.T) {
+		t.Parallel()
+		dir, bin := ghRepo(t, "ci.yml")
+		if _, err := git(dir, "remote", "remove", "origin"); err != nil {
+			t.Fatal(err)
+		}
+		st := ReadCI(CIQuery{Dir: dir, Workflow: "ci.yml", GhBin: bin})
+		if st.Known() || !strings.Contains(st.Why, "no origin remote") {
+			t.Errorf("why = %q", st.Why)
+		}
 		if !st.NoGate {
-			t.Error("a non-github origin is NoGate")
+			t.Error("a checkout with no origin is NoGate: nothing names a repository to read")
 		}
 	})
 	t.Run("gh fails", func(t *testing.T) {
@@ -1018,6 +1124,165 @@ func TestGithubSlugSpellings(t *testing.T) {
 		if got, ok := githubSlug(remote); ok {
 			t.Errorf("githubSlug(%q) = %q, want no match", remote, got)
 		}
+	}
+	// And the alias form this box has recorded since the ssh cutover, which
+	// is the spelling that made ci-watch blind (ranger-base-bvyr6). It is
+	// not githubSlug's to match — the literal is genuinely absent — so the
+	// pin here is that it does NOT, and githubSlugViaSSH's is that it is
+	// resolved anyway.
+	if got, ok := githubSlug("github-posse:ranger360ai/posse.git"); ok {
+		t.Errorf("githubSlug(alias form) = %q, want no match on the literal", got)
+	}
+}
+
+// ─── the host in a remote is not always a hostname (ranger-base-bvyr6) ──────
+
+// Which spellings carry a Host that ssh resolves, and which do not. git's
+// own rule: a remote with `://` is a URL and only ssh:// has such a host;
+// anything else with a colon before the first slash is scp-like. An https
+// remote to another forge must not reach ssh at all, which is both a cost
+// and a promise about what this forks.
+func TestGHSSHRemoteSplitsOnlyTheSpellingsSSHResolves(t *testing.T) {
+	t.Parallel()
+	for remote, want := range map[string][2]string{
+		"github-posse:ranger360ai/posse.git":       {"github-posse", "ranger360ai/posse"},
+		"github-posse:ranger360ai/posse":           {"github-posse", "ranger360ai/posse"},
+		"git@github-posse:ranger360ai/posse.git":   {"github-posse", "ranger360ai/posse"},
+		"ssh://git@github-posse/ranger360ai/posse": {"github-posse", "ranger360ai/posse"},
+		"ssh://github-posse:22/o/n.git":            {"github-posse", "o/n"},
+		"git@github.com:ranger360ai/posse.git":     {"github.com", "ranger360ai/posse"},
+	} {
+		host, slug, ok := ghSSHRemote(remote)
+		if !ok || host != want[0] || slug != want[1] {
+			t.Errorf("ghSSHRemote(%q) = %q,%q,%v; want %q,%q", remote, host, slug, ok, want[0], want[1])
+		}
+	}
+	for _, remote := range []string{
+		"https://github.com/o/n.git",     // a URL, and not ssh's
+		"https://gitlab.example.com/o/n", // likewise, and the costly case
+		"git://github.com/o/n.git",       // a URL with no Host to resolve
+		"/local/path",                    // a path
+		"../relative",                    // a path
+		"-oProxyCommand=x:o/n",           // a "host" ssh would read as an option
+		"",                               //
+		"github-posse:ranger360ai",       // no name under the owner
+		"github-posse:a/b/c",             // deeper than owner/name
+	} {
+		if host, slug, ok := ghSSHRemote(remote); ok {
+			t.Errorf("ghSSHRemote(%q) = %q,%q, want no split", remote, host, slug)
+		}
+	}
+}
+
+// The parse, against the shape `ssh -G` really prints: the whole resolved
+// config, many lines, hostname among them.
+func TestSSHHostNameFromReadsSSHsOwnOutput(t *testing.T) {
+	t.Parallel()
+	// MEASURED 2026-12-29 on this box: `ssh -G github-posse` prints
+	// `user git`, `hostname github.com` and `identityfile ~/.ssh/posse_deploy`
+	// among the rest, in lowercase `key value` lines.
+	const out = "user git\nhostname github.com\nport 22\nidentityfile ~/.ssh/posse_deploy\n"
+	if got, ok := sshHostNameFrom(out); !ok || got != "github.com" {
+		t.Errorf("sshHostNameFrom = %q,%v; want github.com", got, ok)
+	}
+	for _, bad := range []string{"", "user git\nport 22\n", "hostname\n", "hostname  \n"} {
+		if got, ok := sshHostNameFrom(bad); ok {
+			t.Errorf("sshHostNameFrom(%q) = %q, want no answer", bad, got)
+		}
+	}
+}
+
+// The resolution itself, over the four answers ssh can give.
+func TestGithubSlugViaSSHResolvesAnAliasAndRefusesEverythingElse(t *testing.T) {
+	t.Parallel()
+	bin := sshFake(t, map[string]string{"github-posse": "github.com", "gl": "gitlab.com"})
+	slug, detail, ok := githubSlugViaSSH(bin, "github-posse:ranger360ai/posse.git")
+	if !ok || slug != "ranger360ai/posse" {
+		t.Fatalf("githubSlugViaSSH(alias) = %q,%q,%v; want ranger360ai/posse", slug, detail, ok)
+	}
+	if detail != "" {
+		t.Errorf("a resolution that worked carries no detail, got %q", detail)
+	}
+	if got := sshCalls(t); !strings.Contains(got, "-G github-posse") {
+		t.Errorf("ssh argv = %q, want the documented `-G <host>`", strings.TrimSpace(got))
+	}
+	// An alias that resolves somewhere else is refused, and the detail says
+	// where — a reading that abstains has to name what it measured.
+	if slug, detail, ok := githubSlugViaSSH(bin, "gl:o/n.git"); ok || !strings.Contains(detail, "gitlab.com") {
+		t.Errorf("githubSlugViaSSH(gl:o/n) = %q,%q,%v; want a refusal naming gitlab.com", slug, detail, ok)
+	}
+	// A remote ssh does not resolve at all is not forked for.
+	before := sshCalls(t)
+	if slug, _, ok := githubSlugViaSSH(bin, "https://gitlab.example.com/o/n"); ok {
+		t.Errorf("githubSlugViaSSH(https) = %q, want no match", slug)
+	}
+	if got := sshCalls(t); got != before {
+		t.Errorf("forked ssh for an https remote: %q", strings.TrimPrefix(got, before))
+	}
+}
+
+// An ssh that cannot answer — not there, walled off, an unreadable config —
+// is "could not say", never a slug and never a crash.
+func TestGithubSlugViaSSHAbstainsWhenSSHCannotAnswer(t *testing.T) {
+	t.Parallel()
+	bin := sshFake(t, map[string]string{"github-posse": "github.com"})
+	if err := os.WriteFile(filepath.Join(fakeDirOf(t), "fake-ssh-fail"), nil, 0o644); err != nil {
+		t.Fatal(err)
+	}
+	slug, detail, ok := githubSlugViaSSH(bin, "github-posse:ranger360ai/posse.git")
+	if ok || slug != "" {
+		t.Fatalf("an ssh that exited 1 produced %q", slug)
+	}
+	if !strings.Contains(detail, "could not say") || !strings.Contains(detail, "-G github-posse") {
+		t.Errorf("detail = %q, want the command a reader can re-run", detail)
+	}
+	if got, ok := sshHostName(filepath.Join(t.TempDir(), "no-such-ssh"), "h"); ok {
+		t.Errorf("sshHostName with no such binary = %q, want no answer", got)
+	}
+}
+
+// THE PIN THE BEAD ASKS FOR: a reading over an alias-form origin, through
+// the shipped ReadCI and the shipped argv, reaches a verdict. Before this
+// landed it reached CIState.NoGate and said nothing, which is how 138
+// consecutive red runs on main went unfiled.
+func TestReadCIReadsAnAliasFormOriginAndFilesAVerdict(t *testing.T) {
+	t.Parallel()
+	base := time.Date(2026, 12, 29, 2, 0, 0, 0, time.UTC)
+	dir, ghbin, sshbin := ghAliasRepo(t, "ci.yml", "github-posse",
+		ciRunJSONID("d0c0ffee", "completed", "failure", base, "9001"),
+	)
+	writeGhJobs(t, "9001", ciJobsJSON(
+		ciJobJSON("test (macos-latest, 1)", "failure", 11, "GitHub Actions 1"),
+	))
+	st := ReadCI(CIQuery{Dir: dir, Workflow: "ci.yml", GhBin: ghbin, SSHBin: sshbin})
+	if !st.Known() {
+		t.Fatalf("an ssh-alias origin still reads as no gate: %s", st.Why)
+	}
+	if !st.Red || st.Latest.Short() != "d0c0ffee" {
+		t.Errorf("red=%v latest=%q, want the failure", st.Red, st.Latest.Short())
+	}
+	// The slug is the one the alias resolves to, and it is what gh was
+	// asked about — the whole point is that the ALIAS never reaches gh.
+	if st.Slug != "ranger360ai/posse" {
+		t.Errorf("slug = %q, want the owner/name under the alias", st.Slug)
+	}
+	if got := ghCalls(t); !strings.Contains(got, "--repo ranger360ai/posse") || strings.Contains(got, "github-posse") {
+		t.Errorf("gh was asked about the wrong thing:\n%s", got)
+	}
+}
+
+// And the ordinary literal origin costs no ssh fork: every other reading
+// test in this file runs over one, so this is the pin that keeps the
+// resolution off the common path.
+func TestReadCIForksNoSSHForALiteralGithubOrigin(t *testing.T) {
+	t.Parallel()
+	dir, ghbin := ghRepo(t, "ci.yml", ciRunJSON("c1", "completed", "success", time.Now()))
+	st := ReadCI(CIQuery{Dir: dir, Workflow: "ci.yml", GhBin: ghbin, SSHBin: sshFake(t, nil)})
+	if !st.Known() {
+		t.Fatalf("not read: %s", st.Why)
+	}
+	if got := sshCalls(t); got != "" {
+		t.Errorf("forked ssh for https://github.com/...: %q", got)
 	}
 }
 

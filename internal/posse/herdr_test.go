@@ -137,6 +137,13 @@ func TestMain(m *testing.M) {
 		// reading a link name.
 		case len(args) > 0 && (args[0] == "run" || args[0] == "api"):
 			os.Exit(fakeGh(args))
+		// …and the fifth, keyed on the one FLAG in the set rather than a
+		// verb (ranger-base-bvyr6). ci-watch forks `ssh -G <host>` and
+		// nothing else, so `-G` in args[0] is ssh's and is disjoint from
+		// every verb above — and it has to be read BEFORE rexFakeVerb,
+		// which skips flags and would take the hostname for a verb.
+		case len(args) > 0 && args[0] == "-G":
+			os.Exit(fakeSSH(args))
 		// …and the fourth, on the same rule once more (ranger-base-qlxb5).
 		// Rex's verbs lead with GLOBAL FLAGS (`--color never
 		// --autostart=false …`), so the verb is the first non-flag word

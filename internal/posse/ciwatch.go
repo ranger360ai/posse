@@ -85,14 +85,33 @@ package posse
 //
 // TWO KINDS OF ABSTENTION, and the difference is the whole of what reaches
 // stderr. A repo that has NO GATE — not a git checkout, no such workflow
-// file, no github.com origin — is silent: nothing is hidden, there is no
-// all-clear to mistake, and the fact is true on every pass forever. A repo
-// that HAS a gate this pass could not READ — no gh, an unauthenticated gh, a
-// network that did not answer, no verdict-bearing run — says so once per
+// file, no origin — is silent: nothing is hidden, there is no all-clear to
+// mistake, and the fact is true on every pass forever. A repo that HAS a gate
+// this pass could not READ — no gh, an unauthenticated gh, a network that did
+// not answer, no verdict-bearing run, no slug to ask about — says so once per
 // process, because that one does render as an all-clear if it renders as
 // silence. The suite taught this file the difference the hard way: the first
 // cut said both, and 22 dispatch and plan-guard pins went red asserting that
 // a clean pass writes nothing to stderr (CIState.NoGate).
+//
+// AND "ORIGIN IS NOT ON GITHUB.COM" MOVED SIDES (ranger-base-bvyr6). It sat
+// with the configuration facts, and it is not one: reaching it means the
+// workflow file was already stat'd in this checkout AND an origin was
+// already read, so a repository is named and a GitHub Actions gate is
+// committed to it — all that is missing is the translation from the one to
+// the other. Since this box's ssh-alias cutover (ranger-base-zrja9) that was
+// every pass in this very repo, so the mechanism whose own header is about a
+// five-day red nobody noticed read "this repository has no CI" across 138
+// consecutive red runs on main, in a sentence it never printed. The slug is
+// resolved now (githubSlugViaSSH) and the residual abstention is loud.
+//
+// The two neighbouring arms stay silent, and the rule that keeps them there
+// is which answer is likely to be a MISTAKE rather than a choice. A checkout
+// with no origin at all names no repository, so there is no question to ask
+// anyone and no gate running anywhere — a local scratch repo, said once on
+// every pass forever. A translation that fails over an origin that IS there
+// is the other kind: it is what a configuration change under a running
+// mechanism looks like, and nothing but this line will say so.
 //
 // AND A READING IS ONLY A READING IF IT IS CURRENT (ciFreshness,
 // ranger-base-m46kr). `gh run list` is served from an index that hands out
@@ -246,6 +265,14 @@ const (
 	// descendant outlived the kill (ranger-base-2cttm).
 	ciKillGrace = 5 * time.Second
 
+	// ciSSHResolveTimeout bounds `ssh -G`, the local resolution of a remote's
+	// Host alias (githubSlugViaSSH). Short because it is a config parse and
+	// not a connection — ssh -G opens no socket — and because it sits in
+	// front of the list call's own 30s on every pass of every repo whose
+	// origin is ssh-form. Running out is the could-not-READ abstention, the
+	// same as an ssh that is not there at all.
+	ciSSHResolveTimeout = 5 * time.Second
+
 	// ciCauseScanCap bounds how many of a cleared streak's own red runs
 	// ciCauses will fork a `gh run view --log-failed` for — a second,
 	// independent cost from ciScanLimit's one `run list` call, one child
@@ -388,15 +415,16 @@ const (
 	ciRaceAbstainPrefix = "ci-watch: still red, abstaining once: "
 )
 
-// CIQuery is everything a reading needs that is not the answer. GhBin is a
-// field rather than an env read at the call site so a pin can drive the real
-// argv path with a fake `gh` without mutating an environment this package's
-// parallel suite shares.
+// CIQuery is everything a reading needs that is not the answer. GhBin and
+// SSHBin are fields rather than env reads at the call site so a pin can
+// drive the real argv path with a fake `gh` or `ssh` without mutating an
+// environment this package's parallel suite shares.
 type CIQuery struct {
 	Dir      string // any checkout of the repo; resolved to its MAIN checkout
 	Workflow string // the workflow file name, e.g. "ci.yml"
 	Branch   string // "" = origin/HEAD's branch, then "main"
 	GhBin    string // "" = $RHQ_GH_BIN, then "gh"
+	SSHBin   string // "" = $RHQ_SSH_BIN, then "ssh"
 }
 
 // CIRun is one workflow run, reduced to the four facts a bead needs. No
@@ -439,15 +467,17 @@ type CIState struct {
 	// tests, every one of them a temp dir with no CI in it).
 	//
 	//   NoGate      there is no gate to read HERE — not a git checkout, no
-	//               such workflow file, no github.com origin. A configuration
-	//               FACT about the repo, true on every pass forever, and
-	//               therefore silent. A launcher whose beads repos have no CI
-	//               must not print a line about it, ever.
+	//               such workflow file, no origin. A configuration FACT
+	//               about the repo, true on every pass forever, and
+	//               therefore silent. A launcher whose beads repos have no
+	//               CI must not print a line about it, ever.
 	//   otherwise   there IS a gate and it could not be READ — no gh, an
 	//               unauthenticated gh, a network that did not answer,
-	//               unparseable JSON, no verdict-bearing run in the window.
-	//               Said once per process, because that one renders as an
-	//               all-clear if it renders as silence.
+	//               unparseable JSON, no verdict-bearing run in the window,
+	//               or a workflow file whose origin yields no github.com slug
+	//               to ask about (ranger-base-bvyr6). Said once per process,
+	//               because that one renders as an all-clear if it renders
+	//               as silence.
 	//
 	// Both are still abstentions: neither files, neither closes, and neither
 	// is ever read as green.
@@ -683,9 +713,11 @@ func ghRunJobs(dir, bin, slug, runID string) ([]byte, error) {
 
 // ghSlugRe pulls owner/name out of the spellings git remotes come in:
 // https://github.com/o/n(.git), git@github.com:o/n(.git),
-// ssh://git@github.com/o/n(.git). A remote that is not github.com does not
-// match, and a repo that is not on GitHub is an abstention, not an error —
-// `gh` is the only client here and there is nothing for it to ask.
+// ssh://git@github.com/o/n(.git). A remote whose host is not the literal
+// github.com does not match here — it may still BE github.com behind an ssh
+// config alias, which is githubSlugViaSSH's question — and a repo that is
+// genuinely not on GitHub is an abstention, not an error: `gh` is the only
+// client here and there is nothing for it to ask.
 var ghSlugRe = regexp.MustCompile(`(?:^|@|//)github\.com[:/]+([^/:]+)/([^/]+?)(?:\.git)?/?$`)
 
 func githubSlug(remote string) (string, bool) {
@@ -694,6 +726,112 @@ func githubSlug(remote string) (string, bool) {
 		return "", false
 	}
 	return m[1] + "/" + m[2], true
+}
+
+// THE HOST IN A REMOTE IS NOT ALWAYS A HOSTNAME (ranger-base-bvyr6). Since
+// ranger-base-zrja9 this box reaches each repository through a
+// per-repository ~/.ssh/config `Host` alias carrying that repo's own write
+// deploy key, so `git remote get-url origin` records the ALIAS —
+// `github-posse:ranger360ai/posse.git` — and ghSlugRe, which wants the
+// literal github.com, answers no. That answer used to be NoGate, i.e.
+// silence, so from the cutover (verified 2026-11-09) to 2026-12-29 ci-watch
+// read this repo as "has no CI" on every pass and filed nothing across 138
+// consecutive red runs on main. The alias is the whole point of the cutover
+// and is not going away, so the hostname has to be RESOLVED rather than
+// pattern-matched out of a string that no longer carries it.
+//
+// ssh answers it, and ssh is the only thing that can: the config language
+// has Include, Match, Match exec and wildcards, so a second parser here
+// would be a second implementation of it, wrong in exactly the cases a
+// per-repository alias file is written in. `ssh -G <host>` is ssh's own
+// resolution and makes no connection — and the seat wall already allows
+// `~/.ssh/config` so that it answers (seatbelt.go's sshDirAllowlist).
+//
+// ONLY FOR AN SSH-FORM REMOTE, which is git's own rule: a remote with
+// `://` is a URL, and of those only ssh:// carries a Host ssh resolves;
+// anything else with a colon before the first slash is scp-like
+// `[user@]host:path`. So an https remote to some other forge costs no fork
+// at all, and nothing here hands ssh a string git would not have handed it.
+var (
+	ghSCPRe    = regexp.MustCompile(`^(?:[^@/]+@)?([A-Za-z0-9][A-Za-z0-9._-]*):/?([^/:]+)/([^/]+?)(?:\.git)?/?$`)
+	ghSSHURLRe = regexp.MustCompile(`^ssh://(?:[^@/]+@)?([A-Za-z0-9][A-Za-z0-9._-]*)(?::\d+)?/+([^/:]+)/([^/]+?)(?:\.git)?/?$`)
+)
+
+// ghSSHRemote splits an ssh-form remote into the host it names and the
+// owner/name under it. ok is false for every other spelling, the host
+// included: a host that cannot be a hostname — one starting with `-`, which
+// ssh would read as an option — is not one.
+func ghSSHRemote(remote string) (host, slug string, ok bool) {
+	remote = strings.TrimSpace(remote)
+	re := ghSCPRe
+	if strings.Contains(remote, "://") {
+		re = ghSSHURLRe
+	}
+	m := re.FindStringSubmatch(remote)
+	if m == nil {
+		return "", "", false
+	}
+	return m[1], m[2] + "/" + m[3], true
+}
+
+// sshHostNameFrom reads the `hostname` ssh -G resolved, out of its own
+// output: one `key value` line per setting, keys lowercased by ssh itself.
+// Kept apart from the fork so the parse is testable without one.
+func sshHostNameFrom(out string) (string, bool) {
+	for _, ln := range strings.Split(out, "\n") {
+		k, v, cut := strings.Cut(strings.TrimSpace(ln), " ")
+		if cut && strings.EqualFold(k, "hostname") && strings.TrimSpace(v) != "" {
+			return strings.TrimSpace(v), true
+		}
+	}
+	return "", false
+}
+
+// sshHostName asks ssh what HostName a Host stands for. Bounded like every
+// other child here; an ssh that is absent, walled off or silent is "could
+// not say", which the caller renders as an abstention and never as a slug.
+func sshHostName(bin, host string) (string, bool) {
+	ctx, cancel := context.WithTimeout(context.Background(), ciSSHResolveTimeout)
+	defer cancel()
+	cmd := protocolCmd(exec.CommandContext(ctx, bin, "-G", host))
+	cmd.WaitDelay = ciKillGrace
+	var out strings.Builder
+	cmd.Stdout = &out
+	if err := cmd.Run(); err != nil {
+		return "", false
+	}
+	return sshHostNameFrom(out.String())
+}
+
+// githubSlugViaSSH is githubSlug over a remote whose host is an ssh config
+// Host alias. detail says what the attempt SAW — the hostname the alias
+// resolved to, or that ssh could not say — because the Why it ends up in is
+// the only sentence anybody gets about a gate that went unread, and "not on
+// github.com (github-posse:…)" without it names no measurement a reader can
+// re-run.
+func githubSlugViaSSH(bin, remote string) (slug, detail string, ok bool) {
+	host, s, ok := ghSSHRemote(remote)
+	if !ok {
+		return "", "", false
+	}
+	name, ok := sshHostName(bin, host)
+	if !ok {
+		return "", " — `" + bin + " -G " + host + "` could not say what host that is", false
+	}
+	if !strings.EqualFold(name, "github.com") {
+		return "", " — " + host + " resolves to " + name, false
+	}
+	return s, "", true
+}
+
+func sshBin(configured string) string {
+	if configured != "" {
+		return configured
+	}
+	if b := os.Getenv("RHQ_SSH_BIN"); b != "" {
+		return b
+	}
+	return "ssh"
 }
 
 // ciBranch is which branch the gate is read on: the configured one, else the
@@ -761,8 +899,23 @@ func ReadCI(q CIQuery) CIState {
 	}
 	slug, ok := githubSlug(remote)
 	if !ok {
-		s.Why, s.NoGate = AbbrevHome(dir)+"'s origin is not on github.com ("+remote+")", true
-		return s
+		// The recorded URL's host may be an ssh config alias; ask ssh what
+		// it stands for before concluding anything (githubSlugViaSSH).
+		var detail string
+		if slug, detail, ok = githubSlugViaSSH(sshBin(q.SSHBin), remote); !ok {
+			// NOT NoGate, and that is this bead's other half
+			// (ranger-base-bvyr6). The workflow file was stat'd above and
+			// the origin read after it: there IS a GitHub Actions gate in
+			// this checkout and a repository is named, so all that is
+			// missing is a slug to ask `gh` about. Silence here is
+			// indistinguishable from a clean pass, which is exactly what
+			// hid 138 consecutive reds — so this says so once per process
+			// like every other gate that went unread. A repo with no such
+			// workflow file never reaches this line and stays silent.
+			s.Why = AbbrevHome(dir) + " has .github/workflows/" + q.Workflow +
+				" but its origin is not on github.com (" + remote + detail + ")"
+			return s
+		}
 	}
 	s.Slug = slug
 	s.Branch = ciBranch(dir, q.Branch)
