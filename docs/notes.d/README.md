@@ -13,6 +13,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [ranger-base-ont3e](ranger-base-ont3e.md) — ranger-base-ont3e — the landed check read `make[1]` as the door, and re-ran a goal called `1` — 2026-12-29
 - [ranger-base-olxbv](ranger-base-olxbv.md) — A cockpit refuses `d` once an install has renamed over its binary (ranger-base-olxbv) — 2026-12-29
 - [ranger-base-khqkj](ranger-base-khqkj.md) — Two pins that graded nothing where it counted (ranger-base-khqkj) — 2026-12-29
+- [ranger-base-k2hse](ranger-base-k2hse.md) — Five pins that were wrong about what they measured (ranger-base-k2hse) — 2026-12-29
 - [ranger-base-bvyr6](ranger-base-bvyr6.md) — The host in a remote is not always a hostname (ranger-base-bvyr6) — 2026-12-29
 - [ranger-base-9m7e2](ranger-base-9m7e2.md) — A relative hop was joined lexically, so the recorded hop named another file (ranger-base-9m7e2) — 2026-12-29
 - [ranger-base-5bdkg](ranger-base-5bdkg.md) — Two landed-check fixtures held their order with a clock — 2026-12-29

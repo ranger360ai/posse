@@ -160,6 +160,24 @@ package treepins
 //     stay inside it and nothing here can tell which, and silence over a
 //     shape the rule cannot read is the failure this whole file exists to
 //     stop (the same answer cbrCheck gives when its subject is gone).
+//   - A TERMINATING CALL on an ungated path reds the same way, and for one
+//     session it did not (ranger-base-k2hse, from the ranger-base-s5i53
+//     verify). `scan` read `return` and `break` and nothing else, so
+//     `os.Exit(1)` — a statement, not a branch — left the range from an
+//     ungated path in silence: MEASURED 2026-12-29, planted at the live
+//     call site in two spellings (`os.Exit(1)` and `panic(rerr)` after the
+//     success break), both `go vet` clean, `go build ./...` clean and this
+//     pin GREEN, each abandoning cand[1..] exactly as the dropped loop did
+//     and restoring ranger-base-1blsm's symptom on the host it was filed
+//     for. 43 `os.Exit(` call sites and 2 `panic(` in this module's
+//     non-test Go under cmd and internal, so it is a house idiom and not a
+//     hypothetical. The callee is matched by NAME (cbrTerminators), which
+//     is why the red says the rule cannot tell rather than that the loop
+//     exits: a recovered panic returns, and a `Fatal`-named method need not
+//     end anything. On the read's SUCCESS path it is not read at all,
+//     because an exit gated by the read opening is the property and not a
+//     breach of it — which is also the one difference from the `goto`
+//     above, whose target a gate says nothing about.
 
 import (
 	"fmt"
@@ -408,10 +426,11 @@ func cbrLoop(fset *token.FileSet, body *ast.BlockStmt, name, at string) []string
 
 // cbrExits is property 3: the loop's CONTROL FLOW, which is what property 2
 // turned out not to read. Every exit from the range before it is exhausted —
-// a `break` that binds to it, a `return` from anywhere under it — must be
-// guarded by the SUCCESS of the read the body performs on the candidate.
-// Nothing else need be true: `continue` is the property, and a loop with no
-// early exit at all tries every candidate by construction.
+// a `break` that binds to it, a `return` from anywhere under it, a call that
+// may never return — must be guarded by the SUCCESS of the read the body
+// performs on the candidate. Nothing else need be true: `continue` is the
+// property, and a loop with no early exit at all tries every candidate by
+// construction.
 //
 // Why the sense and not just the gating. A `break` guarded by the read's
 // FAILURE is one character from the live shape and restores the filed defect
@@ -461,43 +480,121 @@ func cbrLabelOf(body *ast.BlockStmt, rng *ast.RangeStmt) string {
 	return label
 }
 
-// cbrReadNames is every name bound from a call that was handed the candidate,
-// anywhere in the range body — the read's own results, which are the only
-// thing a success test may be stated over. It names no function, exactly as
-// property 2 does not: `os.ReadFile` could become anything.
+// cbrReadNames is every name bound from a call that was handed the candidate
+// — or handed a name already derived from it — anywhere in the range body.
+// Those are the read's own results, the only thing a success test may be
+// stated over. It names no function, exactly as property 2 does not:
+// `os.ReadFile` could become anything.
+//
+// The CHAIN, and why it is a fixpoint rather than one pass
+// (ranger-base-k2hse). A correct loop may normalise the candidate before the
+// read sees it —
+//
+//	for _, p := range cand {
+//		q := filepath.Clean(p)
+//		if b, rerr = os.ReadFile(q); rerr == nil {
+//			break
+//		}
+//	}
+//
+// — and with one pass `q` was a read name and `rerr` was not, so the break
+// read as ungated and this pin reddened a loop that tries every candidate and
+// takes the first that opens. MEASURED 2026-12-29: planted at the live call
+// site, vet and build clean, arm 1 RED at cage.go:1809. A pin that reds on
+// correct code is a pin the next reader deletes (this file's own standing
+// reason), so the derivation walks as far as it goes. It terminates: each
+// round either adds a name the body spells or stops.
 func cbrReadNames(body *ast.BlockStmt, v string) map[string]bool {
 	read := map[string]bool{}
-	ast.Inspect(body, func(n ast.Node) bool {
-		as, ok := n.(*ast.AssignStmt)
-		if !ok {
-			return true
-		}
-		took := false
-		for _, rhs := range as.Rhs {
-			call, is := rhs.(*ast.CallExpr)
-			if !is {
-				continue
+	for {
+		grew := false
+		ast.Inspect(body, func(n ast.Node) bool {
+			as, ok := n.(*ast.AssignStmt)
+			if !ok {
+				return true
 			}
-			for _, a := range call.Args {
-				ast.Inspect(a, func(m ast.Node) bool {
-					if id, is := m.(*ast.Ident); is && id.Name == v {
-						took = true
-					}
-					return true
-				})
+			took := false
+			for _, rhs := range as.Rhs {
+				call, is := rhs.(*ast.CallExpr)
+				if !is {
+					continue
+				}
+				for _, a := range call.Args {
+					ast.Inspect(a, func(m ast.Node) bool {
+						if id, is := m.(*ast.Ident); is && (id.Name == v || read[id.Name]) {
+							took = true
+						}
+						return true
+					})
+				}
 			}
-		}
-		if !took {
-			return true
-		}
-		for _, lhs := range as.Lhs {
-			if id, is := lhs.(*ast.Ident); is && id.Name != "_" {
+			if !took {
+				return true
+			}
+			for _, lhs := range as.Lhs {
+				id, is := lhs.(*ast.Ident)
+				if !is || id.Name == "_" || read[id.Name] {
+					continue
+				}
 				read[id.Name] = true
+				grew = true
+			}
+			return true
+		})
+		if !grew {
+			return read
+		}
+	}
+}
+
+// cbrTerminators are the callees this rule reads as ENDING the process or the
+// goroutine, by name and in full; cbrTerminatorPrefixes are the two prefixes
+// Go's libraries use for the same thing on a receiver (`log.Fatalf`,
+// `logger.Panicln`). They are SPELLED, where everything else in this file is
+// derived, because "this call never returns" is not a shape an ast carries —
+// it is a fact about the callee, and matching it by name is the whole of what
+// a pin without type information can do. That is also why the red says the
+// rule cannot TELL: see the head of this file.
+var (
+	cbrTerminators        = []string{"panic", "os.Exit", "runtime.Goexit"}
+	cbrTerminatorPrefixes = []string{"Fatal", "Panic"}
+)
+
+// cbrTerminator renders the callee when a call may end the process, and ""
+// otherwise.
+func cbrTerminator(fun ast.Expr) string {
+	var name, sel string
+	switch x := fun.(type) {
+	case *ast.Ident:
+		name, sel = x.Name, x.Name
+	case *ast.SelectorExpr:
+		if x.Sel == nil {
+			return ""
+		}
+		sel = x.Sel.Name
+		if id, ok := x.X.(*ast.Ident); ok {
+			name = id.Name + "." + sel
+		} else {
+			name = "..." + sel
+		}
+	default:
+		return ""
+	}
+	for _, t := range cbrTerminators {
+		if name == t {
+			return name
+		}
+	}
+	// `panic` is a builtin and cannot be a selector; the prefixes are a
+	// method or package function and cannot be a bare identifier.
+	if _, isSel := fun.(*ast.SelectorExpr); isSel {
+		for _, p := range cbrTerminatorPrefixes {
+			if strings.HasPrefix(sel, p) {
+				return name
 			}
 		}
-		return true
-	})
-	return read
+	}
+	return ""
 }
 
 // scan walks a statement list in source order, carrying whether control
@@ -546,6 +643,19 @@ func (f *cbrFlow) scan(stmts []ast.Stmt, gated bool, depth int) {
 			f.scan(s.Body, gated, depth)
 		case *ast.LabeledStmt:
 			f.scan([]ast.Stmt{s.Stmt}, gated, depth)
+		case *ast.ExprStmt:
+			// A call that never returns is an exit from the range that no
+			// branch statement spells, and the two spellings this module
+			// actually writes — `os.Exit` and `panic` — were MEASURED green
+			// here (ranger-base-k2hse). Only on an ungated path: a
+			// terminating call after the read OPENED is the exit the break
+			// is, and the property is the gate, not the verb.
+			if call, ok := s.X.(*ast.CallExpr); ok && !gated {
+				if who := cbrTerminator(call.Fun); who != "" {
+					f.bad = append(f.bad, fmt.Sprintf("%s calls %s in the range over %s at %s on a path the candidate's own read does not gate by its SUCCESS — this rule reads `break`, `return`, `continue` and `fallthrough`, and cannot tell whether a call by that name returns, so it cannot say whether the remaining candidates are tried; silence over a shape it cannot read is the failure it exists to stop (ranger-base-k2hse, over ranger-base-9onf2's clause)",
+						cbrCaller, who, f.name, cbrAt(f.fset, s.Pos())))
+				}
+			}
 		case *ast.ReturnStmt:
 			leaves("return", s.Pos()) // a return leaves the range from any depth
 		case *ast.BranchStmt:
@@ -890,6 +1000,101 @@ func TestQACageBdReadSiteRuleCanStillSayNo(t *testing.T) {
 			}
 		}
 	done:
+		_, _ = b, rerr`,
+		want: 1,
+	}, {
+		// ranger-base-k2hse. A statement, not a branch: `scan` read neither
+		// of the next two, and both were MEASURED green at the live call
+		// site with vet and build clean.
+		name: "property 3: os.Exit abandons the remaining candidates and spells no branch",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			if b, rerr = os.ReadFile(p); rerr == nil {
+				break
+			}
+			os.Exit(1)
+		}
+		_, _ = b, rerr`,
+		want: 1,
+	}, {
+		name: "property 3: a panic on the failing path is the same exit",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			if b, rerr = os.ReadFile(p); rerr == nil {
+				break
+			}
+			panic(rerr)
+		}
+		_, _ = b, rerr`,
+		want: 1,
+	}, {
+		name: "property 3: a Fatal-named call on a receiver, which is Go's other spelling of it",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			b, rerr = os.ReadFile(p)
+			a.logger.Fatalf("%v", rerr)
+		}
+		_, _ = b, rerr`,
+		want: 1,
+	}, {
+		// The gate is the property, not the verb: an exit after the read
+		// OPENED is the exit the break is.
+		name: "property 3's control: a terminating call on the read's success path",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			if b, rerr = os.ReadFile(p); rerr == nil {
+				os.Exit(0)
+			}
+		}
+		_, _ = b, rerr`,
+	}, {
+		name: "property 3's control: an ordinary call on an ungated path is not an exit",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			log.Printf("trying %s", p)
+			if b, rerr = os.ReadFile(p); rerr == nil {
+				break
+			}
+		}
+		_, _ = b, rerr`,
+	}, {
+		// The loud direction recorded on ranger-base-k2hse: a CORRECT loop
+		// that normalises the candidate before reading it. One pass over the
+		// read names bound `q` and not `rerr`, so the break read as ungated
+		// and this pin reddened code that tries every candidate.
+		name: "property 3's control: the candidate normalised through a local before the read",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			q := filepath.Clean(p)
+			if b, rerr = os.ReadFile(q); rerr == nil {
+				break
+			}
+		}
+		_, _ = b, rerr`,
+	}, {
+		name: "property 3's control: the chain does not reach a name the candidate never touched",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			other := os.Getenv("HOME")
+			b, rerr = os.ReadFile(p)
+			if other == nil {
+				break
+			}
+		}
 		_, _ = b, rerr`,
 		want: 1,
 	}, {

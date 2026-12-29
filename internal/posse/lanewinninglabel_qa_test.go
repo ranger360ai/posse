@@ -342,6 +342,25 @@ func TestQALaneWinningLabelTurnsOnTheHeadPIDsFrontmatterOrder(t *testing.T) {
 //     is in the code lane, so matching it is a code match and the fix stays
 //     with the code seat. Primary-first would hand it to the findings-only
 //     security PID, which is equhp's own incident.
+//   - row 10: the anchor is the FIRST eligible matched label and not the
+//     last. The head matches its own primary (`code`) AND a single-lane
+//     alias (`bug`), so two labels are eligible and the order of the two
+//     readings is visible in the label the lane is reported on.
+//
+// TWO CODE SEATS, which is what makes rows 9 and 10 read anything
+// (ranger-base-k2hse, from the ranger-base-s5i53 verify). `aaa-dev-2` carries
+// `[code, feature, bug]` — the alias, and the head's own lane in front of it
+// — so `bug` has TWO carriers and ONE lane. With one carrier apiece, "one
+// lane" and "one PID" are the same number everywhere in this fixture and the
+// two readings cannot be told apart: keying the register by the PID name
+// instead of its first label (dispatch.go, `lanes[pl][primary] = true`) was
+// MEASURED green against all ten lane/route pins in this file, and over this
+// instance's live roster it moves two routes to a seat that cannot do the
+// work — including ranger-base-equhp's own `[bug, security]` shape, which is
+// the route ADR 0011 §4's Alternatives measured when it REJECTED
+// primary-first. `aaa-dev-2` carries neither `team`, `devops` nor `security`
+// and sorts after `aaa-dev`, so rows 1-6 and the two anchor pins beside this
+// one are untouched by it.
 //
 // MEASURED 2026-11-14 (linux, scratch census over `bd list --all --json
 // --limit 6000` and this instance's 10 non-coordinator PIDs): 3,856 beads,
@@ -412,17 +431,22 @@ func TestQAHeadAnchorsOnItsOwnLaneOrASingleLaneLabel(t *testing.T) {
 		{
 			"7 control: the head's own lane wins when the bead carries it",
 			headLaneFirst, []string{"code", "team"},
-			"aaa-dev", "code", "aaa-dev", "zz-arch", "",
+			"aaa-dev,aaa-dev-2", "code", "aaa-dev", "zz-arch", "",
 		},
 		{
 			"8 control: [code, security] is the code lane",
 			headLaneFirst, []string{"code", "security"},
-			"aaa-dev", "code", "aaa-dev", "watcher", "",
+			"aaa-dev,aaa-dev-2", "code", "aaa-dev", "watcher", "",
 		},
 		{
-			"9 control, the alias arm: a [bug, security] code fix stays with the code seat",
+			"9 control, the alias arm: a [bug, security] code fix stays with the code seats",
 			headLaneFirst, []string{"bug", "security"},
-			"aaa-dev", "bug", "aaa-dev", "watcher", "",
+			"aaa-dev,aaa-dev-2", "bug", "aaa-dev", "watcher", "",
+		},
+		{
+			"10 the anchor is the FIRST eligible matched label, not the last",
+			headLaneFirst, []string{"bug", "code"},
+			"aaa-dev,aaa-dev-2", "code", "aaa-dev", "", "",
 		},
 	} {
 		t.Run(arm.name, func(t *testing.T) {
@@ -430,6 +454,10 @@ func TestQAHeadAnchorsOnItsOwnLaneOrASingleLaneLabel(t *testing.T) {
 			b, _ := newTestBackend(t)
 			d := newTestDispatcher(t, b)
 			writePersona(t, b.App, "aaa-dev", arm.head)
+			// The second code seat. Without it every alias here has exactly
+			// one carrier, so the one-lane arm is graded as "one PID" and
+			// both readings agree (ranger-base-k2hse; see the header).
+			writePersona(t, b.App, "aaa-dev-2", "[code, feature, bug]")
 			writePersona(t, b.App, "ops-seat", "[devops, infra, ci]")
 			writePersona(t, b.App, "watcher", "[security, audit, vuln]")
 			writePersona(t, b.App, "zz-arch", "[architecture, design, team]")

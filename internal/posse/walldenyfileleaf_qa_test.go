@@ -137,9 +137,26 @@ func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testin
 	}
 	// The floor. The loop above grades the register's KEYS and never its
 	// count, so emptying the map runs the arm nowhere and iterates that loop
-	// zero times. unsearchable counts the subtests that reached the arm; the
-	// subtests are sequential (no t.Parallel anywhere here, because the
-	// fixture sets HOME), so a plain increment is the count.
+	// zero times. unsearchable counts the subtests whose unsearchable arm
+	// COMPLETED — the increment is the arm's last statement, after both
+	// render assertions, not its first (ranger-base-k2hse, from the
+	// ranger-base-s5i53 verify). Counting the entry read REACHING, and
+	// reaching is not measuring. MEASURED 2026-12-29, linux/amd64, go1.27.3,
+	// each planted in this file and restored byte-for-byte: a narrowing one
+	// line BELOW an entry-side counter read `ok 1.869s`, and reds "ran to
+	// completion in 2 subtests, want 3" with the counter at the end; an arm
+	// whose own no-measurement exit is TAKEN — its lstat precondition made
+	// lenient, which is what a venue where a mode-000 directory stays
+	// searchable does to it — read `ok 1.807s` at the entry and reds with 0
+	// of 3 at the end. (That lenient precondition ALONE is green either way
+	// HERE, because on this box the lstat really does refuse and the exit is
+	// never taken. Which is the point of the floor: it is what reads a venue
+	// where the arm measures nothing, and this box is not one.) The two edits
+	// the floor was written against stay red — an emptied register, and the
+	// same narrowing one line HIGHER, in the guard — and a subtest that dies
+	// mid-arm reds on its own. The subtests are sequential (no t.Parallel
+	// anywhere here, because the fixture sets HOME), so a plain increment is
+	// the count.
 	unsearchable := 0
 	for _, tc := range dflCases() {
 		t.Run(tc.name, func(t *testing.T) {
@@ -224,7 +241,6 @@ func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testin
 			if !dflUnsearchable[tc.name] || os.Geteuid() == 0 {
 				return // see dflUnsearchable; root searches a mode-000 directory
 			}
-			unsearchable++
 			dir := filepath.Dir(leaf)
 			if err := os.Chmod(dir, 0o000); err != nil {
 				t.Fatal(err)
@@ -240,6 +256,9 @@ func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testin
 			if _, err := f.a.RenderSeatbelt(f.ag, cwd, rt.StateDirs...); !dflHasAny(err, tc.want) {
 				t.Errorf("unsearchable %s: seatbelt render err=%v, want a refusal citing %v", dir, err, tc.want)
 			}
+			// LAST, so the floor below counts the arms that measured both
+			// renders and not the ones that only entered (ranger-base-k2hse).
+			unsearchable++
 		})
 	}
 	// An empty register is the finding whatever the euid: it is the one data
@@ -254,7 +273,7 @@ func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testin
 		return
 	}
 	if unsearchable != len(dflUnsearchable) {
-		t.Errorf("the unsearchable arm ran in %d subtests, want %d — one per row of dflUnsearchable: a row that stopped reaching it is as silent as one that was never registered (ranger-base-9onf2)",
+		t.Errorf("the unsearchable arm ran to completion in %d subtests, want %d — one per row of dflUnsearchable: a row that stopped reaching it, or that reached it and measured nothing, is as silent as one that was never registered (ranger-base-9onf2, counted at the arm's end under ranger-base-k2hse)",
 			unsearchable, len(dflUnsearchable))
 	}
 }

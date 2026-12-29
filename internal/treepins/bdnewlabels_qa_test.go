@@ -100,6 +100,26 @@ package treepins
 //	    fix when it reds is the one every filer already has: compose the
 //	    whole value in the literal, conditionally if it must, and assign the
 //	    field nowhere.
+//	    EVERY SPELLING OF THE WRITE, which for one session it was not
+//	    (ranger-base-k2hse, from the ranger-base-s5i53 verify). The clause
+//	    asserted `lhs.(*ast.SelectorExpr)` outright, so a write THROUGH the
+//	    field was no left side it recognised and an overwrite that is no
+//	    assignment at all was no `AssignStmt`: MEASURED 2026-12-29,
+//	    linux/amd64, go1.27.3, two more filers appended to `ciwatch.go` over
+//	    the same correct literal — `n.Labels[0] = labelsOf(CIRedLane)[0]` and
+//	    `copy(n.Labels, labelsOf(CIRedLane))` — `go build ./...` and `go vet
+//	    ./internal/posse` clean for both and this pin reading `ok` for both,
+//	    each reaching `Bd.Create` with a Labels value clauses 1-4 never saw,
+//	    where the plain field assignment above and a re-slice of it both red.
+//	    `bnlFieldSel` peels an index, a slice, a pointer dereference and a
+//	    paren before the selector, and a `copy` whose destination is the
+//	    field is the same finding. Vacuity re-derived the same way, MEASURED
+//	    2026-12-29 over this module's non-test Go under cmd and internal:
+//	    `copy(.*\.Labels` returns ZERO lines and `\.Labels\[` returns exactly
+//	    ONE, `dispatch.go:1936`'s `primary := ag.Labels[0]`, which is a READ
+//	    on the right side and so is no subject of a left-side-only clause
+//	    either way. Derived from today's tree, vacuous today, no exemption
+//	    table.
 //
 // And over every `BdNew` IDENTIFIER in a non-test file, whatever it is part of:
 //
@@ -292,28 +312,32 @@ func bnlFilingsIn(name string, fset *token.FileSet, f *ast.File) []bnlFiling {
 			// Clause (6). The left side is read by NAME and resolved no
 			// further: a selector of this field is the finding whatever it
 			// selects on, which is the same trade clause (2) makes on the
-			// callee. Every spelling of assignment counts — `=`, `+=`, and
-			// an `append` over the field's own value — because each of them
-			// reaches `Bd.Create` with a value clauses 1-4 never saw.
+			// callee. Every spelling of assignment counts — `=`, `+=`, an
+			// `append` over the field's own value, and a write THROUGH the
+			// field (`n.Labels[0] = x`, `n.Labels[:1] = ...`, `(*p).Labels
+			// = ...`) — because each of them reaches `Bd.Create` with a
+			// value clauses 1-4 never saw.
 			for _, lhs := range t.Lhs {
-				sel, is := lhs.(*ast.SelectorExpr)
-				if !is || sel.Sel == nil || sel.Sel.Name != bnlLabelsField {
+				if bnlFieldSel(lhs) == nil {
 					continue
 				}
-				fault := "an assignment to a " + bnlLabelsField + " field (" + types.ExprString(lhs) +
-					" " + t.Tok.String() + " ...): clauses 1-4 grade the literal as WRITTEN, so a" +
-					" filer that composes the field and then overwrites it undoes the composition and is graded by" +
-					" nothing — "
-				if pkg == bnlPackage {
-					fault += "compose the whole value in the literal, conditionally if it must, and assign the field nowhere (ADR 0102 D6a)"
-				} else {
-					fault += "file through package " + bnlPackage + ", where the one composition is (clause 4)"
-				}
-				out = append(out, bnlFiling{
-					file: name, line: fset.Position(lhs.Pos()).Line, pkg: pkg, ref: true, fault: fault,
-					spelling: types.ExprString(lhs),
-				})
+				out = append(out, bnlAssignFault(name, pkg, fset.Position(lhs.Pos()).Line,
+					types.ExprString(lhs)+" "+t.Tok.String()+" ..."))
 			}
+		case *ast.CallExpr:
+			// Clause (6)'s other half: a mutation that is no assignment at
+			// all. `copy` writes through the field without ever putting it
+			// on a left side, so the arm above cannot see it, and the value
+			// that reaches `Bd.Create` is again one clauses 1-4 never saw
+			// (ranger-base-k2hse, from the ranger-base-s5i53 verify).
+			if id, is := t.Fun.(*ast.Ident); !is || id.Name != "copy" || len(t.Args) == 0 {
+				return true
+			}
+			if bnlFieldSel(t.Args[0]) == nil {
+				return true
+			}
+			out = append(out, bnlAssignFault(name, pkg, fset.Position(t.Pos()).Line,
+				"copy("+types.ExprString(t.Args[0])+", ...)"))
 		case *ast.Ident:
 			// Clause (5).
 			if t.Name != bnlStruct || allowed[t.Pos()] {
@@ -334,6 +358,56 @@ func bnlFilingsIn(name string, fset *token.FileSet, f *ast.File) []bnlFiling {
 		return true
 	})
 	return out
+}
+
+// bnlFieldSel is the selector of the graded field under whatever wrapping a
+// write target carries, or nil. An index, a slice, a pointer dereference and
+// a paren all leave the SAME value mutated, so each of them is a spelling of
+// clause (6) and not a case the clause is silent about (ranger-base-k2hse).
+// Before this peel the clause asserted `lhs.(*ast.SelectorExpr)` outright,
+// and a filer that composed its labels correctly and then overwrote them
+// through the field was graded by nothing: MEASURED 2026-12-29, two filers
+// appended to a live non-test file — `n.Labels[0] = ...` and `copy(n.Labels,
+// ...)` — `go build ./...` and `go vet` clean and the census reading `ok`
+// for both, where the plain field assignment and a re-slice of it both red.
+// Still resolved no further than the name, exactly as the clause says: a
+// selector of this field is the finding whatever it selects on.
+func bnlFieldSel(e ast.Expr) *ast.SelectorExpr {
+	for {
+		switch x := e.(type) {
+		case *ast.ParenExpr:
+			e = x.X
+		case *ast.IndexExpr:
+			e = x.X
+		case *ast.SliceExpr:
+			e = x.X
+		case *ast.StarExpr:
+			e = x.X
+		case *ast.SelectorExpr:
+			if x.Sel != nil && x.Sel.Name == bnlLabelsField {
+				return x
+			}
+			return nil
+		default:
+			return nil
+		}
+	}
+}
+
+// bnlAssignFault is clause (6)'s finding, with `spelling` the write as it was
+// written — shared by the assignment arm and the `copy` arm so one wording
+// covers every spelling of the same mutation.
+func bnlAssignFault(file, pkg string, line int, spelling string) bnlFiling {
+	fault := "an assignment to a " + bnlLabelsField + " field (" + spelling +
+		"): clauses 1-4 grade the literal as WRITTEN, so a" +
+		" filer that composes the field and then overwrites it undoes the composition and is graded by" +
+		" nothing — "
+	if pkg == bnlPackage {
+		fault += "compose the whole value in the literal, conditionally if it must, and assign the field nowhere (ADR 0102 D6a)"
+	} else {
+		fault += "file through package " + bnlPackage + ", where the one composition is (clause 4)"
+	}
+	return bnlFiling{file: file, line: line, pkg: pkg, ref: true, fault: fault, spelling: spelling}
 }
 
 // bnlAllowedRefs marks every `BdNew` identifier in a file that sits in one of
@@ -638,6 +712,42 @@ func TestQATheBdNewLabelsCensusCanStillSayNo(t *testing.T) {
 		name:     "clause 6: appended to past the composition",
 		src:      "package posse\nfunc f(scope []string) { n := BdNew{Labels: labelsWith(labelsOf(X), scope...)}; n.Labels = append(n.Labels, extra) }\n",
 		wantAlso: "an assignment to a " + bnlLabelsField + " field",
+	}, {
+		// ranger-base-k2hse. Each of the next four composes the field
+		// correctly and then overwrites it THROUGH the field, which is the
+		// same value reaching Bd.Create; the first two were MEASURED green
+		// as live filers appended to a non-test file, with vet and build
+		// clean.
+		name:     "clause 6: written through an index",
+		src:      "package posse\nfunc f(scope []string) { n := BdNew{Labels: labelsWith(labelsOf(X), scope...)}; n.Labels[0] = other }\n",
+		wantAlso: "an assignment to a " + bnlLabelsField + " field",
+	}, {
+		name:     "clause 6: copied over, which is no assignment at all",
+		src:      "package posse\nfunc f(scope []string) { n := BdNew{Labels: labelsWith(labelsOf(X), scope...)}; copy(n.Labels, labelsOf(Y)) }\n",
+		wantAlso: "an assignment to a " + bnlLabelsField + " field",
+	}, {
+		name:     "clause 6: a slice of the field as the target",
+		src:      "package posse\nfunc f(scope []string) { n := BdNew{Labels: labelsWith(labelsOf(X), scope...)}; n.Labels[:1][0] = other }\n",
+		wantAlso: "an assignment to a " + bnlLabelsField + " field",
+	}, {
+		// The receiver is a signature, so clause 5 is quiet here and clause
+		// 6 is the only finding.
+		name: "clause 6: through a pointer dereference",
+		src:  "package posse\nfunc f(n *BdNew) { (*n).Labels[0] = other }\n",
+		want: "an assignment to a " + bnlLabelsField + " field",
+	}, {
+		// The peel's own false-positive controls: a write through an index
+		// of something that is not this field, and a READ of the field
+		// through an index, which is the one live occurrence in the tree
+		// (dispatch.go, `primary := ag.Labels[0]`).
+		name: "clause 6's control: an index write to another field is not this one",
+		src:  "package posse\nfunc f(scope []string) { n := BdNew{Labels: labelsWith(labelsOf(X), scope...)}; n.Deps[0] = other }\n",
+	}, {
+		name: "clause 6's control: an index READ of the field is not a write to it",
+		src:  "package posse\nfunc f(scope []string) string { n := BdNew{Labels: labelsWith(labelsOf(X), scope...)}; return n.Labels[0] }\n",
+	}, {
+		name: "clause 6's control: a copy whose destination is not the field",
+		src:  "package posse\nfunc f(scope []string, dst []string) { n := BdNew{Labels: labelsWith(labelsOf(X), scope...)}; copy(dst, n.Labels) }\n",
 	}, {
 		name: "clause 6: a field read off another struct, which resolves to nothing here",
 		src:  "package posse\nfunc f(x *thing) { x.n.Labels = labelsOf(X) }\n",
