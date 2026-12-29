@@ -100,3 +100,24 @@ The census is per-call-site and reaches what a pin calls. A production call
 site that nothing in this file calls directly is still covered only by the
 backstop's 2.6x margin — and widening that margin is the wrong fix, since the
 margin is what makes it stable.
+
+**Corrected 2026-12-29 (ranger-base-2yjcn): for the two sites this close
+missed, "the backstop's 2.6x margin" was no coverage at all.** The grep this
+close should have run — `grep -rn 'newPathMemo()' --include='*.go' internal
+cmd | grep -v _test.go` — names SIX production call sites. The five arms this
+close landed reach four of them (`bwrapPinned`, `bwrapGrantMounts`,
+`bwrapCarvePins`, `renameSeal`, with `bwrapIsMountDstMemo` covered as a fifth
+revert inside the carve arm), leaving `bwrapRefuseUnpinnedSource` and
+`bwrapRefuseUnpinnedDst` unreached — each the same shape as finding 3 here
+(one memo hoisted outside a loop that calls `bwrapPinnedWith` per mount), and
+both on `BwrapArgs`' own path. MEASURED 2026-12-29, same box, both reverted
+to `var pm *pathMemo`: every Wall/Pinned/Unpinned/Loose pin in the package
+green, 37 of 37, arm 1 green, and the backstop reading 784,322 os calls
+shipped against 784,322 mutant — the instrument does not move by one call, so
+the margin never had these. Over a 30-mount render each is 1,050 asks / 31
+reads shipped against 1,050 / 1,050 nil: 33.9x, a larger ratio than any site
+this close did pin. Both have graded arms now
+(`TestQAWallRefuseUnpinned{Source,Dst}ProductionCallSuppliesTheMemo`). The
+residual as it stands is the shape and not the count: a site added tomorrow
+is covered by nothing until an arm calls it, and the grep above is what finds
+it.

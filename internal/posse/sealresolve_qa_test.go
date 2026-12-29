@@ -58,6 +58,7 @@ import (
 	"os/exec"
 	"path/filepath"
 	"reflect"
+	"strconv"
 	"strings"
 	"testing"
 )
@@ -434,6 +435,128 @@ func TestQAWallCarvePinsProductionCallSuppliesTheMemo(t *testing.T) {
 		}
 	}
 	srCensusGrade(t, "bwrapCarvePins", asks, reads, len(tail)/3, srCensusBound(root, ps...))
+}
+
+// ─── ADR 0100's two refusal arms ─────────────────────────────────────────────
+
+// The two call sites of this shape the dda5z fix did not reach
+// (ranger-base-2yjcn, from ranger-base-32i6s). `grep -rn 'newPathMemo()'
+// --include='*.go' internal cmd | grep -v _test.go` names SIX production
+// call sites. The five arms above reach four of them — bwrapPinned,
+// bwrapGrantMounts, bwrapCarvePins and renameSeal, the carve arm covering
+// bwrapIsMountDstMemo as a fifth revert inside its own loop. The remainder
+// are ADR 0100's two refusal arms, bwrapRefuseUnpinnedSource and
+// bwrapRefuseUnpinnedDst (bwrap.go), each `pm := newPathMemo()` hoisted
+// outside a loop that then calls bwrapPinnedWith once per mount — which is
+// bwrapCarvePins' shape exactly.
+//
+// MEASURED 2026-12-29, this box, both sites reverted to `var pm *pathMemo`
+// — the one-word revert dda5z used for its own: every Wall / Pinned /
+// Unpinned / Loose pin in the package GREEN, 37 of 37, singly and together,
+// the whole of arm 1 GREEN, and the testlog backstop below reading 784,322
+// os calls SHIPPED against 784,322 MUTANT — not one call of movement. So
+// dda5z's residual ("a production call site no arm calls directly is still
+// covered only by the backstop's 2.6x margin") overstates what these two
+// had, which was nothing.
+//
+// WHAT THE MEMO IS WORTH HERE, over the 30 mounts both fixtures below
+// render: 1,050 asks / 31 reads shipped against 1,050 / 1,050 nil, at each
+// site. 33.9x the EvalSymlinks walks per render — a larger ratio than any
+// site the dda5z close did pin (bwrapPinned's arm is 9 asks / 5 reads).
+// Both sites are on BwrapArgs' own path, so every walled seat render runs
+// both, and landedcheck.go runs them again for a venue's additions.
+//
+// NO `*With` COMPARISON, which every arm above carries and these two
+// cannot: there is no bwrapRefuseUnpinnedSourceWith to answer beside, the
+// memo being made inside the function rather than taken as an argument. The
+// answer is graded directly instead — a refusal means the loop returned on
+// one mount, so the CONTROL below fatals on it rather than reading bounds
+// over a single iteration.
+//
+// NEITHER ARM IS PARALLEL, and that is the fixture and not the census: both
+// need a HOME outside every blanket temp grant, because these two refusals
+// stand down where bwrapWallRoot() is empty (bwrap.go) — under this
+// package's own TestMain the home is below /tmp, both stand down, and a
+// parallel arm would read green over a call that returned on its first
+// line. srRefusalFixture fatals rather than measuring that.
+
+// srRefusalFixture is a HOME the two refusals do not stand down for, a
+// census root under it that nothing else in the package names, and the two
+// 30-mount argvs below.
+//
+// BOTH ARGVS ARE SHAPED TO MAKE THE LOOP RUN, which is the part worth not
+// re-deriving (MEASURED 2026-12-29). The obvious fixture — a source deep
+// inside a grant with no mount over it — refuses on the FIRST mount (71
+// asks, 31 reads) and measures one iteration rather than thirty. In-place
+// binds pass the source arm because a path is always a mount destination of
+// the mount it is the destination of, so that arm only ever asks about
+// their ancestors; the destination arm skips an in-place bind outright
+// (`m.Src == m.Dst` → continue), so it needs mounts whose source differs,
+// over destinations that are pinned for that same reason.
+func srRefusalFixture(t *testing.T) (root string, grants, inPlace, over []string) {
+	t.Helper()
+	home := wallUngrantedDir(t)
+	t.Setenv("HOME", home)
+	if bwrapWallRoot() == "" {
+		t.Fatalf("CONTROL: the wall root is empty with HOME=%s, so both refusals stand down on their first line and neither arm below measures a loop", home)
+	}
+	root = filepath.Join(home, "g-2yjcn-refusals")
+	if err := os.MkdirAll(root, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	grants = []string{root}
+	for i := 0; i < 30; i++ {
+		p := filepath.Join(root, "m"+strconv.Itoa(i))
+		inPlace = append(inPlace, "--ro-bind", p, p)
+		over = append(over, "--ro-bind", "/g-2yjcn-outside/src"+strconv.Itoa(i), p)
+	}
+	return root, grants, inPlace, over
+}
+
+// srRefusalPaths is the ps list both arms grade against: every grant, and
+// every component of both sides of every mount — the paths one pass of
+// either loop can reach the filesystem for, derived from the argv so it
+// cannot go stale when the fixture moves. Same construction as the
+// bwrapCarvePins arm's, which is the same loop body.
+func srRefusalPaths(grants, argv []string) []string {
+	ps := append([]string{}, grants...)
+	for _, mt := range bwrapMounts(argv) {
+		for _, p := range []string{mt.Src, mt.Dst} {
+			if p == "" {
+				continue
+			}
+			ps = append(ps, bwrapPathComponents(p)...)
+		}
+	}
+	return ps
+}
+
+func TestQAWallRefuseUnpinnedSourceProductionCallSuppliesTheMemo(t *testing.T) {
+	root, grants, inPlace, _ := srRefusalFixture(t)
+
+	stop := pathCensusStart(root)
+	err := bwrapRefuseUnpinnedSource(inPlace, grants)
+	asks, reads := stop()
+
+	if err != nil {
+		t.Fatalf("CONTROL: the fixture is refused (%v), so the loop short-circuited on one mount and neither bound measures the other twenty-nine", err)
+	}
+	srCensusGrade(t, "bwrapRefuseUnpinnedSource", asks, reads,
+		len(inPlace)/3, srCensusBound(root, srRefusalPaths(grants, inPlace)...))
+}
+
+func TestQAWallRefuseUnpinnedDstProductionCallSuppliesTheMemo(t *testing.T) {
+	root, grants, _, over := srRefusalFixture(t)
+
+	stop := pathCensusStart(root)
+	err := bwrapRefuseUnpinnedDst(over, grants)
+	asks, reads := stop()
+
+	if err != nil {
+		t.Fatalf("CONTROL: the fixture is refused (%v), so the loop short-circuited on one mount and neither bound measures the other twenty-nine", err)
+	}
+	srCensusGrade(t, "bwrapRefuseUnpinnedDst", asks, reads,
+		len(over)/3, srCensusBound(root, srRefusalPaths(grants, over)...))
 }
 
 // renameSeal's production line is the one of the five the backstop DOES

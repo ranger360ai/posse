@@ -3122,6 +3122,21 @@ func (m *pathMemo) resolve(p string) string {
 // shape that does not have this hole, and this is that shape: the counter
 // the PRODUCTION path increments, read around a production call.
 //
+// THE ENUMERATION ABOVE IS WHAT THAT PASS MEASURED AND NOT WHAT THE TREE HAS
+// (ranger-base-2yjcn). `grep -rn 'newPathMemo()' --include='*.go' internal
+// cmd | grep -v _test.go` names SIX production call sites, and that pass
+// armed four of them — bwrapPinned, bwrapGrantMounts, bwrapCarvePins and
+// renameSeal, with bwrapIsMountDstMemo covered as a fifth revert inside the
+// carve arm's loop. The two left were ADR 0100's refusal arms,
+// bwrapRefuseUnpinnedSource and bwrapRefuseUnpinnedDst, each hoisting one
+// memo outside a loop that asks bwrapPinnedWith once per mount, which is
+// bwrapCarvePins' shape. Both are on BwrapArgs' own path, so every walled
+// seat render runs both. They have arms of their own now
+// (sealresolve_qa_test.go); run that grep before adding a call site, because
+// the backstop reaches none of this — MEASURED 2026-12-29, the same box: with
+// both sites reverted to `var pm *pathMemo` the backstop read 784,322 os
+// calls SHIPPED and 784,322 MUTANT, not one call of movement.
+//
 // SCOPED BY PREFIX, because the counters are package-level and arm 1 runs
 // parallel. absResolve is called from nearly everything here, so a bare
 // delta around one call would count sibling tests' reads as this call's. A
