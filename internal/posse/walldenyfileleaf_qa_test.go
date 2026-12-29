@@ -52,6 +52,18 @@ var dflCodexDBWant = []string{"Remove it on the host and relaunch"}
 // TestQAWallRuntimeConfigCodexMemoriesDBNonRegularNameRefuses), so a codex
 // row would stay red with this arm narrowed to a skip. The git rows:
 // ranger-base-ah0q5.
+//
+// The register is graded BOTH WAYS (ranger-base-9onf2, escaped
+// ranger-base-z54g4). A key that names no row of dflCases reds below, because
+// such an arm runs nowhere; and the pin counts the subtests that actually
+// reached the arm and holds that count to this map's length, non-zero,
+// because a register emptied by one data edit retires the witness with every
+// assertion below still green — MEASURED 2026-12-28, linux/amd64, go1.27.3:
+// `var dflUnsearchable = map[string]bool{}` read `ok 9.303s`, and paired with
+// denyFileLeafRefusal's lstat-error arm narrowed to a `continue` — the mutant
+// that reds three subtests on its own — it read `ok 8.865s`, the arm narrowed
+// and its witness gone, both silent. A stale half has to be as loud as an
+// unregistered site.
 var dflUnsearchable = map[string]bool{
 	"claude exec config (seeded)":         true,
 	"grok exec member (seeded)":           true,
@@ -121,6 +133,12 @@ func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testin
 			t.Errorf("dflUnsearchable names %q, which is no row of dflCases, so its unsearchable arm runs nowhere", n)
 		}
 	}
+	// The floor. The loop above grades the register's KEYS and never its
+	// count, so emptying the map runs the arm nowhere and iterates that loop
+	// zero times. unsearchable counts the subtests that reached the arm; the
+	// subtests are sequential (no t.Parallel anywhere here, because the
+	// fixture sets HOME), so a plain increment is the count.
+	unsearchable := 0
 	for _, tc := range dflCases() {
 		t.Run(tc.name, func(t *testing.T) {
 			f := wrcFixtureIn(t, t.TempDir())
@@ -204,6 +222,7 @@ func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testin
 			if !dflUnsearchable[tc.name] || os.Geteuid() == 0 {
 				return // see dflUnsearchable; root searches a mode-000 directory
 			}
+			unsearchable++
 			dir := filepath.Dir(leaf)
 			if err := os.Chmod(dir, 0o000); err != nil {
 				t.Fatal(err)
@@ -220,6 +239,21 @@ func TestQAWallDenyFileLeafRefusesAPlantedLinkAtEveryPlantableProducer(t *testin
 				t.Errorf("unsearchable %s: seatbelt render err=%v, want a refusal citing %v", dir, err, tc.want)
 			}
 		})
+	}
+	// An empty register is the finding whatever the euid: it is the one data
+	// edit that retires the arm with everything above green.
+	if len(dflUnsearchable) == 0 {
+		t.Errorf("dflUnsearchable is empty, so denyFileLeafRefusal's lstat-error arm is witnessed by nothing here (ranger-base-z54g4, pinned under ranger-base-9onf2)")
+	}
+	// As root a mode-000 directory is searchable, so the arm cannot run and
+	// the count is not a reading. The key guard above still applies.
+	if os.Geteuid() == 0 {
+		t.Logf("running as root: the unsearchable arm is unreachable, so %d registered rows went ungraded", len(dflUnsearchable))
+		return
+	}
+	if unsearchable != len(dflUnsearchable) {
+		t.Errorf("the unsearchable arm ran in %d subtests, want %d — one per row of dflUnsearchable: a row that stopped reaching it is as silent as one that was never registered (ranger-base-9onf2)",
+			unsearchable, len(dflUnsearchable))
 	}
 }
 

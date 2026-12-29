@@ -55,7 +55,7 @@ package treepins
 // a pin written here is doored the moment it is written and there is no
 // Makefile variable to add it to.
 //
-// ─── the rule, in five clauses and no exemptions ─────────────────────────────
+// ─── the rule, in six clauses and no exemptions ──────────────────────────────
 //
 // For every `BdNew` composite literal in a non-test file:
 //
@@ -76,6 +76,30 @@ package treepins
 //	    than to compose the labels again. MEASURED 2026-12-28: zero such
 //	    literals in this module, and the only mentions of `BdNew` outside
 //	    internal/posse are in this file.
+//
+// And over every ASSIGNMENT in a non-test file, whatever its right side:
+//
+//	(6) its left side does not SELECT a `Labels` field. Clauses 1-4 grade the
+//	    literal as WRITTEN, and the type of a composite literal is an allowed
+//	    position under clause (5) — correctly, since those clauses grade it —
+//	    so a filer that composes the field perfectly in the literal and then
+//	    overwrites it undoes the composition without producing any `BdNew`
+//	    identifier for clause (5) to see, and is graded by nothing
+//	    (ranger-base-9onf2, escaped ranger-base-w1fvh). MEASURED 2026-12-28,
+//	    linux/amd64, go1.27.3: a filer appended to `ciwatch.go` reading
+//	    `n := BdNew{…Labels: labelsWith(labelsOf(CIRedLabel), scope...)}`
+//	    then `n.Labels = labelsOf(CIRedLabel, CIRedLane)` built clean and this
+//	    pin read `ok` in 0.266s, filing a bead with no scope and no repo
+//	    label. The clause RESOLVES NOTHING: it reads the selector's name and
+//	    never what it selects on, which is the same trade clause (2) makes on
+//	    the callee and clause (5) on the identifier, and it can only
+//	    over-derive in the loud direction. MEASURED 2026-12-28:
+//	    `grep -rn '\.Labels *=' --include='*.go' .` over this module's
+//	    non-test Go returns ZERO lines, so the clause is derived from today's
+//	    tree, vacuous today, and needs no exemption table (ADR 0098 D4). The
+//	    fix when it reds is the one every filer already has: compose the
+//	    whole value in the literal, conditionally if it must, and assign the
+//	    field nowhere.
 //
 // And over every `BdNew` IDENTIFIER in a non-test file, whatever it is part of:
 //
@@ -121,7 +145,7 @@ package treepins
 // ─── MUTATION-CHECKED ────────────────────────────────────────────────────────
 //
 // Ten mutations, each planted in a TRACKED file, run, and the file restored
-// from a byte-for-byte backup verified by SHA-256; plus the twenty-one-case
+// from a byte-for-byte backup verified by SHA-256; plus the twenty-seven-case
 // self-test below, which drives the same per-file scan over source it writes
 // itself. One per clause reddening its own clause and no other; the
 // `append`-over-`labelsWith`, bare-`labelsOf`, composed-local and `nil`
@@ -143,6 +167,16 @@ package treepins
 // exactly one finding at its own line, and the eleven live literals went on
 // being graded through all four.
 //
+// One more for clause (6), planted and restored the same way
+// (ranger-base-9onf2, docs/notes.d/ranger-base-9onf2.md): the filer that
+// composes its labels correctly in the literal and then assigns the field
+// afterwards, verbatim from the finding. MEASURED 2026-12-28: green before
+// the clause (`ok`, 0.266s) and after it RED at ciwatch.go:1771, one finding,
+// naming the assignment — with the eleven live literals still graded (twelve
+// with the plant's, which the clause leaves clean, because what is wrong with
+// that filer is the line after it). Its control is the self-test's "clause 6's
+// control": the same literal with nothing assigned after it, clean.
+//
 // One caveat for the next person to plant one: internal/treepins IMPORTS
 // internal/posse, so a plant in a file this box compiles must also
 // type-check. A plant that breaks the build does not red the pin, it stops
@@ -150,6 +184,13 @@ package treepins
 //
 // ─── what it costs ───────────────────────────────────────────────────────────
 //
+// 0.098-0.102s warm over three runs with clause (6) and its six self-test
+// cases on the line (MEASURED 2026-12-28, ranger-base-9onf2, at a one-minute
+// load average of 7.67 with one suite slot held by a sibling seat). Clause (6)
+// adds no pass: it is a case in the same `ast.Inspect` switch clause (5)
+// already walks, so it costs a type switch arm per assignment statement and
+// the reading came back BELOW the one below it, which is what a cost under
+// this command's run-to-run spread looks like and not a speed-up.
 // 0.112-0.145s warm over three runs with clause (5) and its eight self-test
 // cases on the line (MEASURED 2026-12-28, ranger-base-w1fvh, at a one-minute
 // load average of 5.90 with both suite slots free), against 0.086-0.090s for
@@ -184,6 +225,15 @@ package treepins
 //     `labelsWith` shadowing the function would pass. It can only
 //     over-derive in the other direction, and inside one package it is the
 //     same identifier every reader resolves.
+//   - Clause (6) reads a selector's NAME and resolves nothing, so an
+//     assignment to SOME OTHER struct's `Labels` field reds here too. That is
+//     over-derivation in the loud direction and it is the trade on purpose:
+//     the alternative is to resolve what the selector selects on, which is
+//     the dataflow walk the head comment declines above, and the clause is
+//     vacuous over today's tree either way. A filer whose own `Labels` field
+//     really must be assigned says so in a bead, not in an exemption table
+//     (ADR 0098 D4). It reads only the LEFT side: `x = n.Labels` is a read,
+//     not a composition, and passes.
 
 import (
 	"go/ast"
@@ -208,7 +258,8 @@ const (
 )
 
 // bnlFiling is one `BdNew` composite literal, and the verdict on it, or (when
-// `ref`) one `BdNew` identifier that is no literal at all — clause (5).
+// `ref`) one `BdNew` identifier that is no literal at all — clause (5) — or
+// an assignment to a `Labels` field — clause (6).
 // `fault` is "" when the literal satisfies every clause; `spelling` is what
 // the `Labels:` value reads as, for the fatal.
 type bnlFiling struct {
@@ -237,6 +288,32 @@ func bnlFilingsIn(name string, fset *token.FileSet, f *ast.File) []bnlFiling {
 			g := bnlGrade(name, pkg, t)
 			g.line = fset.Position(t.Pos()).Line
 			out = append(out, g)
+		case *ast.AssignStmt:
+			// Clause (6). The left side is read by NAME and resolved no
+			// further: a selector of this field is the finding whatever it
+			// selects on, which is the same trade clause (2) makes on the
+			// callee. Every spelling of assignment counts — `=`, `+=`, and
+			// an `append` over the field's own value — because each of them
+			// reaches `Bd.Create` with a value clauses 1-4 never saw.
+			for _, lhs := range t.Lhs {
+				sel, is := lhs.(*ast.SelectorExpr)
+				if !is || sel.Sel == nil || sel.Sel.Name != bnlLabelsField {
+					continue
+				}
+				fault := "an assignment to a " + bnlLabelsField + " field (" + types.ExprString(lhs) +
+					" " + t.Tok.String() + " ...): clauses 1-4 grade the literal as WRITTEN, so a" +
+					" filer that composes the field and then overwrites it undoes the composition and is graded by" +
+					" nothing — "
+				if pkg == bnlPackage {
+					fault += "compose the whole value in the literal, conditionally if it must, and assign the field nowhere (ADR 0102 D6a)"
+				} else {
+					fault += "file through package " + bnlPackage + ", where the one composition is (clause 4)"
+				}
+				out = append(out, bnlFiling{
+					file: name, line: fset.Position(lhs.Pos()).Line, pkg: pkg, ref: true, fault: fault,
+					spelling: types.ExprString(lhs),
+				})
+			}
 		case *ast.Ident:
 			// Clause (5).
 			if t.Name != bnlStruct || allowed[t.Pos()] {
@@ -323,7 +400,7 @@ func bnlIsBdNew(e ast.Expr) bool {
 	return false
 }
 
-// bnlGrade applies the four clauses to one literal. The line is its caller's
+// bnlGrade applies clauses 1-4 to one literal. The line is its caller's
 // to fill, from the fileset the file was parsed with.
 func bnlGrade(file, pkg string, lit *ast.CompositeLit) bnlFiling {
 	g := bnlFiling{file: file, pkg: pkg}
@@ -445,7 +522,7 @@ func TestQAEveryBdNewLabelsFieldIsBuiltByTheOneComposition(t *testing.T) {
 	}
 }
 
-// TestQATheBdNewLabelsCensusCanStillSayNo drives the four clauses over source
+// TestQATheBdNewLabelsCensusCanStillSayNo drives every clause over source
 // this test writes, because the tree is green by construction and a clause
 // that silently stopped matching would look exactly the same. The tree
 // mutations are in docs/notes.d/ranger-base-d86f7.md; this is the half that
@@ -453,10 +530,16 @@ func TestQAEveryBdNewLabelsFieldIsBuiltByTheOneComposition(t *testing.T) {
 func TestQATheBdNewLabelsCensusCanStillSayNo(t *testing.T) {
 	t.Parallel()
 	cases := []struct {
-		name     string
-		src      string
-		want     string // a substring of the fault, or "" for "must grade clean"
-		wantNone bool   // no literal of this struct at all
+		name string
+		src  string
+		want string // a substring of the first finding's fault, or "" for "must grade clean"
+		// wantAlso is a substring of a SECOND finding's fault, for the
+		// spellings two clauses both reach — a declared-then-assigned filer
+		// is clause (5)'s value and clause (6)'s assignment, and a composed
+		// literal overwritten afterwards is a clean literal and clause (6).
+		// Empty means exactly one finding.
+		wantAlso string
+		wantNone bool // no literal of this struct at all
 	}{{
 		name: "the shape every filer has today",
 		src:  "package posse\nfunc f() { _ = BdNew{Title: \"t\", Labels: labelsWith(labelsOf(X), RepoLabel(a, dir))} }\n",
@@ -508,21 +591,24 @@ func TestQATheBdNewLabelsCensusCanStillSayNo(t *testing.T) {
 		src:      "package posse\nfunc f() { _ = BdIssue{Labels: labelsOf(X)} }\n",
 		wantNone: true,
 	}, {
-		name: "clause 5: declared and then assigned field by field, which is the escape",
-		src:  "package posse\nfunc f(bd Bd, dir string) (string, error) { var n BdNew; n.Labels = labelsOf(X); return bd.Create(dir, n) }\n",
-		want: "no composite literal",
+		name:     "clause 5: declared and then assigned field by field, which is the escape",
+		src:      "package posse\nfunc f(bd Bd, dir string) (string, error) { var n BdNew; n.Labels = labelsOf(X); return bd.Create(dir, n) }\n",
+		want:     "no composite literal",
+		wantAlso: "an assignment to a " + bnlLabelsField + " field",
 	}, {
-		name: "clause 5: new(BdNew)",
-		src:  "package posse\nfunc f() { n := new(BdNew); n.Labels = labelsOf(X) }\n",
-		want: "no composite literal",
+		name:     "clause 5: new(BdNew)",
+		src:      "package posse\nfunc f() { n := new(BdNew); n.Labels = labelsOf(X) }\n",
+		want:     "no composite literal",
+		wantAlso: "an assignment to a " + bnlLabelsField + " field",
 	}, {
 		name: "clause 5: a slice whose elements elide their type, which bnlIsBdNew cannot see",
 		src:  "package posse\nvar bs = []BdNew{{Labels: labelsOf(X)}}\n",
 		want: "no composite literal",
 	}, {
-		name: "clause 5: a var declaration outside package posse too",
-		src:  "package main\nfunc f() { var n posse.BdNew; n.Labels = nil; _ = n }\n",
-		want: "no composite literal",
+		name:     "clause 5: a var declaration outside package posse too",
+		src:      "package main\nfunc f() { var n posse.BdNew; n.Labels = nil; _ = n }\n",
+		want:     "no composite literal",
+		wantAlso: "file through package " + bnlPackage,
 	}, {
 		name:     "the type's own declaration is not a filer",
 		src:      "package posse\ntype BdNew struct{ Labels []string }\n",
@@ -538,6 +624,30 @@ func TestQATheBdNewLabelsCensusCanStillSayNo(t *testing.T) {
 		name:     "a method on it is a signature too",
 		src:      "package posse\nfunc (n BdNew) pretty() string { return n.Title }\n",
 		wantNone: true,
+	}, {
+		name:     "clause 6: composed in the literal and then overwritten, which is the escape",
+		src:      "package posse\nfunc f(bd Bd, dir string, scope []string) (string, error) { n := BdNew{Title: \"t\", Labels: labelsWith(labelsOf(X), scope...)}; n.Labels = labelsOf(X, Y); return bd.Create(dir, n) }\n",
+		wantAlso: "an assignment to a " + bnlLabelsField + " field",
+	}, {
+		// Clause (6)'s false-positive control: the same literal with nothing
+		// assigned after it. A clause that reds correct code is one the next
+		// reader deletes.
+		name: "clause 6's control: the same literal and no assignment after it",
+		src:  "package posse\nfunc f(bd Bd, dir string, scope []string) (string, error) { n := BdNew{Title: \"t\", Labels: labelsWith(labelsOf(X), scope...)}; return bd.Create(dir, n) }\n",
+	}, {
+		name:     "clause 6: appended to past the composition",
+		src:      "package posse\nfunc f(scope []string) { n := BdNew{Labels: labelsWith(labelsOf(X), scope...)}; n.Labels = append(n.Labels, extra) }\n",
+		wantAlso: "an assignment to a " + bnlLabelsField + " field",
+	}, {
+		name: "clause 6: a field read off another struct, which resolves to nothing here",
+		src:  "package posse\nfunc f(x *thing) { x.n.Labels = labelsOf(X) }\n",
+		want: "an assignment to a " + bnlLabelsField + " field",
+	}, {
+		name: "clause 6 reads the left side only: reading the field is not composing it",
+		src:  "package posse\nfunc f(scope []string) []string { n := BdNew{Labels: labelsWith(labelsOf(X), scope...)}; got := n.Labels; return got }\n",
+	}, {
+		name: "clause 6 does not read a plain identifier: a local named Labels is not a field",
+		src:  "package posse\nfunc f(scope []string) { Labels := labelsOf(X); _ = BdNew{Labels: labelsWith(labelsOf(X), scope...)}; _ = Labels }\n",
 	}}
 	for _, tc := range cases {
 		t.Run(tc.name, func(t *testing.T) {
@@ -554,14 +664,24 @@ func TestQATheBdNewLabelsCensusCanStillSayNo(t *testing.T) {
 				}
 				return
 			}
-			if len(got) != 1 {
-				t.Fatalf("graded %d literals, want 1: %+v", len(got), got)
+			exp := 1
+			if tc.wantAlso != "" {
+				exp = 2
 			}
-			switch {
-			case tc.want == "" && got[0].fault != "":
-				t.Errorf("graded %q, want clean", got[0].fault)
-			case tc.want != "" && !strings.Contains(got[0].fault, tc.want):
-				t.Errorf("fault = %q, want it to name %q", got[0].fault, tc.want)
+			if len(got) != exp {
+				t.Fatalf("graded %d filings, want %d: %+v", len(got), exp, got)
+			}
+			check := func(i int, want string) {
+				switch {
+				case want == "" && got[i].fault != "":
+					t.Errorf("finding %d graded %q, want clean", i, got[i].fault)
+				case want != "" && !strings.Contains(got[i].fault, want):
+					t.Errorf("finding %d fault = %q, want it to name %q", i, got[i].fault, want)
+				}
+			}
+			check(0, tc.want)
+			if exp == 2 {
+				check(1, tc.wantAlso)
 			}
 		})
 	}

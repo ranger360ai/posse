@@ -18,7 +18,7 @@ package treepins
 // (internal/posse/cagebdinstallpath_test.go) are good and were graded
 // against five mutants — but both arms are stated over goInstallBins, and
 // the defect was never in goInstallBins. It was in BuildCageImage, one
-// scope out, and two properties of that call site carry the fix:
+// scope out, and three properties of that call site carry the fix:
 //
 //  1. the host pair argument is the REAL host — runtime.GOOS and
 //     runtime.GOARCH. The helper takes it as a parameter so the darwin case
@@ -27,6 +27,10 @@ package treepins
 //     see it.
 //  2. the read LOOPS over every candidate. Index the slice instead and one
 //     wrong-ordered pair is a dead build again.
+//  3. and the loop RUNS. Property 2 reads the loop's shape; a range that
+//     leaves after the first candidate has that shape exactly and does what
+//     the index did, so every exit before exhaustion has to be guarded by
+//     the read OPENING (ranger-base-9onf2, escaped ranger-base-fntws).
 //
 // MEASURED 2026-12-28, this box (linux/amd64, go1.27.3), at HEAD e76c09cc:
 // the filed defect planted back verbatim —
@@ -59,6 +63,26 @@ package treepins
 //	M4 signature re-ordered, call not updated    vet clean · helper pins RED   · this pin RED (2)
 //	M5 host pair via locals (CORRECT refactor)   vet clean · helper pins GREEN · this pin GREEN
 //
+// Property 3 was added later, and its own two mutants were MEASURED green
+// against this pin as it stood, which is why it exists. Planted in
+// internal/posse/cage.go the same way, restored after each, md5 unchanged
+// either side; MEASURED 2026-12-28, linux/amd64, go1.27.3, at 4d68a5ec
+// (ranger-base-9onf2, from the ranger-base-q33n3 verify):
+//
+//	M6  the loop kept, break unconditional   vet clean · BEFORE: GREEN · now RED (1)
+//	M10 the error sense inverted             vet clean · BEFORE: GREEN · now RED (1)
+//	M11 the read on its own line + a success
+//	    guard, host pair through locals
+//	    (CORRECT refactor)                   vet clean · helper pins GREEN · GREEN
+//
+// M6 is behaviourally identical to M3 above, which this pin reds with 2 arms,
+// and M10 is the plausible one: a one-character edit that keeps the exact
+// shape property 2 reads. On a native host cand[0] opens, the loop goes on to
+// cand[1] which does not, rerr is set and the build dies at "linux bd not
+// where go install left it" — ranger-base-1blsm's symptom restored, on the one
+// host class the bead was filed for. M11 is property 3's false-positive
+// control on the live file; arm 2 carries six more below.
+//
 // M1-M3 are the escapes: every other test in the tree was green over them.
 // M4 is not an escape — the existing table reds on a re-ordered signature by
 // itself — and it is here because it is the one case where a POSITIONAL pin
@@ -81,6 +105,14 @@ package treepins
 //     whose value is passed to something, and that it never be indexed. It
 //     names no function: `os.ReadFile` could become anything and the
 //     property is unchanged.
+//   - the control-flow half (property 3) names no function either. What a
+//     success test may be stated over is DERIVED: the names bound from a call
+//     that was handed the candidate, whatever that call is. The one thing it
+//     spells is `== nil`, which is not a style choice — it is how Go says a
+//     read opened — and it accepts the three spellings of the same guard
+//     (`if …; err == nil { break }`, the read on its own line then the
+//     guard, and `if err != nil { continue }` with the exit after it), each
+//     with its own control below.
 //
 // A one-hop resolution is allowed on the host pair, so
 // `host := runtime.GOOS; goInstallBins(…, host, hostArch)` passes — a
@@ -108,7 +140,26 @@ package treepins
 // assignment of the right selector to the name anywhere in the body, so a
 // name assigned runtime.GOOS and then overwritten reads as clean. Holding
 // that would need a real analysis, and the shape it would catch is one
-// nobody writes; the properties above are the two the defect was made of.
+// nobody writes; the properties above are the three the defect was made of.
+//
+// Property 3's own limits, said out loud (ranger-base-9onf2):
+//
+//   - It is STRICTER than "every candidate is tried". An exit on any
+//     condition other than the read opening reds, a hard-error abort
+//     (`if !os.IsNotExist(rerr) { return rerr }`) included. That is the
+//     clause working: abandoning the remaining candidates on a condition that
+//     is not "this one opened" is the whole of what broke, whatever the
+//     condition is. A loop that must do it changes this pin on a bead, and
+//     the control case below says which one.
+//   - A success test is read over the read's result names and not over its
+//     TYPES, because this pin type-checks nothing. `if b == nil { break }`
+//     passes, b being bound from the same call. Holding the error position
+//     would need the type information the head of this file explains the
+//     absence of.
+//   - A `goto` is not read: it reds, saying so. A goto can leave the range or
+//     stay inside it and nothing here can tell which, and silence over a
+//     shape the rule cannot read is the failure this whole file exists to
+//     stop (the same answer cbrCheck gives when its subject is gone).
 
 import (
 	"fmt"
@@ -244,7 +295,7 @@ func cbrCheck(fset *token.FileSet, file *ast.File) ([]string, error) {
 		return true
 	})
 	if calls == 0 {
-		return nil, fmt.Errorf("%s does not call %s — the two properties this rule holds are properties of that call (ranger-base-fntws)", cbrCaller, cbrHelper)
+		return nil, fmt.Errorf("%s does not call %s — the properties this rule holds are properties of that call (ranger-base-fntws)", cbrCaller, cbrHelper)
 	}
 	// Property 2. A call whose result reaches no name at all — discarded, or
 	// handed straight to something else — is a candidate list nothing can
@@ -304,7 +355,10 @@ func cbrResolves(arg ast.Expr, want string, assigned map[string][]ast.Expr) bool
 // cbrLoop is property 2: the candidate slice is ranged over, every element
 // handed to something, and never indexed. It names no reader on purpose —
 // what the body does with a candidate may change; that it is given every
-// candidate may not.
+// candidate may not. Property 3 (cbrExits) is folded in here because it is
+// stated over the same range: the SHAPE being right is not the loop running,
+// and a range that leaves after the first candidate is behaviourally the
+// index this clause reds (ranger-base-9onf2).
 func cbrLoop(fset *token.FileSet, body *ast.BlockStmt, name, at string) []string {
 	var bad []string
 	ranged, used := false, false
@@ -337,6 +391,7 @@ func cbrLoop(fset *token.FileSet, body *ast.BlockStmt, name, at string) []string
 				}
 				return true
 			})
+			bad = append(bad, cbrExits(fset, body, x, v.Name, name)...)
 		}
 		return true
 	})
@@ -349,6 +404,214 @@ func cbrLoop(fset *token.FileSet, body *ast.BlockStmt, name, at string) []string
 			cbrCaller, name))
 	}
 	return bad
+}
+
+// cbrExits is property 3: the loop's CONTROL FLOW, which is what property 2
+// turned out not to read. Every exit from the range before it is exhausted —
+// a `break` that binds to it, a `return` from anywhere under it — must be
+// guarded by the SUCCESS of the read the body performs on the candidate.
+// Nothing else need be true: `continue` is the property, and a loop with no
+// early exit at all tries every candidate by construction.
+//
+// Why the sense and not just the gating. A `break` guarded by the read's
+// FAILURE is one character from the live shape and restores the filed defect
+// on a native host — cand[0] opens, cand[1] does not, and the build dies at
+// "linux bd not where go install left it" (ranger-base-1blsm's symptom). So
+// "gated by the read" is not enough; it has to be gated by the read opening.
+//
+// What it costs the writer: an exit on any condition OTHER than success is
+// red here, a hard-error abort (`if !os.IsNotExist(rerr) { return … }`)
+// included. That is deliberate and not a gap — abandoning the remaining
+// candidates on a condition that is not "this one opened" is the whole of
+// what broke, whatever the condition is. A loop that must do it says so in a
+// bead.
+func cbrExits(fset *token.FileSet, body *ast.BlockStmt, rng *ast.RangeStmt, v, name string) []string {
+	f := &cbrFlow{
+		fset:  fset,
+		read:  cbrReadNames(rng.Body, v),
+		name:  name,
+		label: cbrLabelOf(body, rng),
+	}
+	f.scan(rng.Body.List, false, 0)
+	return f.bad
+}
+
+// cbrFlow carries what the walk below needs to say no: the fileset for a
+// position, the read's own result names, the candidate slice's name for the
+// message, and the range's own label if it has one — which is how a labelled
+// `continue` is told from a labelled `break` out of an enclosing loop.
+type cbrFlow struct {
+	fset  *token.FileSet
+	read  map[string]bool
+	name  string
+	label string
+	bad   []string
+}
+
+// cbrLabelOf is the label the range carries, or "" — read from the statement
+// that wraps it, since a RangeStmt does not know its own.
+func cbrLabelOf(body *ast.BlockStmt, rng *ast.RangeStmt) string {
+	label := ""
+	ast.Inspect(body, func(n ast.Node) bool {
+		if l, ok := n.(*ast.LabeledStmt); ok && l.Stmt == ast.Stmt(rng) && l.Label != nil {
+			label = l.Label.Name
+		}
+		return true
+	})
+	return label
+}
+
+// cbrReadNames is every name bound from a call that was handed the candidate,
+// anywhere in the range body — the read's own results, which are the only
+// thing a success test may be stated over. It names no function, exactly as
+// property 2 does not: `os.ReadFile` could become anything.
+func cbrReadNames(body *ast.BlockStmt, v string) map[string]bool {
+	read := map[string]bool{}
+	ast.Inspect(body, func(n ast.Node) bool {
+		as, ok := n.(*ast.AssignStmt)
+		if !ok {
+			return true
+		}
+		took := false
+		for _, rhs := range as.Rhs {
+			call, is := rhs.(*ast.CallExpr)
+			if !is {
+				continue
+			}
+			for _, a := range call.Args {
+				ast.Inspect(a, func(m ast.Node) bool {
+					if id, is := m.(*ast.Ident); is && id.Name == v {
+						took = true
+					}
+					return true
+				})
+			}
+		}
+		if !took {
+			return true
+		}
+		for _, lhs := range as.Lhs {
+			if id, is := lhs.(*ast.Ident); is && id.Name != "_" {
+				read[id.Name] = true
+			}
+		}
+		return true
+	})
+	return read
+}
+
+// scan walks a statement list in source order, carrying whether control
+// reaching it is already on the read's success path. depth counts the nested
+// loops and switches a bare `break` binds to instead of the range.
+func (f *cbrFlow) scan(stmts []ast.Stmt, gated bool, depth int) {
+	leaves := func(verb string, p token.Pos) {
+		if gated {
+			return
+		}
+		f.bad = append(f.bad, fmt.Sprintf("%s %ss out of the range over %s at %s on a path the candidate's own read does not gate by its SUCCESS — every candidate has to be tried, first that OPENS, and a loop that leaves before exhaustion on anything else tries one of them, which is the read that broke a native-Linux `posse cage build` (ranger-base-1blsm, pinned under ranger-base-9onf2)",
+			cbrCaller, verb, f.name, cbrAt(f.fset, p)))
+	}
+	for _, st := range stmts {
+		switch s := st.(type) {
+		case *ast.IfStmt:
+			opened := cbrNilTest(s.Cond, f.read, token.EQL)
+			failed := cbrNilTest(s.Cond, f.read, token.NEQ)
+			f.scan(s.Body.List, gated || opened, depth)
+			switch e := s.Else.(type) {
+			case *ast.BlockStmt:
+				f.scan(e.List, gated || failed, depth)
+			case *ast.IfStmt:
+				f.scan([]ast.Stmt{e}, gated || failed, depth)
+			}
+			// `if <the read failed> { continue }` sends every failing path
+			// back round, so the statements AFTER it are the success path.
+			if failed && f.continues(s.Body) {
+				gated = true
+			}
+		case *ast.BlockStmt:
+			f.scan(s.List, gated, depth)
+		case *ast.ForStmt:
+			f.scan(s.Body.List, gated, depth+1)
+		case *ast.RangeStmt:
+			f.scan(s.Body.List, gated, depth+1)
+		case *ast.SwitchStmt:
+			f.scan(s.Body.List, gated, depth+1)
+		case *ast.TypeSwitchStmt:
+			f.scan(s.Body.List, gated, depth+1)
+		case *ast.SelectStmt:
+			f.scan(s.Body.List, gated, depth+1)
+		case *ast.CaseClause:
+			f.scan(s.Body, gated, depth)
+		case *ast.CommClause:
+			f.scan(s.Body, gated, depth)
+		case *ast.LabeledStmt:
+			f.scan([]ast.Stmt{s.Stmt}, gated, depth)
+		case *ast.ReturnStmt:
+			leaves("return", s.Pos()) // a return leaves the range from any depth
+		case *ast.BranchStmt:
+			switch {
+			case s.Tok == token.BREAK && s.Label == nil:
+				// A bare break binds to the nearest enclosing loop, switch
+				// or select; only at depth 0 is that the range.
+				if depth == 0 {
+					leaves("break", s.Pos())
+				}
+			case s.Tok == token.BREAK:
+				// A labelled break resolves outward from here, so it is
+				// either the range's own label or an enclosing statement's —
+				// an exit from the range at any depth, either way.
+				leaves("break", s.Pos())
+			case s.Tok == token.CONTINUE && (s.Label == nil || s.Label.Name == f.label):
+				// `continue` IS the property: the next candidate is the point.
+			case s.Tok == token.CONTINUE:
+				// A continue to an ENCLOSING loop's label leaves this one.
+				leaves("continue", s.Pos())
+			case s.Tok == token.FALLTHROUGH:
+				// Stays inside a nested switch and leaves nothing.
+			default:
+				f.bad = append(f.bad, fmt.Sprintf("%s has a %s in the range over %s at %s — this rule reads `break`, `return`, `continue` and `fallthrough`, and cannot say whether that one exits before exhaustion; silence over a shape it cannot read is the failure it exists to stop (ranger-base-9onf2)",
+					cbrCaller, strings.ToLower(s.Tok.String()), f.name, cbrAt(f.fset, s.Pos())))
+			}
+		}
+	}
+}
+
+// cbrNilTest answers whether a condition tests one of the read's results
+// against nil with op — `rerr == nil` for success, `rerr != nil` for failure.
+// `&&` holds if either side does, `||` only if both do, which is the
+// conservative reading in each direction: a wider success claim would wave an
+// exit through, and a wider failure claim would call a path gated that is not.
+func cbrNilTest(e ast.Expr, read map[string]bool, op token.Token) bool {
+	switch x := e.(type) {
+	case *ast.ParenExpr:
+		return cbrNilTest(x.X, read, op)
+	case *ast.BinaryExpr:
+		switch x.Op {
+		case token.LAND:
+			return cbrNilTest(x.X, read, op) || cbrNilTest(x.Y, read, op)
+		case token.LOR:
+			return cbrNilTest(x.X, read, op) && cbrNilTest(x.Y, read, op)
+		case op:
+			l, r := cbrExpr(x.X), cbrExpr(x.Y)
+			return (l == "nil" && read[r]) || (r == "nil" && read[l])
+		}
+	}
+	return false
+}
+
+// continues answers whether a block's last statement sends control back round
+// THIS range — the `if <failed> { continue }` spelling of the same guard,
+// which leaves what follows on the success path. A labelled continue counts
+// only for the range's own label; one naming an enclosing loop leaves here.
+func (f *cbrFlow) continues(b *ast.BlockStmt) bool {
+	if b == nil || len(b.List) == 0 {
+		return false
+	}
+	br, ok := b.List[len(b.List)-1].(*ast.BranchStmt)
+	if !ok || br.Tok != token.CONTINUE {
+		return false
+	}
+	return br.Label == nil || br.Label.Name == f.label
 }
 
 // Arm 1: the live source.
@@ -493,6 +756,182 @@ func TestQACageBdReadSiteRuleCanStillSayNo(t *testing.T) {
 		for _, p := range cand {
 			_, _ = os.ReadFile(p)
 		}`,
+		want: 1,
+	}, {
+		// Property 3, ranger-base-9onf2. Every row below satisfies property
+		// 2 — the slice is ranged over, the candidate is handed to a call,
+		// nothing is indexed — so each is a shape the SHAPE clause reads as
+		// clean, and the first two were MEASURED green against the whole
+		// tree before this clause existed.
+		name: "property 3: the loop kept and the break unconditional — behaviourally the dropped loop",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			b, rerr = os.ReadFile(p)
+			break
+		}
+		_, _ = b, rerr`,
+		want: 1,
+	}, {
+		name: "property 3: the error sense inverted, one character, the exact shape property 2 reads",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			if b, rerr = os.ReadFile(p); rerr != nil {
+				break
+			}
+		}
+		_, _ = b, rerr`,
+		want: 1,
+	}, {
+		name: "property 3's control: the read on its own line, then the guard",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			b, rerr = os.ReadFile(p)
+			if rerr == nil {
+				break
+			}
+		}
+		_, _ = b, rerr`,
+	}, {
+		name: "property 3's control: the failing path diverted with continue, then the break",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			if b, rerr = os.ReadFile(p); rerr != nil {
+				continue
+			}
+			break
+		}
+		_, _ = b, rerr`,
+	}, {
+		name: "property 3's control: the break in the else of a failure test",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			if b, rerr = os.ReadFile(p); rerr != nil {
+				_ = p
+			} else {
+				break
+			}
+		}
+		_, _ = b, rerr`,
+	}, {
+		name: "property 3's control: a bare break inside a nested switch binds to the switch",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			switch {
+			case p == "":
+				break
+			}
+			if b, rerr = os.ReadFile(p); rerr == nil {
+				break
+			}
+		}
+		_, _ = b, rerr`,
+	}, {
+		name: "property 3's control: a labelled break out of a success test is the same exit",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+	read:
+		for _, p := range cand {
+			if b, rerr = os.ReadFile(p); rerr == nil {
+				break read
+			}
+		}
+		_, _ = b, rerr`,
+	}, {
+		name: "property 3: a labelled break on a path the read does not gate",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+	read:
+		for _, p := range cand {
+			b, rerr = os.ReadFile(p)
+			break read
+		}
+		_, _ = b, rerr`,
+		want: 1,
+	}, {
+		// Deliberately strict, and said out loud at cbrExits: abandoning the
+		// remaining candidates on a condition that is not "this one opened"
+		// is the whole of what broke, whatever the condition is.
+		name: "property 3: a hard-error return that abandons the remaining candidates",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			if b, rerr = os.ReadFile(p); rerr == nil {
+				break
+			}
+			if !os.IsNotExist(rerr) {
+				return rerr
+			}
+		}
+		_, _ = b, rerr`,
+		want: 1,
+	}, {
+		name: "property 3: a goto, a shape the rule says it cannot read rather than passing",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			if b, rerr = os.ReadFile(p); rerr == nil {
+				goto done
+			}
+		}
+	done:
+		_, _ = b, rerr`,
+		want: 1,
+	}, {
+		name: "property 3's control: a labelled continue to the range's own label is the next candidate",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+	read:
+		for _, p := range cand {
+			if b, rerr = os.ReadFile(p); rerr != nil {
+				continue read
+			}
+			break
+		}
+		_, _ = b, rerr`,
+	}, {
+		name: "property 3: a continue to an ENCLOSING loop's label leaves this one",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+	outer:
+		for _, q := range dirs {
+			for _, p := range cand {
+				b, rerr = os.ReadFile(p)
+				continue outer
+			}
+			_ = q
+		}
+		_, _ = b, rerr`,
+		want: 1,
+	}, {
+		name: "property 3: a success test on a name the candidate's read never bound",
+		body: `cand := goInstallBins(gopath, "bd", "linux", arch, runtime.GOOS, runtime.GOARCH)
+		var b []byte
+		var rerr error
+		for _, p := range cand {
+			b, rerr = os.ReadFile(p)
+			if other == nil {
+				break
+			}
+		}
+		_, _ = b, rerr`,
 		want: 1,
 	}} {
 		t.Run(tc.name, func(t *testing.T) {
