@@ -93,6 +93,100 @@ func ldcScript(t *testing.T) string {
 // run (D6).
 const ldcArmWitness = "suite-arm-ran"
 
+// TWO FIXTURES BELOW HOLD AN ORDER WITH A FILE AND NOT WITH A CLOCK
+// (ranger-base-5bdkg). Each needs one door to be RUNNING when another dies —
+// the slow green sibling in ldcBatchMakefile, and in ldcTwoDeadMakefile the
+// second dead door — and until this landed both encoded that as a `sleep`
+// against an immediate `exit 1`. A sleep is a bet on the box and the box takes
+// it: with no `-k` make starts no door after the first red, so if door-a's
+// recipe is reaped before make has FORKED door-b, door-b never runs and the
+// arm's whole subject is absent. The arm then reds on its own fixture guard,
+// in a file whose every arm forks a real `make -j4`, and the house output
+// filter (`^(--- FAIL|ok|FAIL)`) shows the arm name without the guard's line —
+// so what a reader sees is a landed-check pin failing and not "the box was
+// busy".
+//
+// MEASURED 2026-12-29, linux 7.2.15, 16 cores, GNU Make 4.4.1. The adversary
+// is CONTENTION and not load — make and its four doors pinned to ONE core
+// beside three spinners on the same core, which is what deschedules make
+// between two forks:
+//
+//   - ldcBatchMakefile's `sleep 1` shape: 2 of 40 runs printed no chatter, and
+//     in both the tree held no witness of door-b having been forked at all —
+//     the mechanism above, and not a guess at it. A SECOND pinned run of 40
+//     reproduced none, so even this adversary only narrows the window rather
+//     than closing it; 2 in 80 pinned is the same order as the 3 in 60 at a
+//     live load of 14-41 that ranger-base-0wd40 measured.
+//   - The shape below: 0 of 80 over the same two runs, door-b forked in all 80.
+//
+// Unpinned, neither shape reds (0 of 40 each), and nor does one with door-a's
+// death stripped of its shell — `@false`, which make execs with no /bin/sh in
+// between — at 0 of 60. So this window is NARROWER than a zero margin and
+// contention is the only adversary that opens it. ldcTwoDeadMakefile's order
+// control is the looser of the two and reds with no pinning at all once its
+// sleeps are removed: 6 of 40, against 0 of 40 for the shape below.
+// docs/notes.d/ranger-base-5bdkg.md has every reading.
+//
+// A LONGER SLEEP ONLY MOVES THE LOAD AT WHICH IT BREAKS, which is why the
+// answer is a witness: door-a does not die until door-b has said it is
+// running, so the order the headers claim is the fixture's really is.
+//
+// WHAT IS STILL A SLEEP, deliberately, and it is the OTHER order: the green
+// door's output must land after make's error line, or the body's tail is not
+// the hazard D6.7 exists for and dropping the re-run would stop reddening
+// these arms. That one is bounded where the fork was not. door-b touches its
+// witness and then sleeps TWO seconds; door-a's wait notices at most one tick
+// — one second — later and then dies, so door-a exits a clear second before
+// door-b, and make is single-threaded past that point: it reaps door-a, dumps
+// its block and prints the error line before it can dump door-b's. A sleep
+// against a bounded poll is a different animal from a sleep against a fork,
+// and the doors whose order nothing asserts (door-c, door-d) keep plain
+// sleeps for the same reason — a clock is fine where no guard reads it.
+// MEASURED over the same 80 pinned runs: the chatter landed after make's error
+// line in every one of them, under both shapes.
+
+// ldcDoorBStarted is the witness door-b writes the moment it starts, and the
+// one door-a waits for before it dies. Spelled with an `ldc-` prefix so that
+// no arm's assertion over the doors' own `<door>-ran` files can see it.
+const ldcDoorBStarted = "ldc-door-b-started"
+
+// ldcWaitTicks bounds that wait, in seconds. A wait that is never satisfied
+// must end in the arm's own fixture guard — which names the missing witness —
+// and never in the package timeout.
+const ldcWaitTicks = 30
+
+// ldcWaitGaveUp is what a wait that ran out prints, so a fixture that could
+// not form says so in the transcript its guard dumps.
+const ldcWaitGaveUp = "fixture-wait-gave-up:"
+
+// ldcWaitFor is the shell a fixture recipe runs to wait for another door to
+// reach a point.
+//
+// `sleep 1` and not a fraction: whether `sleep` takes a fraction is a property
+// of the venue's sleep, and taking the venue out of these fixtures is the
+// whole of what this block is for. `$$` because this is a make recipe — make
+// hands the shell a single `$`.
+func ldcWaitFor(witness string) string {
+	return "i=0; while [ ! -f " + witness + " ] && [ $$i -lt " + strconv.Itoa(ldcWaitTicks) + " ]; do sleep 1; i=$$((i+1)); done; " +
+		"[ -f " + witness + " ] || echo " + ldcWaitGaveUp + witness + "; "
+}
+
+// ldcWitnesses reports which of a fixture's witnesses the tree holds, for a
+// guard's message. A fixture that did not form then names the door that did
+// not reach its point, which is something a reader can act on — as against a
+// guard that reds on the scheduler and says only that the shape is absent.
+func ldcWitnesses(tree string, names ...string) string {
+	said := make([]string, 0, len(names))
+	for _, n := range names {
+		if _, err := os.Stat(filepath.Join(tree, n)); err == nil {
+			said = append(said, n+"=present")
+		} else {
+			said = append(said, n+"=ABSENT")
+		}
+	}
+	return strings.Join(said, " ")
+}
+
 // ldcMakefile is the baseline fixture: three doors in declared order, a
 // `test:` line naming them, and a `test:` RECIPE that leaves a witness behind
 // if it is ever run. Doors are `@:` so a real run costs one make.
@@ -111,18 +205,24 @@ const ldcMakefile = "test: door-a door-b door-c\n" +
 var ldcLateDoors = []string{"door-e", "door-f", "door-g", "door-h", "door-i"}
 
 // ldcBatchMakefile is the fail-fast fixture in the shape D6.7 made relevant:
-// door-a dies at once; door-b, door-c and door-d are SLOW and chatty, so they
-// are still running when it dies and their output lands after make's error
-// line; and ldcLateDoors sit behind the first batch of four. Under `-j4` with
-// no `-k`, the first four start together and the five behind them never start
-// at all.
+// door-a dies; door-b, door-c and door-d are SLOW and chatty, so they are
+// still running when it dies and their output lands after make's error line;
+// and ldcLateDoors sit behind the first batch of four. Under `-j4` with no
+// `-k`, the first four start together and the five behind them never start at
+// all.
+//
+// DOOR-A DIES WHEN DOOR-B SAYS IT IS RUNNING, not at once — see the block at
+// ldcWaitFor for what that replaced and what it was measured to cost. It also
+// strengthens the late-door assertion for free: all four of the first batch
+// are alive until door-a dies, so no slot frees before make has the failure,
+// where before door-a freed one at t=0 while its three siblings slept.
 func ldcBatchMakefile() string {
 	mk := "test: door-a door-b door-c door-d " + strings.Join(ldcLateDoors, " ") + "\n" +
 		"\t@touch " + ldcArmWitness + "\n" +
-		"door-a:\n\t@echo door-a is unhappy; exit 1\n" +
-		"door-b:\n\t@sleep 1; echo " + ldcChatter + "; echo more from door-b\n" +
-		"door-c:\n\t@sleep 1; echo door-c is fine\n" +
-		"door-d:\n\t@sleep 1; echo door-d is fine\n"
+		"door-a:\n\t@" + ldcWaitFor(ldcDoorBStarted) + "echo door-a is unhappy; exit 1\n" +
+		"door-b:\n\t@touch " + ldcDoorBStarted + "; sleep 2; echo " + ldcChatter + "; echo more from door-b\n" +
+		"door-c:\n\t@sleep 2; echo door-c is fine\n" +
+		"door-d:\n\t@sleep 2; echo door-d is fine\n"
 	for _, d := range ldcLateDoors {
 		mk += d + ":\n\t@touch " + d + "-ran\n"
 	}
@@ -465,12 +565,13 @@ func TestQALandedCheckStopsAtTheFirstRedAndTheTailNamesIt(t *testing.T) {
 // instead of four interleaved, which is legibility rather than verdict.
 func TestQALandedCheckTailIsTheFailedDoorsAndNotASlowGreenSiblings(t *testing.T) {
 	t.Parallel()
-	out, code := ldcRun(t, ldcTree(t, ldcBatchMakefile()))
+	tree := ldcTree(t, ldcBatchMakefile())
+	out, code := ldcRun(t, tree)
 	if code == 0 {
 		t.Fatalf("a run over a fixture whose first door fails exited 0\n%s", out)
 	}
 	if !strings.Contains(out, ldcChatter) {
-		t.Fatalf("the slow green door never printed %q — then this fixture does not have the shape the arm is about\n%s", ldcChatter, out)
+		t.Fatalf("the slow green door never printed %q — then this fixture does not have the shape the arm is about. Its order is held by a FILE (%s): door-a waits for that witness before it dies, so an ABSENT one means door-b was never forked and a present one means it was forked and still said nothing — which is the fixture, and not the box (ranger-base-5bdkg, and the block at ldcWaitFor)\n%s", ldcChatter, ldcWitnesses(tree, ldcDoorBStarted), out)
 	}
 	tail := ldcTail(t, out)
 	if n := len(tail); n > landCheckTailLines {
@@ -506,17 +607,21 @@ const (
 // printed, in completion order, and the script narrates `2 door(s) died
 // (door-a door-b)`.
 //
-// door-a dies at once and door-b a second later, so the ORDER of those two
-// lines is the fixture's rather than the scheduler's; door-c and door-d are
+// door-a dies once door-b has said it is running and door-b a clear second
+// after that, so the ORDER of those two lines is the fixture's rather than the
+// scheduler's — and since ranger-base-5bdkg that sentence is true: the order
+// used to be a `sleep 1` against an immediate `exit 1`, which is a bet on the
+// box, and the block at ldcWaitFor has the readings. door-c and door-d are
 // slower still and green, which keeps the tail hazard the arm above is about
-// present in this one too.
+// present in this one too; nothing asserts THEIR order, so they keep plain
+// sleeps.
 func ldcTwoDeadMakefile() string {
 	return "test: door-a door-b door-c door-d\n" +
 		"\t@touch " + ldcArmWitness + "\n" +
-		"door-a:\n\t@echo door-a is unhappy; exit 1\n" +
-		"door-b:\n\t@sleep 1; echo " + ldcSecondDead + "; exit 1\n" +
-		"door-c:\n\t@sleep 2; echo " + ldcLateChatter + "; echo more from door-c\n" +
-		"door-d:\n\t@sleep 2; echo door-d is fine\n"
+		"door-a:\n\t@" + ldcWaitFor(ldcDoorBStarted) + "echo door-a is unhappy; exit 1\n" +
+		"door-b:\n\t@touch " + ldcDoorBStarted + "; sleep 2; echo " + ldcSecondDead + "; exit 1\n" +
+		"door-c:\n\t@sleep 3; echo " + ldcLateChatter + "; echo more from door-c\n" +
+		"door-d:\n\t@sleep 3; echo door-d is fine\n"
 }
 
 // ldcStepsIn is ldcPlan's reader over a run that actually RAN: the payload of
@@ -559,8 +664,18 @@ func ldcStepsIn(t *testing.T, out string) []string {
 // exists to remove, reintroduced from the other end.
 //
 // MUTATIONS (MEASURED 2026-11-22, `-run LandedCheck`):
-//   - `first_door=${doors##*$'\n'}` — the LAST dead door — reds this arm and
-//     nothing else. Before this arm it reddened nothing at all.
+//   - `first_door=${doors##*$'\n'}` — the LAST dead door — reds this arm.
+//     Before this arm it reddened nothing at all. It reddened NOTHING ELSE on
+//     2026-11-22 and it reds two more arms now (re-MEASURED 2026-12-29 over
+//     the witness fixtures, same spelling, planted at its own line): the two
+//     arms ranger-base-ont3e and ranger-base-0w5bl added since, whose doors
+//     recurse — `StripsALevelUnderAnAliasedMake` and
+//     `TailNamesTheDoorUnderARecursiveDoor`. make reports a recursive failure
+//     twice, so those transcripts hold two dead-door lines as well and the
+//     last of them is the inner target. That is the arm-to-mutant claim
+//     holding and its exclusivity having aged, not the pin weakening; see
+//     ranger-base-5bdkg for the same drift in the record below, which was not
+//     re-measured.
 //   - ALONE needs a TWO-line mutant, and that is worth saying because the
 //     one-line one is EQUIVALENT: `serial_rerun $doors` changes nothing,
 //     since `serial_rerun`'s body is `step make … "$1"` and drops every word
@@ -570,7 +685,8 @@ func ldcStepsIn(t *testing.T, out string) []string {
 //     of the two and the reason the one-line mutant reads green.
 func TestQALandedCheckReRunsTheFirstFailedDoorAloneWhenTwoDied(t *testing.T) {
 	t.Parallel()
-	out, code := ldcRun(t, ldcTree(t, ldcTwoDeadMakefile()))
+	tree := ldcTree(t, ldcTwoDeadMakefile())
+	out, code := ldcRun(t, tree)
 	if code == 0 {
 		t.Fatalf("a run over a fixture whose first two doors fail exited 0\n%s", out)
 	}
@@ -580,7 +696,7 @@ func TestQALandedCheckReRunsTheFirstFailedDoorAloneWhenTwoDied(t *testing.T) {
 	a := strings.Index(out, "door-a] Error")
 	b := strings.Index(out, "door-b] Error")
 	if a < 0 || b < 0 || a > b {
-		t.Fatalf("fixture: make's complaints about door-a (at %d) and door-b (at %d) are not both present in that order, so this run has no FIRST failed door to pick\n%s", a, b, out)
+		t.Fatalf("fixture: make's complaints about door-a (at %d) and door-b (at %d) are not both present in that order, so this run has no FIRST failed door to pick. That order is held by a FILE (%s): door-a waits for that witness before it dies and door-b sleeps past it, so an ABSENT witness means door-b was never forked — which is the fixture, and not the box (ranger-base-5bdkg, and the block at ldcWaitFor)\n%s", a, b, ldcWitnesses(tree, ldcDoorBStarted), out)
 	}
 	// And the SCRIPT saw both of them. Without this, a parser that read one
 	// door out of a transcript holding two would satisfy the step assertion
