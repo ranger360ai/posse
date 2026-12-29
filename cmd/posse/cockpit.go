@@ -337,6 +337,12 @@ type cockpit struct {
 	// have no herdr to launch into, and a launch runs off the event loop
 	// where a panic would take the process with it.
 	launcher func(bead posse.RepoIssue, resume bool) (string, error)
+
+	// image is this process's own image as it started (ranger-base-olxbv).
+	// `d` renders the launched seat's walls in THIS image, so a launch after
+	// an install renamed the binary under a long-lived pane is refused until
+	// the pane restarts. The zero value abstains, which is every fixture.
+	image posse.ImageStamp
 }
 
 const (
@@ -842,7 +848,7 @@ func newCockpit(a *posse.App, hb *posse.HerdrBackend, out io.Writer) *cockpit {
 		progress: make(chan string, 4), prompts: make(chan string, 4),
 		claims: make(chan string, 4), costs: make(chan *posse.CostReport, 1),
 		plans: make(chan planRead, 1), govs: make(chan govRead, 1),
-		beads: make(chan beadRead, 1)}
+		beads: make(chan beadRead, 1), image: posse.StampSelfImage()}
 	// The dispatcher's Out is io.Discard — this screen is a TUI and a line
 	// written straight to it is garbage on the frame. That silences the one
 	// line a blocked launch has to say (ADR 0011 §1: "one line when a second
@@ -1826,6 +1832,12 @@ func (c *cockpit) launch(bead posse.RepoIssue, resume bool) {
 	verb, done := "dispatching", "dispatched "
 	if resume {
 		verb, done = "resuming", "resumed "
+	}
+	// Before any launcher, the test seam's included: the refusal is about
+	// which image would render the walls, and that is this process either way.
+	if why := c.image.Replaced("this cockpit"); why != "" {
+		c.status = why
+		return
 	}
 	fn := c.launcher
 	if fn == nil {
