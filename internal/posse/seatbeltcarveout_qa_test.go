@@ -476,6 +476,55 @@ func sbWritableFor(t *testing.T, f sbFixture, m sbMode) ([]string, SeatbeltCarve
 	return w, carve, name
 }
 
+// sbProfileArgs is every argument this file hands SeatbeltProfile, held as
+// DATA rather than spelled at the call — and `render` below is the file's
+// one and only call to that renderer.
+//
+// WHY A STRUCT FOR FIVE ARGUMENTS (ranger-base-2u7r8). sbWallSays is a
+// reader of the rendered profile, and sbUnmodelledBlocks censuses the
+// carve-out it reads field by field, so a block added to SeatbeltCarveOut
+// cannot join the render while the predicate answers over a profile it no
+// longer describes. Two of the renderer's write blocks are NOT carve-out
+// fields — `siblings` (the atomic-write sibling regexes, ranger-base-cypy1)
+// and `createOnly` (the create-only literal allows, ranger-base-uuze) — so
+// a census over the struct could not see them, and the call that passed
+// `nil` and nothing for them said so in a place no pin could read. Moving
+// the arguments into a struct puts them where the SAME census idiom reaches
+// them: sbProfileArgsReads classifies every field, and a sibling regex or a
+// create-only literal added to this call reds instead of silently putting
+// the predicate back to describing a profile it has not looked at.
+//
+// The other shape considered was sbTry handing each caller's pin what it
+// passed, which is a signature change to a helper every probe arm shares;
+// this needs none, because the one call site became the one constructor.
+// The shape NOT considered is reading the block comments back out of the
+// profile text: that is a second seatbelt, and this file's own comment says
+// not to build one.
+type sbProfileArgs struct {
+	persona    string
+	writable   []string
+	siblings   []string
+	carve      SeatbeltCarveOut
+	createOnly []string
+}
+
+// render is the profile text, and the only SeatbeltProfile call in this
+// file: a second one would be a second set of arguments no census reads.
+func (a sbProfileArgs) render() string {
+	return SeatbeltProfile(a.persona, a.writable, a.siblings, a.carve, a.createOnly...)
+}
+
+// sbArgsFor is what sbTry renders one of sbMode's three profiles from, and
+// what the set-level pins grade. Split from sbWritableFor so the arguments
+// the RENDERER is handed have one producer: a pin that censuses these is
+// then censusing what sbTry actually passes, and not a second spelling of
+// it that could drift.
+func sbArgsFor(t *testing.T, f sbFixture, m sbMode) (sbProfileArgs, string) {
+	t.Helper()
+	w, carve, name := sbWritableFor(t, f, m)
+	return sbProfileArgs{persona: "developer", writable: w, carve: carve}, name
+}
+
 // sbTry renders one of sbMode's three profiles for a FRESH fixture and
 // reports whether the write was allowed, with what the kernel said about it
 // for a caller that grades the answer a failure.
@@ -487,8 +536,8 @@ func sbWritableFor(t *testing.T, f sbFixture, m sbMode) ([]string, SeatbeltCarve
 func sbTry(t *testing.T, p sbProbe, m sbMode) (bool, string) {
 	t.Helper()
 	f := sbNewFixture(t)
-	w, carve, name := sbWritableFor(t, f, m)
-	body := SeatbeltProfile("developer", w, nil, carve)
+	args, name := sbArgsFor(t, f, m)
+	body := args.render()
 	sh := p.command(f)
 	ok, out := sbRunOut(t, sbRenderProfile(t, name, body), sh)
 	return ok, fmt.Sprintf("  arm:     %s\n  command: %s\n  kernel:  %s\n  profile:\n%s", name, sh, out, body)
@@ -843,13 +892,16 @@ func sbWallSays(w []string, c SeatbeltCarveOut, p string) sbWant {
 // stale the first time a field is added, which is the defect this same bead
 // found one register over (sbNoSubjectRows' stale half).
 //
-// WHAT THIS CANNOT SEE: the renderer's other two write blocks are not
-// carve-out fields at all — SeatbeltProfile's `siblings` (atomic-write
-// sibling regexes) and its `createOnly` variadic (ranger-base-uuze's
-// create-only literal allows). sbTry renders `SeatbeltProfile("developer", w,
-// nil, carve)`, passing neither, and a census over the struct has no way to
-// learn that it changed. A sibling regex or a create-only literal added to
-// that call is the one shape of this hole left open.
+// WHAT THIS CANNOT SEE, AND WHAT DOES (ranger-base-2u7r8): the renderer's
+// other two write blocks are not carve-out fields at all — SeatbeltProfile's
+// `siblings` (atomic-write sibling regexes) and its `createOnly` variadic
+// (ranger-base-uuze's create-only literal allows) — so a census over this
+// struct has no way to learn that the CALL changed. They are censused one
+// register over instead: sbProfileArgs holds every argument the call passes
+// and sbProfileArgsReads classifies each of its fields by the same rule as
+// the rows below, with sbUnmodelledArgs the predicate and
+// TestQASeatbeltProfileTakesTheArgumentsTheCensusKnows the pin that a SIXTH
+// argument cannot arrive unclassified.
 var sbWallSaysReads = map[string]string{
 	// Read, and the three blocks the predicate is made of.
 	"Deny": "read — sbDenied, the carve-out's subpath deny",
@@ -911,6 +963,125 @@ func sbUnmodelledBlocks(c SeatbeltCarveOut) []string {
 	return bad
 }
 
+// sbProfileArgsReads is the census above, one register over: every field of
+// sbProfileArgs — which is every ARGUMENT this file hands SeatbeltProfile —
+// against what sbWallSays does with it (ranger-base-2u7r8).
+//
+// The rule is sbWallSaysReads': a field is READ by that predicate, or
+// registered here with the reason it needs no reading, and a write-relevant
+// unread field that is non-empty is a premise gone. What it buys that the
+// carve-out census cannot is the renderer's two other write blocks, which
+// are arguments and not carve-out fields: `siblings` and `createOnly` are
+// empty at this call today — MEASURED 2026-12-29, this box, over all three
+// arms — and this is what says so tomorrow.
+var sbProfileArgsReads = map[string]string{
+	"writable": "read — writeGranted(w, p), which is the grant arm of the predicate",
+	"carve":    "read — field by field, and sbWallSaysReads is that census",
+
+	// Not read, and write-relevant: these MUST stay empty, or the predicate
+	// is answering over a profile that has blocks it never looked at. There
+	// is no third option while sbWallSays takes (w, c, p) — a sibling regex
+	// or a create-only literal added here needs the predicate taught to read
+	// it, and the red below is where that conversation starts.
+	"siblings":   sbUnmodelledWrite + " — `(regex …)` atomic-write sibling allows INSIDE the allow block, so they widen the grant (SeatbeltSiblings, ranger-base-cypy1)",
+	"createOnly": sbUnmodelledWrite + " — `(allow file-write-create (literal …))` above the carve-out, so a deny still outvotes it but nothing else does (sessionRefDirs, ranger-base-uuze)",
+
+	// Not read, and about nothing this predicate answers.
+	"persona": "not read — the profile's header comment, and no rule at all",
+}
+
+// sbUnmodelledArgs is sbUnmodelledBlocks over the renderer's arguments: a
+// field of sbProfileArgs that sbProfileArgsReads does not classify, or a
+// write-relevant unread field that is not empty.
+func sbUnmodelledArgs(a sbProfileArgs) []string {
+	var bad []string
+	v := reflect.ValueOf(a)
+	for i := 0; i < v.NumField(); i++ {
+		name := v.Type().Field(i).Name
+		why, known := sbProfileArgsReads[name]
+		if !known {
+			bad = append(bad, fmt.Sprintf("sbProfileArgs.%s is in no row of sbProfileArgsReads, so nobody has said whether sbWallSays has to read it: classify it there", name))
+			continue
+		}
+		if !strings.HasPrefix(why, sbUnmodelledWrite) {
+			continue
+		}
+		switch k := v.Field(i).Kind(); k {
+		case reflect.Slice, reflect.Array, reflect.Map, reflect.String:
+			if n := v.Field(i).Len(); n > 0 {
+				bad = append(bad, fmt.Sprintf("sbProfileArgs.%s carries %d entr(ies) and sbWallSays does not read it (%s) — the predicate now answers over a profile it no longer describes", name, n, why))
+			}
+		default:
+			// A write-relevant argument this census cannot ask "is it
+			// empty" of is one it would otherwise pass over in silence.
+			bad = append(bad, fmt.Sprintf("sbProfileArgs.%s is %s and marked %s, which this census has no emptiness rule for: give it one, or classify the field by what sbWallSays does with it", name, k, sbUnmodelledWrite))
+		}
+	}
+	return bad
+}
+
+// ranger-base-2u7r8: the one thing neither census can be asked. Both read a
+// STRUCT, and SeatbeltProfile's write blocks arrive as POSITIONAL arguments
+// — so a sixth parameter added to that renderer reaches neither
+// sbProfileArgs nor sbProfileArgsReads, and `render` would go on passing
+// five while sbWallSays answered over a profile with a block nobody
+// classified. That is the shape ranger-base-2u7r8 was filed about, one level
+// up from the two arguments it named.
+//
+// Pinned by the signature and not by a count, because the count is the part
+// that reads the same whatever moved: a `[]string` that became a
+// `[]SeatbeltNarrow`, or two slices swapped, is as much a re-read of this
+// register as an added parameter is. reflect carries no parameter NAMES, so
+// what is asserted is the type list; the register above carries the names.
+func TestQASeatbeltProfileTakesTheArgumentsTheCensusKnows(t *testing.T) {
+	const want = "func(string, []string, []string, posse.SeatbeltCarveOut, ...string) string"
+	got := reflect.TypeOf(SeatbeltProfile).String()
+	if got != want {
+		t.Errorf("SeatbeltProfile is now\n  %s\nand sbProfileArgs/sbProfileArgsReads were written for\n  %s\n"+
+			"Every argument of that renderer is a block of the profile sbWallSays reads back, so an argument this file does not pass, or passes differently, is a block the predicate answers over without having looked.\n"+
+			"Add the field to sbProfileArgs, pass it from `render`, classify it in sbProfileArgsReads, and update this want (ranger-base-2u7r8).", got, want)
+	}
+	// And the half a signature cannot say: that `render` passes all of it.
+	// A field added to sbProfileArgs and classified, but left out of the
+	// call, is a register that describes a profile nothing renders.
+	if n, in := reflect.TypeOf(sbProfileArgs{}).NumField(), reflect.TypeOf(SeatbeltProfile).NumIn(); n != in {
+		t.Errorf("sbProfileArgs has %d fields and SeatbeltProfile takes %d arguments — one of them is not reaching `render`, so the census reads a profile this file does not render", n, in)
+	}
+}
+
+// ranger-base-2u7r8: the two censuses, graded. Both are premise guards that
+// are SILENT on the live fixture by design — every write-relevant unread
+// field is empty today — so on their own they are two predicates nothing in
+// this tree has watched refuse anything, which is the defect this file's own
+// bead chain keeps finding (ranger-base-khqkj's "a doc pin green over its own
+// defect"). This plants each arm instead of waiting for a landing to.
+func TestQAUnmodelledCensusesNameAnUnreadWriteBlock(t *testing.T) {
+	// The carve-out census: a write-relevant field that is no longer empty.
+	if bad := sbUnmodelledBlocks(SeatbeltCarveOut{DenyAll: []string{"/x"}}); len(bad) != 1 || !strings.Contains(bad[0], "DenyAll") {
+		t.Errorf("sbUnmodelledBlocks does not name a non-empty DenyAll, so nothing grades the premise it guards: %v", bad)
+	}
+	if bad := sbUnmodelledBlocks(SeatbeltCarveOut{Deny: []string{"/x"}, Seal: []string{"/y"}, Keep: []string{"/z"}}); len(bad) != 0 {
+		t.Errorf("sbUnmodelledBlocks reds over the three blocks sbWallSays does read, so it cannot distinguish a premise gone from the shipped render: %v", bad)
+	}
+	// And the argument census, each write block on its own, because a
+	// predicate that names one of two reads as green over the other.
+	for _, tc := range []struct {
+		field string
+		args  sbProfileArgs
+	}{
+		{"siblings", sbProfileArgs{siblings: []string{"/x/config.json"}}},
+		{"createOnly", sbProfileArgs{createOnly: []string{"/x/refs"}}},
+	} {
+		bad := sbUnmodelledArgs(tc.args)
+		if len(bad) != 1 || !strings.Contains(bad[0], tc.field) {
+			t.Errorf("sbUnmodelledArgs does not name a non-empty %s, which is the whole of what this census is for: %v", tc.field, bad)
+		}
+	}
+	if bad := sbUnmodelledArgs(sbProfileArgs{persona: "developer", writable: []string{"/x"}, carve: SeatbeltCarveOut{Deny: []string{"/y"}}}); len(bad) != 0 {
+		t.Errorf("sbUnmodelledArgs reds over the arguments sbTry actually passes, so every run of the want-pin would fatal on its own premise: %v", bad)
+	}
+}
+
 // ranger-base-ulp2a: every row of the probe table's WANT, graded by a
 // reader that needs no sandbox kernel.
 //
@@ -934,13 +1105,18 @@ func sbUnmodelledBlocks(c SeatbeltCarveOut) []string {
 // the kernel honours it.
 func TestQAProbeTableWantsAreTheRenderedSetsOwnAnswer(t *testing.T) {
 	f := sbNewFixture(t)
-	set := func(m sbMode) ([]string, SeatbeltCarveOut) {
-		w, c, _ := sbWritableFor(t, f, m)
-		return w, c
+	// sbArgsFor and not sbWritableFor: what this pin grades has to be the
+	// arguments sbTry hands the renderer, or the census below is over a
+	// second spelling of them (ranger-base-2u7r8).
+	args := map[string]sbProfileArgs{}
+	set := func(arm string, m sbMode) ([]string, SeatbeltCarveOut) {
+		a, _ := sbArgsFor(t, f, m)
+		args[arm] = a
+		return a.writable, a.carve
 	}
-	walledW, walledC := set(sbWalled)
-	ctrlW, ctrlC := set(sbControl)
-	gitW, gitC := set(sbStoreGitGranted)
+	walledW, walledC := set("walled", sbWalled)
+	ctrlW, ctrlC := set("control", sbControl)
+	gitW, gitC := set("storegit", sbStoreGitGranted)
 	// The premise, as every pin in this file states one: with no carve-out
 	// in the walled arm there is nothing for a row to be a claim about, and
 	// with one in the control arm the control assertions below are not
@@ -958,8 +1134,22 @@ func TestQAProbeTableWantsAreTheRenderedSetsOwnAnswer(t *testing.T) {
 	// without having looked (ranger-base-khqkj). Fatal for the same reason
 	// as the two above — a predicate that has stopped describing the profile
 	// must not go on reporting row by row.
-	for arm, c := range map[string]SeatbeltCarveOut{"walled": walledC, "control": ctrlC, "storegit": gitC} {
-		for _, bad := range sbUnmodelledBlocks(c) {
+	//
+	// BOTH censuses, because the renderer's write blocks arrive by two
+	// routes and the struct census can only see one of them: sbUnmodelledArgs
+	// is the same rule over the ARGUMENTS the call passes, which is where
+	// the sibling regexes and the create-only literals live
+	// (ranger-base-2u7r8). And over `args`, which sbTry's own producer
+	// filled, so an arm this pin forgot to build is an arm neither census
+	// read — the count below is what says it did not.
+	if len(args) != 3 {
+		t.Fatalf("this pin censuses %d arms and sbMode has three, so a profile sbTry renders is graded by nothing here: %v", len(args), args)
+	}
+	for arm, a := range args {
+		for _, bad := range sbUnmodelledBlocks(a.carve) {
+			t.Errorf("premise gone in the %s arm: %s", arm, bad)
+		}
+		for _, bad := range sbUnmodelledArgs(a) {
 			t.Errorf("premise gone in the %s arm: %s", arm, bad)
 		}
 	}
