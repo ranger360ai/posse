@@ -678,6 +678,214 @@ func TestQALandedCheckDoesNotReadAnIgnoredErrorAsTheCause(t *testing.T) {
 	}
 }
 
+// ldcRecursiveMakefile is the fixture for the class below: ONE door, whose
+// recipe runs make again. `$(MAKE)` and not a spelled `make`, because that is
+// how a recursive door is written — NOT because the spelling is what produces
+// the level prefix. MEASURED 2026-12-29: a bare `make` in a recipe prints
+// `make[1]: *** [...]` exactly as `$(MAKE)` does, because make exports
+// `MAKELEVEL=1` into every recipe environment and the child reads it there. So
+// the class this arm is about is wider than `$(MAKE)` — any recipe that runs a
+// make at all is in it — and the fixture takes the narrower, conventional
+// spelling only because it is the one a door would be written in.
+//
+// `--no-print-directory` is spelled on the inner make as well, so that the
+// fixture is not merely the directory-announcing shape
+// TestQALandedCheckTailNamesTheDoorUnderAParentMake already holds: what is
+// under test here is the level prefix on an ERROR line, which that option does
+// not suppress and never did.
+const ldcRecursiveMakefile = "test: door-a\n" +
+	"\t@touch " + ldcArmWitness + "\n" +
+	"door-a:\n\t@$(MAKE) --no-print-directory inner\n" +
+	"inner:\n\t@echo " + ldcRecursiveCause + "; exit 1\n"
+
+// ldcRecursiveCause is what the innermost recipe prints: the cause a reader of
+// the bead is owed, and the text that was absent from the tail before
+// ranger-base-ont3e.
+const ldcRecursiveCause = "inner is unhappy"
+
+// TestQALandedCheckTailNamesTheDoorUnderARecursiveDoor is the `(ignored)`
+// arm's class one step over (ranger-base-ont3e): a transcript line the parser
+// reads as a door name that is not one. A door whose recipe runs `$(MAKE)`
+// makes make report the failure TWICE, and the inner report carries its
+// recursion level —
+//
+//	make[1]: *** [Makefile:6: inner] Error 1
+//	make: *** [Makefile:4: door-a] Error 2
+//
+// — so the parser's strip, which starts at the FIRST open bracket, started at
+// the bracket in `make[1]`. MEASURED 2026-12-29 (GNU Make 4.4.1 on linux, this
+// fixture): the first line became `1]: *** [Makefile:6: inner] Error 1`, the
+// next sub left `1`, and `1` was then the first dead door — so step 2 was
+// `make --no-print-directory 1` and the tail that reached the bead was `make:
+// *** No rule to make target '1'.  Stop.`
+//
+// The verdict was RED throughout, and correctly, which is why this is a pin
+// about the TAIL and not about the exit code. What was lost is the CAUSE, and
+// the cause is the whole of what D1/D6.7 promise the last lines carry — the
+// bead a human reads five hours later would have named a goal nobody wrote.
+//
+// NOT REACHABLE OVER THIS REPO'S OWN MAKEFILE, which names `$(MAKE)` in no
+// recipe at all, and that is the argument for a planted fixture rather than a
+// reading of the tree: the first recursive door anyone writes reaches it, and
+// nothing else in the suite would say so. It is the same "a wrong finding
+// rather than a missed one" shape the `(ignored)` pair guards — there the
+// invented door is one that PASSED, here it is one that does not exist.
+//
+// WHAT IS ASSERTED IS THE INNERMOST TARGET, not `door-a`. The script's own
+// header argues for that one level up ("the door that dies is usually a
+// prerequisite of one of them and not one of them … re-running the named door
+// is both more precise and shorter than re-running its parent") and the
+// argument does not change under recursion: a door that is `$(MAKE) test-arm1`
+// is best re-run as `test-arm1`. Where the inner target is NOT a goal of this
+// Makefile — `$(MAKE) -C subdir` — the re-run dies at make's own `No rule to
+// make target`, which is loud and is the residual the script's header already
+// names for every other name it derives.
+//
+// MUTATION (MEASURED 2026-12-29, `-run LandedCheck` over every arm in this
+// file): dropping the level strip — the parser exactly as it shipped — reds
+// this arm and the aliased one below, and nothing else. Baseline green three
+// times over.
+func TestQALandedCheckTailNamesTheDoorUnderARecursiveDoor(t *testing.T) {
+	t.Parallel()
+	out, code := ldcRun(t, ldcTree(t, ldcRecursiveMakefile))
+	if code == 0 {
+		t.Fatalf("a run over a fixture whose one door recurses into a failing target exited 0\n%s", out)
+	}
+	// THE FIXTURE CONTROL, and it is the whole of what makes this arm about
+	// the level prefix: make must really have printed one. Without this the
+	// assertions below would pass over any ordinary one-door red, and the arm
+	// would be a duplicate of the baseline that reds for no reason of its own.
+	if !strings.Contains(out, "[1]: *** [") {
+		t.Fatalf("fixture: make printed no level-prefixed `*** [` line, so this run is not the recursive shape the arm is about — the sub-make did not recurse, or this make spells its level differently\n%s", out)
+	}
+
+	steps := ldcStepsIn(t, out)
+	if len(steps) != 2 {
+		t.Fatalf("the run took %d step(s) (%q), want 2 — the parallel body, then the re-run that makes the tail\n%s", len(steps), steps, out)
+	}
+	if want := "make --no-print-directory inner"; steps[1] != want {
+		t.Errorf("step 2 is %q, want exactly %q — the door name is read out of a sub-make's error line, whose first bracket is the one in `make[1]`, so a strip that starts there re-runs a goal nobody wrote (ranger-base-ont3e)\nfull output:\n%s", steps[1], want, out)
+	}
+
+	tail := ldcTail(t, out)
+	if n := len(tail); n > landCheckTailLines {
+		tail = tail[n-landCheckTailLines:]
+	}
+	said := strings.Join(tail, "; ")
+	if strings.Contains(said, "No rule to make target") {
+		t.Errorf("the tail the runner flattens into a bead is %q — it is make refusing a goal the parser invented, and a human reads that five hours later as the cause of a red landing (ADR 0088 D1/D6.7, ranger-base-ont3e)\nfull output:\n%s", said, out)
+	}
+	if !strings.Contains(said, ldcRecursiveCause) {
+		t.Errorf("the tail the runner flattens into a bead is %q — it does not carry %q, the innermost recipe's own output, which is the cause somebody reads (ADR 0088 D1/D6.7)\nfull output:\n%s", said, ldcRecursiveCause, out)
+	}
+	if last := tail[len(tail)-1]; !strings.Contains(last, "inner") || !strings.Contains(last, "*** [") {
+		t.Errorf("the last non-empty line is %q — it must be make's own complaint naming the target that died under the recursion\nfull output:\n%s", last, out)
+	}
+}
+
+// ldcAliasedMakeTree plants the fixture for the arm below: a tree holding a
+// Makefile whose one door recurses through a make called `gmake`, into a
+// target whose name is the digits `12`. It returns the tree.
+//
+// A SYMLINK TO THE REAL MAKE, not a shim: the subject is make's own reporting
+// under another basename, so anything that is not make would be answering the
+// question for it. It also costs nothing — a symlink is not a freshly written
+// executable, so ADR 0085's first-exec assessment is not in this arm at all.
+// The link is named by ABSOLUTE path in the recipe rather than put on PATH,
+// which is the stronger spelling of the same fact: MEASURED 2026-12-29, make
+// prints the BASENAME of how it was invoked, so an absolute path to a link
+// called `gmake` still prints `gmake[1]`.
+//
+// Skipped where make cannot be found, the same way ldcNoOutputSyncPath skips.
+func ldcAliasedMakeTree(t *testing.T) string {
+	t.Helper()
+	realMake, err := exec.LookPath("make")
+	if err != nil {
+		t.Skipf("no make on PATH: %v", err)
+	}
+	root := t.TempDir()
+	bin := filepath.Join(root, "bin")
+	if err := os.MkdirAll(bin, 0o755); err != nil {
+		t.Fatalf("make the bin dir: %v", err)
+	}
+	gmake := filepath.Join(bin, "gmake")
+	if err := os.Symlink(realMake, gmake); err != nil {
+		t.Skipf("link a make called gmake: %v", err)
+	}
+	mk := "test: door-a\n" +
+		"\t@touch " + ldcArmWitness + "\n" +
+		"door-a:\n\t@" + gmake + " --no-print-directory 12\n" +
+		"12:\n\t@echo " + ldcAliasedCause + "; exit 1\n"
+	if err := os.WriteFile(filepath.Join(root, "Makefile"), []byte(mk), 0o644); err != nil {
+		t.Fatalf("write Makefile: %v", err)
+	}
+	return root
+}
+
+// ldcAliasedCause is what that fixture's innermost recipe prints.
+const ldcAliasedCause = "twelve is unhappy"
+
+// TestQALandedCheckStripsALevelUnderAnAliasedMake grades the ONE word of that
+// strip the arm above cannot reach: the program name is MATCHED and not
+// spelled. What make prints before the level is the basename of `$(MAKE)`,
+// which need not be `make` — `gmake` is the usual other one, and on a box with
+// GNU make installed beside a vendor make it is the only one. The arm above
+// recurses through `$(MAKE)`, which here IS `make`, so a strip anchored to a
+// literal `make` satisfies that arm and hands this one back the old parser's
+// `1`.
+//
+// MUTATION (MEASURED 2026-12-29, three runs each, `-run LandedCheck` over
+// every arm in this file): `^make\[[0-9]+\]: ` reds this arm alone. Baseline
+// green three times.
+//
+// THE NUMERIC TARGET IS A CONTROL AND NOT A SECOND PIN, and that is worth
+// saying because the fixture reads like two arms in one. The inner target is
+// named `12`, so make prints `gmake[1]: *** [Makefile:6: 12] Error 1` — a
+// level and a numerically-named target on one line, which is the shape that
+// would catch a strip widened past the digits. It does not: widening `[0-9]+`
+// to `.*`, or `[^][]*` to `.*`, reds NOTHING here or anywhere else in this
+// file (MEASURED 2026-12-29, both mutants, every arm). They are equivalent
+// because a make error line carries exactly one `]: `, so a greedy `.*`
+// bounded by `\]: ` lands where a narrow one does, and a target name holding
+// `]: ` is not a thing make can be given. The control is kept anyway — it
+// costs one fixture and no extra run, and that equivalence is a property of
+// MAKE'S output format rather than of the script, so it is the kind of thing
+// that holds until it does not. What it must never be read as is a
+// mutation-tested invariant; the script's header says so in the same words.
+func TestQALandedCheckStripsALevelUnderAnAliasedMake(t *testing.T) {
+	t.Parallel()
+	tree := ldcAliasedMakeTree(t)
+	out, code := ldcRun(t, tree)
+	if code == 0 {
+		t.Fatalf("a run over a fixture recursing through `gmake` into a failing target `12` exited 0\n%s", out)
+	}
+	// THE FIXTURE CONTROLS, both of them, because either one failing silently
+	// turns this arm back into the one above. make must have printed the level
+	// under the ALIASED name, and the target it names must be the digits.
+	if !strings.Contains(out, "gmake[1]: *** [") {
+		t.Fatalf("fixture: no `gmake[1]: *** [` line — the recursion did not go through the aliased make, or this make does not print the basename it was invoked as\n%s", out)
+	}
+	if !strings.Contains(out, ": 12] Error") {
+		t.Fatalf("fixture: no `: 12] Error` line — the inner target make is reporting on is not the numeric one this arm is about\n%s", out)
+	}
+
+	steps := ldcStepsIn(t, out)
+	if len(steps) != 2 {
+		t.Fatalf("the run took %d step(s) (%q), want 2\n%s", len(steps), steps, out)
+	}
+	if want := "make --no-print-directory 12"; steps[1] != want {
+		t.Errorf("step 2 is %q, want exactly %q — the level strip must take `gmake[1]: ` and leave the target `12`, so the program name before the level is MATCHED and not spelled: what make prints there is the basename of $(MAKE), and anchored to a literal `make` this strip takes nothing and the parser is back to re-running a goal called `1` (ranger-base-ont3e)\nfull output:\n%s", steps[1], want, out)
+	}
+
+	tail := ldcTail(t, out)
+	if n := len(tail); n > landCheckTailLines {
+		tail = tail[n-landCheckTailLines:]
+	}
+	if said := strings.Join(tail, "; "); !strings.Contains(said, ldcAliasedCause) || strings.Contains(said, "No rule to make target") {
+		t.Errorf("the tail the runner flattens into a bead is %q — it must carry %q, the numeric target's own output, and never make refusing a goal the parser invented\nfull output:\n%s", said, ldcAliasedCause, out)
+	}
+}
+
 // TestQALandedCheckARedThatNamesNoDoorIsStillRed: the parser is now between
 // the body's red and the verdict, so it is a place a green could come back
 // from. A goal with no rule is the live shape of it — make refuses it and

@@ -349,10 +349,63 @@ test_prerequisites() {
 # one alone is one edit from a wrong FINDING rather than a missed one: reading
 # an ignored error as the cause re-runs a door that passed, which then reports
 # as "red under -j4 and green alone" on a bead. The pin holds the pair.
+#
+# A SUB-MAKE'S LEVEL PREFIX IS STRIPPED FIRST, and that strip is the whole
+# reason there are two subs here (ranger-base-ont3e). A recursive door — one
+# whose recipe runs make again, `$(MAKE)` or a bare `make` alike, since make
+# exports `MAKELEVEL` into every recipe and the child reads it there (MEASURED
+# 2026-12-29, both spellings) — makes make report the failure twice, and the
+# inner line carries its recursion level: `make[1]: *** [Makefile:6: inner]
+# Error 1`. The strip below starts at the FIRST open bracket, and on that line
+# the first bracket is the one in `make[1]` and not the one that opens the
+# target, so without this the line becomes `1]: *** [...] Error 1`, the next
+# sub leaves `1`, and `1` is the first dead door — re-run as a goal, which make
+# refuses. The verdict stayed red, correctly; what was lost was the CAUSE,
+# which is the whole of what D1/D6.7 promise the tail carries. MEASURED
+# 2026-12-29, GNU Make 4.4.1 on linux, over a planted Makefile with one
+# recursive door; `--no-print-directory` does not help, because it suppresses
+# `Entering directory` and not the level prefix on an error line. Not reachable
+# on this repo's own Makefile, which runs make in no recipe at all under either
+# spelling (MEASURED 2026-12-29, the only four `make` hits in a recipe are the
+# word inside an error message) — it is reachable by the first recursive door
+# anyone writes, and it is the same "wrong finding rather than a missed one"
+# class as `(ignored)` above.
+#
+# THE PROGRAM NAME IS MATCHED AND NOT SPELLED, because what make prints there
+# is the basename of `$(MAKE)`, which need not be `make` — `gmake` is the usual
+# other one, and on a box with GNU make installed beside a vendor make it is
+# the only one. That is the one word of this sub a pin holds: spelling it
+# `^make\[[0-9]+\]: ` reds the aliased arm in landedcheckplan_qa_test.go and
+# nothing else (MEASURED 2026-12-29, three runs).
+#
+# `[^][]*` AND `[0-9]+` ARE DEFENSIVE AND SAY SO. Widening either — `.*` for
+# the run before the bracket, `.*` for the level inside it — reds NOTHING in
+# that file, over every fixture there and every one this box's make can
+# produce (MEASURED 2026-12-29, both mutants, all arms). They are equivalent
+# because a make error line carries exactly ONE `]: `, so a greedy `.*` bounded
+# by `\]: ` lands in the same place a narrow one does, and a target name
+# holding `]: ` is not a thing make can be given. They are kept because they
+# are what is MEANT — a level is digits and a prefix stops at a bracket — and
+# because the equivalence is a property of make's output format rather than of
+# this script, so it is the kind of thing that is true until it is not.
+#
+# Anchoring instead to the LAST three-star bracket on the line would read a
+# door's own output as the door, and POSIX awk has no non-greedy match to
+# bound it with.
+#
+# THE RESIDUAL, which is the same one every other name here carries: what this
+# names is the INNERMOST target, so a door spelled `$(MAKE) -C subdir thing`
+# re-runs as `thing`, which is not a goal of this Makefile, and make says `No
+# rule to make target` loudly. That is the paragraph above about a name that is
+# not a goal, and the reason it is accepted here too is that the alternative —
+# ignoring level-prefixed lines and re-running the outer door — throws away the
+# more precise name in the common case, which on this repo would be a door like
+# `$(MAKE) test-arm1`.
 failed_doors() {
   awk '
     /\*\*\* \[.*\] Error/ && !/\(ignored\)/ {
       line = $0
+      sub(/^[^][]*\[[0-9]+\]: /, "", line)
       sub(/^[^[]*\[/, "", line)
       sub(/\].*$/, "", line)
       if (match(line, /: [^:]*$/)) line = substr(line, RSTART + 2)

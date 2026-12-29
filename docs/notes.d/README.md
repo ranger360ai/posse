@@ -8,6 +8,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 
 ## 2026-12
 
+- [ranger-base-ont3e](ranger-base-ont3e.md) — ranger-base-ont3e — the landed check read `make[1]` as the door, and re-ran a goal called `1` — 2026-12-29
 - [ranger-base-bvyr6](ranger-base-bvyr6.md) — The host in a remote is not always a hostname (ranger-base-bvyr6) — 2026-12-29
 - [ranger-base-0w5bl](ranger-base-0w5bl.md) — ranger-base-0w5bl — the landed check's `--output-sync` is a make 4 option, and macOS ships 3.81 — 2026-12-29
 - [ranger-base-z54g4](ranger-base-z54g4.md) — Witnesses for two render refusals' non-link arms (ranger-base-z54g4) — 2026-12-28
