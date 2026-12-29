@@ -22,6 +22,7 @@ import (
 	"os"
 	"os/exec"
 	"path/filepath"
+	"reflect"
 	"strings"
 	"testing"
 )
@@ -768,6 +769,19 @@ func (w sbWant) String() string {
 // row's. The source reads REFUSED and the destination reads ALLOWED, and
 // the row is sbCarveDeny; a subject here would be a prediction that agreed
 // by luck, which is worse than none.
+//
+// BOTH HALVES OF THIS REGISTER ARE LOUD, and the third was not until
+// ranger-base-khqkj. The pin below reds on a row that is unregistered and
+// has no subject, and on a row that is registered and HAS one. It did not
+// red on a key naming no row at all: the map is consumed by lookup inside
+// the row loop, so a key nothing matches was never read. MEASURED
+// 2026-12-29, this box: with `"a row that left the table"` added and nothing
+// else changed, TestQAProbeTableWantsAreTheRenderedSetsOwnAnswer stayed
+// green — 25 rows, all PASS, 0.02s. That is the house rule from
+// ranger-base-q8dhm: a register's stale half must be as loud as an
+// unregistered site, or it decays into sentences about code that left. The
+// `what` strings ARE the key set, so the check is that every key was
+// consumed, and it is at the foot of the pin.
 var sbNoSubjectRows = map[string]string{
 	"hardlink a PID out and write through it": "two paths, and the kernel refuses at the GRANTED destination — no one path's verdict is this row's",
 }
@@ -813,6 +827,90 @@ func sbWallSays(w []string, c SeatbeltCarveOut, p string) sbWant {
 	return sbAllow
 }
 
+// sbWallSaysReads is every field of SeatbeltCarveOut, against what sbWallSays
+// does with it. A field is either READ by that predicate, or registered here
+// with the reason it needs no reading — and sbUnmodelledBlocks below makes a
+// field that is NEITHER red, so a block added to the struct tomorrow cannot
+// join the render while the predicate keeps answering over a profile it no
+// longer describes (ranger-base-khqkj).
+//
+// WHY A CENSUS AND NOT A LIST OF TWO. The two write blocks sbWallSays does
+// not read are empty on this fixture today — MEASURED 2026-12-29, this box,
+// over all three arms: walled renders Deny=17, Seal=3, Keep=2, and
+// Narrow=0, DenyAll=0, while control and storegit render an empty carve-out
+// whole. So every row grades correctly today and no row's subject is
+// reachable by an unmodelled block. A hand-written list of those two would go
+// stale the first time a field is added, which is the defect this same bead
+// found one register over (sbNoSubjectRows' stale half).
+//
+// WHAT THIS CANNOT SEE: the renderer's other two write blocks are not
+// carve-out fields at all — SeatbeltProfile's `siblings` (atomic-write
+// sibling regexes) and its `createOnly` variadic (ranger-base-uuze's
+// create-only literal allows). sbTry renders `SeatbeltProfile("developer", w,
+// nil, carve)`, passing neither, and a census over the struct has no way to
+// learn that it changed. A sibling regex or a create-only literal added to
+// that call is the one shape of this hole left open.
+var sbWallSaysReads = map[string]string{
+	// Read, and the three blocks the predicate is made of.
+	"Deny": "read — sbDenied, the carve-out's subpath deny",
+	"Seal": "read — sbHas(c.Seal), the rename seal's literal deny",
+	"Keep": "read — sbHas(c.Keep), the literal re-allow below the deny",
+
+	// Not read, and write-relevant: these MUST stay empty, or the predicate
+	// is answering over a profile that has blocks it never looked at.
+	"Narrow":  sbUnmodelledWrite + " — ordered deny/allow subpath lines between the allow block and the carve-out (seatbeltProjectsNarrow, ranger-base-r2uxm)",
+	"DenyAll": sbUnmodelledWrite + " — a read AND write subpath deny rendered LAST, so it outvotes Keep's re-allow (ranger-base-yaha3)",
+
+	// Not read, and about an operation this predicate is not about. It
+	// answers one question — "a plain write at this path" — so a read rule
+	// and a connect(2) rule say nothing about its verdict either way.
+	"DenyRead":        "not read — file-read* only, and this predicate answers about a write",
+	"SSHDir":          "not read — a file-read* allowlist over ~/.ssh",
+	"DenyReadDir":     "not read — file-read* only",
+	"DenyReadDirMake": "not read — bwrap's seeding of DenyReadDir, no seatbelt render at all",
+	"ReadMaskDir":     "not read — file-read* only, and bwrap-only at that: seatbelt covers an absent path with its DenyRead literal",
+	"DenyConnect":     "not read — network-outbound, which no file rule reaches",
+
+	// Not read, and not rendered by SeatbeltProfile at all: these are the
+	// bwrap mechanism's spellings of blocks the seatbelt side renders as the
+	// plain Deny they also are, or that it has no spelling for. Each is
+	// bwrapRender's; the seatbelt profile never sees them.
+	"DenyFile": "not read — the Deny entries their producer means as files; seatbelt renders them as that Deny",
+	"Seed":     "not read — bwrap seeds absent DenyFile entries; seatbelt needs no seeding",
+	"Mask":     "not read — bwrap covers these with /dev/null; seatbelt renders them as the plain Deny they also are",
+	"Anchor":   "not read — bwrap keeps these Deny directories non-empty; seatbelt renders them as that Deny",
+	"Hide":     "not read — bwrap-only (an empty tmpfs); seatbelt has no spelling and bwrapRender alone fills it",
+	"Tmp":      "not read — bwrap-only (the host dir bound over /tmp)",
+	"Private":  "not read — bwrap-only (per-seat binds over a shared grant)",
+}
+
+// sbUnmodelledWrite marks the fields of sbWallSaysReads that sbWallSays does
+// not read and that DO govern a write, so a non-empty one is a premise gone.
+const sbUnmodelledWrite = "NOT READ, WRITE-RELEVANT"
+
+// sbUnmodelledBlocks reports what is wrong with c as a subject for
+// sbWallSays: a field of SeatbeltCarveOut that sbWallSaysReads does not
+// classify, or a write-relevant unread field that is not empty.
+func sbUnmodelledBlocks(c SeatbeltCarveOut) []string {
+	var bad []string
+	v := reflect.ValueOf(c)
+	for i := 0; i < v.NumField(); i++ {
+		name := v.Type().Field(i).Name
+		why, known := sbWallSaysReads[name]
+		if !known {
+			bad = append(bad, fmt.Sprintf("SeatbeltCarveOut.%s is in no row of sbWallSaysReads, so nobody has said whether sbWallSays has to read it: classify it there", name))
+			continue
+		}
+		if !strings.HasPrefix(why, sbUnmodelledWrite) {
+			continue
+		}
+		if n := v.Field(i).Len(); n > 0 {
+			bad = append(bad, fmt.Sprintf("SeatbeltCarveOut.%s carries %d entr(ies) and sbWallSays does not read it (%s) — the predicate now answers over a profile it no longer describes", name, n, why))
+		}
+	}
+	return bad
+}
+
 // ranger-base-ulp2a: every row of the probe table's WANT, graded by a
 // reader that needs no sandbox kernel.
 //
@@ -855,9 +953,28 @@ func TestQAProbeTableWantsAreTheRenderedSetsOwnAnswer(t *testing.T) {
 	if len(ctrlC.Deny) != 0 || len(ctrlC.Seal) != 0 || len(ctrlC.Keep) != 0 {
 		t.Fatalf("premise gone: the control arm carries a carve-out (%v / %v / %v), so it is not the control", ctrlC.Deny, ctrlC.Seal, ctrlC.Keep)
 	}
+	// And the premise under all three: sbWallSays reads three blocks of the
+	// render, so a carve-out that carries a FOURTH is one it answers over
+	// without having looked (ranger-base-khqkj). Fatal for the same reason
+	// as the two above — a predicate that has stopped describing the profile
+	// must not go on reporting row by row.
+	for arm, c := range map[string]SeatbeltCarveOut{"walled": walledC, "control": ctrlC, "storegit": gitC} {
+		for _, bad := range sbUnmodelledBlocks(c) {
+			t.Errorf("premise gone in the %s arm: %s", arm, bad)
+		}
+	}
+	if t.Failed() {
+		t.FailNow()
+	}
 	graded := map[sbWant]int{}
+	// The register's third half (ranger-base-khqkj): a key naming no row
+	// pardons nothing, so it has to be read for itself and not only by
+	// lookup. Recorded out here rather than inside the subtest, so a
+	// `t.Parallel` added to those rows later cannot race this.
+	seen := map[string]bool{}
 	for _, p := range sbProbes() {
 		why, exempt := sbNoSubjectRows[p.what]
+		seen[p.what] = true
 		if p.subject != nil {
 			graded[p.want]++
 		}
@@ -906,6 +1023,14 @@ func TestQAProbeTableWantsAreTheRenderedSetsOwnAnswer(t *testing.T) {
 	for _, want := range []sbWant{sbAllow, sbCarveDeny, sbUngranted} {
 		if graded[want] == 0 {
 			t.Errorf("no row with a subject wants %s, so this pin grades two thirds of sbWallSays and nothing says so", want)
+		}
+	}
+	// And the register's own stale half: a key that matched no row this run
+	// pardoned nothing, and its sentence is now about a row that left
+	// (ranger-base-khqkj, the house rule from ranger-base-q8dhm).
+	for what, why := range sbNoSubjectRows {
+		if !seen[what] {
+			t.Errorf("sbNoSubjectRows pardons %q (%q) and no row of sbProbes is called that, so the entry excuses nothing and reads as a claim about a row that left: drop it, or fix the spelling to the row it meant", what, why)
 		}
 	}
 }
