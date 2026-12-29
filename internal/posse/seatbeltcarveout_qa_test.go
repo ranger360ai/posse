@@ -900,8 +900,8 @@ func sbWallSays(w []string, c SeatbeltCarveOut, p string) sbWant {
 // register over instead: sbProfileArgs holds every argument the call passes
 // and sbProfileArgsReads classifies each of its fields by the same rule as
 // the rows below, with sbUnmodelledArgs the predicate and
-// TestQASeatbeltProfileTakesTheArgumentsTheCensusKnows the pin that a SIXTH
-// argument cannot arrive unclassified.
+// TestQASeatbeltProfileTakesTheArgumentsTheCensusKnows the pin over the
+// renderer's signature itself.
 var sbWallSaysReads = map[string]string{
 	// Read, and the three blocks the predicate is made of.
 	"Deny": "read — sbDenied, the carve-out's subpath deny",
@@ -1021,19 +1021,34 @@ func sbUnmodelledArgs(a sbProfileArgs) []string {
 }
 
 // ranger-base-2u7r8: the one thing neither census can be asked. Both read a
-// STRUCT, and SeatbeltProfile's write blocks arrive as POSITIONAL arguments
-// — so a sixth parameter added to that renderer reaches neither
-// sbProfileArgs nor sbProfileArgsReads, and `render` would go on passing
-// five while sbWallSays answered over a profile with a block nobody
-// classified. That is the shape ranger-base-2u7r8 was filed about, one level
-// up from the two arguments it named.
+// STRUCT, and SeatbeltProfile's write blocks arrive as POSITIONAL arguments,
+// so a block added to that renderer reaches neither sbProfileArgs nor
+// sbProfileArgsReads.
 //
-// Pinned by the signature and not by a count, because the count is the part
-// that reads the same whatever moved: a `[]string` that became a
-// `[]SeatbeltNarrow`, or two slices swapped, is as much a re-read of this
-// register as an added parameter is. reflect carries no parameter NAMES, so
-// what is asserted is the type list; the register above carries the names.
+// WHAT THIS IS AND IS NOT, because the honest half is small. The COMPILER is
+// what stops a sixth parameter arriving unnoticed: MEASURED 2026-12-29, this
+// box, by adding one — eleven call sites in this package alone stop building
+// (`not enough arguments in call to SeatbeltProfile`), `render` among them,
+// so nobody lands that silently. This pin's own two contributions are the
+// SIGNPOST and the TIE. The signpost is the message: a compiler error names
+// an argument count and says nothing about a register two files away, and
+// whoever is adding the block is exactly the reader who has to classify it.
+// The tie is below — a field added to sbProfileArgs that `render` does not
+// pass compiles clean and reds here, which the compiler cannot say at all
+// (MEASURED the same day: that mutation reds this pin and both censuses).
+//
+// Asserted as the type list, because reflect carries no parameter names and
+// because a `[]string` that became a `[]SeatbeltNarrow` is as much a re-read
+// of this register as an added parameter is; the names are the register's.
+// NOT covered, and measured rather than assumed: the renderer's two
+// `[]string` parameters SWAPPED — the type list is byte-identical, every
+// caller still compiles, and each set lands in the other block. That shape is
+// invisible here and to both censuses, and ten other seatbelt render tests in
+// this package red on it (MEASURED 2026-12-29), which is where it belongs: a
+// reader that can tell those two apart is one that reads the profile TEXT,
+// and this file's own comment says not to build a second seatbelt.
 func TestQASeatbeltProfileTakesTheArgumentsTheCensusKnows(t *testing.T) {
+	t.Parallel() // reflect over a type and nothing else
 	const want = "func(string, []string, []string, posse.SeatbeltCarveOut, ...string) string"
 	got := reflect.TypeOf(SeatbeltProfile).String()
 	if got != want {
@@ -1056,6 +1071,7 @@ func TestQASeatbeltProfileTakesTheArgumentsTheCensusKnows(t *testing.T) {
 // bead chain keeps finding (ranger-base-khqkj's "a doc pin green over its own
 // defect"). This plants each arm instead of waiting for a landing to.
 func TestQAUnmodelledCensusesNameAnUnreadWriteBlock(t *testing.T) {
+	t.Parallel() // planted values, no fixture and no environment
 	// The carve-out census: a write-relevant field that is no longer empty.
 	if bad := sbUnmodelledBlocks(SeatbeltCarveOut{DenyAll: []string{"/x"}}); len(bad) != 1 || !strings.Contains(bad[0], "DenyAll") {
 		t.Errorf("sbUnmodelledBlocks does not name a non-empty DenyAll, so nothing grades the premise it guards: %v", bad)
