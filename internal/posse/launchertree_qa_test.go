@@ -187,10 +187,90 @@ func TestQALauncherTreeTheJudgesOwnRunDirIsStillGranted(t *testing.T) {
 		t.Errorf("CONTROL: the judge's own grant set does not overlap %s at all, so this pin is not measuring the exemption it is about", roots[0])
 	}
 	// And the render it is not asked of.
+	//
+	// THE VENUE ARM IS GRADED AGAINST THE HOST AND NOT SKIPPED ON IT
+	// (ranger-base-5aqfk, from ranger-base-xvmxg's triage). ADR 0097 D1's
+	// venue is a bwrap and ADR 0096 made no darwin change, so where the
+	// wall is sandbox-exec boxLandedCage returns the refusal that says
+	// exactly that — and this pin read it as "the launcher tree rule caught
+	// the judge", red on every macos arm-1 leg from ranger-base-rg6gy's
+	// landing (68d16904) and on nothing else. MEASURED 2026-12-29,
+	// macos-latest. The claim this pin makes is still askable there: the
+	// refusal must not be the launcher tree's, so the refusal is READ
+	// rather than waved past. A skip would have left the one host where
+	// that confusion is possible asserting nothing. Same answer, one layer
+	// down, as the host gate wckFixture puts on the checker's own fixture
+	// (`wallMechFn`) for jyqk4's arm-2 family — a gate on the fixture and
+	// not on the test, so an arm written tomorrow cannot forget it. The
+	// mechanism cannot be forced here the way wckFixture forces it:
+	// boxLandedCage's bwrap arm asks `bwrapAvailableOn(runtime.GOOS)`, which
+	// is the real GOOS and not `wallMechanismHost`, so no seam renders a
+	// bwrap venue from darwin.
 	for _, kind := range []landedCageKind{landedCageJudge, landedCageVenue} {
-		if _, err := boxLandedCage(a, kind, filepath.Join(run, "judge"), f.tree, landedCheckWritable(run, f.tree), nil); err != nil {
-			t.Errorf("the %s cage over a run dir under %s will not render: %v — the launcher tree's own readers must not be caught by the rule that keeps seats out of it", kind, roots[0], err)
+		_, err := boxLandedCage(a, kind, filepath.Join(run, "judge"), f.tree, landedCheckWritable(run, f.tree), nil)
+		if err == nil {
+			continue
 		}
+		if kind == landedCageVenue && WallMechanism() != WallBwrap {
+			if strings.Contains(err.Error(), roots[0]) {
+				t.Errorf("this host's wall is %s, so the %s does not exist here — but the refusal names %s, which is this rule and not ADR 0097 D2's absent step: %v", WallMechanism(), kind, roots[0], err)
+			}
+			continue
+		}
+		t.Errorf("the %s cage over a run dir under %s will not render: %v — the launcher tree's own readers must not be caught by the rule that keeps seats out of it", kind, roots[0], err)
+	}
+}
+
+// And the venue's refusal on a host where the venue does not exist, READ FROM
+// HERE (ranger-base-5aqfk). The arm above grades that refusal only where the
+// host is one, so on this box it grades nothing — which is how the pin came
+// to red on every macos arm-1 leg for a month with no seat able to see it
+// (ranger-base-jyqk4's class; ranger-base-rg6gy / 68d16904 staled it and
+// could not have known). `wallMechanismHost` is the one seam that makes the
+// other host's switch readable, and boxLandedCage's sandbox-exec arm returns
+// the venue's refusal BEFORE it asks SeatbeltAvailable() — so this arm needs
+// no sandbox kernel and runs on both platforms. The judge kind is not asked:
+// past that early return the same arm does need one.
+//
+// MUTATION, MEASURED 2026-12-29 on this box (linux, so sandbox-exec does not
+// resolve here): replacing boxLandedCage's venue refusal with
+// `refuseLauncherTreeGrant`'s error reds this arm and nothing else in the
+// file — BOTH assertions, which is the pin working, the second only because
+// that error says nothing about a venue. Deleting the refusal outright reds
+// it too, and here it reds at the second assertion and not at `rendered a
+// venue`: past the early return the arm falls to `SeatbeltAvailable()`, which
+// is false on this box, so the mutant still answers an error — just the wrong
+// one, which is what the second assertion is for. On a darwin host that same
+// mutant renders and the first assertion is what catches it.
+//
+// SERIAL, no t.Parallel: wallMechanismForTest writes a package-level var, and
+// newLandedCageFixture sets HOME.
+func TestQALauncherTreeTheVenuesAbsenceIsNotThisRule(t *testing.T) {
+	f := newLandedCageFixture(t)
+	a := &App{StateDir: filepath.Join(f.root, "state")}
+	_, roots := ltqaRoots(t, a)
+	run := filepath.Join(roots[0], "run-pin")
+	if err := os.MkdirAll(run, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	wallMechanismForTest(t, "darwin")
+	if m := WallMechanism(); m != WallSandboxExec {
+		t.Fatalf("WallMechanism() reads %q behind wallMechanismForTest(darwin), so this arm cannot put the venue on a host that is not a bwrap and measures nothing", m)
+	}
+	_, err := boxLandedCage(a, landedCageVenue, filepath.Join(run, "judge"), f.tree, landedCheckWritable(run, f.tree), nil)
+	if err == nil {
+		t.Fatalf("a host whose wall is %s rendered a venue — ADR 0097 D1's venue is a bwrap and ADR 0096 made no darwin change, so there is nothing here to refuse this rule's way or any other", WallSandboxExec)
+	}
+	// The whole claim: the refusal is the absent STEP and never this rule.
+	// A refusal naming a launcher-tree root would be the judge's own venue
+	// caught by the rule that keeps seats out of the launcher's trees —
+	// which is what the arm above exists to say cannot happen, on the one
+	// host where nothing else could have said it.
+	if strings.Contains(err.Error(), roots[0]) {
+		t.Errorf("the venue's refusal on a %s host names %s, so it is this rule and not ADR 0097 D2's absent step: %v", WallSandboxExec, roots[0], err)
+	}
+	if !strings.Contains(err.Error(), "ADR 0097 D1") {
+		t.Errorf("the refusal does not say why there is no venue here, so a reader cannot tell it from a wall that failed to render: %v", err)
 	}
 }
 

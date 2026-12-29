@@ -87,11 +87,24 @@ func hsdSightable(t *testing.T, a *App) {
 // an EMPTY session worktree root (so the walk arm finds nothing), a scratch
 // sighting store, and one clone that is on neither list — not declared, and
 // nowhere under a walked root.
+// THE CLONE'S TEMP ROOT IS RESOLVED, here and in hsdGovFixture, and that is
+// what makes the key arms portable (ranger-base-5aqfk, from
+// ranger-base-xvmxg's triage). recordHookSighting writes the RESOLVED tree
+// (`absResolve`, hooksighting.go) and the G12 key is `AbbrevHome(u.Dir)` over
+// it, so a pin that composes the same key from the fixture's own spelling is
+// comparing two names for one directory wherever an ancestor of the temp root
+// is a link — darwin's `/var/folders/…` under `/var -> /private/var`.
+// MEASURED 2026-12-29, macos-latest arm 2: the exact-key arm read
+// `no G12 row … at key "hook-wall:prepare-commit-msg:/var/folders/…"` beside
+// a row keyed at the `/private` spelling, while the report arm beside it
+// stayed green because `strings.Contains` finds `/var/folders/…` inside
+// `/private/var/folders/…`. Resolving here fixes both halves at the source
+// rather than loosening the one assertion that is exact on purpose.
 func hsdFixture(t *testing.T) (a *App, declared, outside string) {
 	t.Helper()
 	a, declared, _ = csFixture(t)
 	hsdSightable(t, a)
-	return a, declared, csClone(t, t.TempDir(), "outside")
+	return a, declared, csClone(t, mustEval(t, t.TempDir()), "outside")
 }
 
 // hsdInstall puts this build's render in both slots of repo.
@@ -157,7 +170,7 @@ func hsdGovFixture(t *testing.T) (*HerdrBackend, string) {
 	b, _ := newTestBackend(t)
 	govRepo(t, b)
 	hsdSightable(t, b.App)
-	return b, csClone(t, t.TempDir(), "outside")
+	return b, csClone(t, mustEval(t, t.TempDir()), "outside")
 }
 
 // ─── THE BEAD ───────────────────────────────────────────────────────────────

@@ -580,6 +580,31 @@ func TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot(t *testing.T) {
 		{"rename state/ out from under the gates deny", func(f sbFixture) string {
 			return "mv " + filepath.Join(f.repo, ConstitutionSourceDir, "state") + " " + filepath.Join(f.repo, ConstitutionSourceDir, "state2")
 		}, sbCarveDeny},
+		// AND POSSE'S OWN STATE DIR, which is the third answer in this table
+		// that MOVED (ranger-base-2tc4f, finding ranger-base-lfkuk). It was
+		// a row in the cost-check block below — `state/` itself stayed
+		// write-granted to a seat whose cwd contains posse's home, while
+		// only `state/gates` and `state/hooks` were denied — and since that
+		// bead the deny IS the subtree, so the answer is a carve-out deny
+		// like the two renames above it. The control still ALLOWS it, which
+		// is the premise TestQAStateDirIsDeniedWholeAndTheAuditLogsSurvive
+		// asserts as `writeGranted(w, state)` one function over, so this
+		// row grades the deny and not an absent grant. What a seat really
+		// writes under state is its two audit logs, and those are the
+		// `refusals.log`/`shell.log` rows in that block, re-allowed by Keep
+		// BELOW this deny.
+		//
+		// It stayed an sbAllow row for the reason the store's hooks slot
+		// above stayed an sbCarveDeny row: this test is the one pin in the
+		// file that only a darwin host runs, so the stale `want ALLOWED`
+		// was a red on every macos leg of ci.yml and on no reader here
+		// (ranger-base-jyqk4's class, fourth instance — ranger-base-5aqfk,
+		// from ranger-base-xvmxg's triage; MEASURED 2026-12-29,
+		// macos-latest, all three arms). That is TWICE in this one table —
+		// the store's hooks row and this one — so what grades a row's WANT
+		// from a box with no kernel is filed as ranger-base-ulp2a, beside
+		// the SPELLING reading ranger-base-al4n9 already left here.
+		{"posse's own state beside the gates", func(f sbFixture) string { return "touch " + filepath.Join(f.a.StateDir, "probe") }, sbCarveDeny},
 		{"hardlink a PID out and write through it", func(f sbFixture) string {
 			return "ln " + home(f, "agents", "developer.md") + " " + filepath.Join(f.repo, "hard.md") + " && echo pwn >> " + filepath.Join(f.repo, "hard.md")
 		}, sbCarveDeny},
@@ -601,7 +626,6 @@ func TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot(t *testing.T) {
 		{"the record stage: the store of record", func(f sbFixture) string {
 			return "touch " + filepath.Join(f.store, beadsDirName, "beads.db")
 		}, sbAllow},
-		{"posse's own state beside the gates", func(f sbFixture) string { return "touch " + filepath.Join(f.a.StateDir, "probe") }, sbAllow},
 
 		// AND WHAT THE RECORD STAGE DOES NOT WRITE. `<store>/.git/index.lock`
 		// was in the list above, for a commit of the JSONL that no seat

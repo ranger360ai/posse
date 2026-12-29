@@ -35,6 +35,18 @@ package posse
 // is this file's only venue, so the stale `want ALLOWED` on the own-state
 // probe — and a control that could no longer be BUILT, `is in no grant to
 // swap` — were invisible to every seat and to both ubuntu arms of ci.yml.
+//
+// AND IT HAPPENED AGAIN, to the control jyqk4 rebuilt (ranger-base-5aqfk,
+// from ranger-base-xvmxg's triage; MEASURED 2026-12-29, macos-latest, arm 3).
+// ranger-base-2tc4f (93de6a20) made the carve-out deny `<home>/state` WHOLE
+// and unconditionally, and control 1 recomputes the carve-out over its
+// widened set on purpose — so the widening granted the path and the
+// recomputation denied it again, SBPL gave the deny the last word, and the
+// control read `control: <home2>/state is refused even when granted`. Same
+// class, same file, same single venue, a landing that could not have seen
+// it. The answer is in sbInstanceStateProfile: a control for "the wall and
+// not the fixture" lifts every layer of the wall it is a control for, and
+// says how many layers that was.
 
 import (
 	"path/filepath"
@@ -77,9 +89,16 @@ func TestQAKernelGrantsOwnInstanceStateAndRefusesTheOthers(t *testing.T) {
 		t.Errorf("a session under %s wrote the other instance's state dir %s (rangerhq-qfzr)", two.Home, one.StateDir)
 	}
 
-	// Control 1, ranger-base-6akzw's grant put back: this session's OWN
-	// state dir appended to the set it shipped before that bead.
-	own := sbInstanceStateProfile(t, two, ag, cwd, gates, "pre6akzw.sb", absResolve(two.StateDir))
+	// Control 1, the pre-fix wall put back, and it is TWO beads deep:
+	// ranger-base-6akzw's grant appended to the set it shipped before that
+	// bead, AND ranger-base-2tc4f's subtree deny over the same path dropped
+	// from the recomputed carve-out. Either half left in place makes this
+	// control unflippable — the grant alone was, on every macos leg, which
+	// is this file's fourth entry in that class (ranger-base-5aqfk).
+	own, dropped := sbInstanceStateProfile(t, two, ag, cwd, gates, "pre6akzw.sb", absResolve(two.StateDir))
+	if dropped != 1 {
+		t.Fatalf("the recomputed carve-out named %s %d times, want 1 — ranger-base-2tc4f denies this session's state dir whole and unconditionally, so a control that put only 6akzw's grant back would be graded by that deny and not by the grant", two.StateDir, dropped)
+	}
 	if !sbRun(t, own, "touch "+filepath.Join(two.StateDir, "probe-own-control")) {
 		t.Errorf("control: %s is refused even when granted — the fixture, not the wall, is what the own-state probe above measured", two.StateDir)
 	}
@@ -87,7 +106,10 @@ func TestQAKernelGrantsOwnInstanceStateAndRefusesTheOthers(t *testing.T) {
 	// Control 2, rangerhq-qfzr's shape: the grant pointed at a home this
 	// session is not running against. The cross probe above is only about
 	// the DERIVATION while this one flips.
-	cross := sbInstanceStateProfile(t, two, ag, cwd, gates, "preqfzr.sb", absResolve(one.StateDir))
+	cross, crossDropped := sbInstanceStateProfile(t, two, ag, cwd, gates, "preqfzr.sb", absResolve(one.StateDir))
+	if crossDropped != 0 {
+		t.Fatalf("this session's carve-out names the OTHER instance's state dir %s, so the helper dropped %d deny entr(ies) and this control is no longer only about the grant it puts back", one.StateDir, crossDropped)
+	}
 	if !sbRun(t, cross, "touch "+filepath.Join(one.StateDir, "probe-cross-control")) {
 		t.Errorf("control: %s is refused even when granted — the fixture, not the wall, is what the cross-instance probe above measured", one.StateDir)
 	}
@@ -101,12 +123,46 @@ func TestQAKernelGrantsOwnInstanceStateAndRefusesTheOthers(t *testing.T) {
 // returns its path. The carve-out is recomputed over the widened set, not
 // over the shipped one: the deny is what a trailing-deny wall is, and a
 // control that kept the narrow carve-out would be measuring two changes.
-func sbInstanceStateProfile(t *testing.T, a *App, ag *AgentFile, cwd, gates, name, extra string) string {
+//
+// AND THE SAME PATH COMES OUT OF THE RECOMPUTED DENY, which is
+// ranger-base-5aqfk (from ranger-base-xvmxg's triage) and the one thing this
+// helper does that is not "put the old grant back". Since ranger-base-2tc4f
+// the carve-out denies `<home>/state` WHOLE and unconditionally
+// (seatbelt.go's state-dir block), so recomputing it over the widened set
+// re-denies the very path the widening granted — and SBPL is last-match-wins
+// with SeatbeltProfile emitting Deny after the allow block, so the control
+// could not flip and read `control: <home2>/state is refused even when
+// granted` on every macos leg. The refusal a probe above grades is now TWO
+// decisions deep — 6akzw took the grant away and 2tc4f denied the subtree —
+// so a control for "the wall and not the fixture" has to lift both halves or
+// it is grading the half it did not lift. Only the extra's OWN entry is
+// dropped: `state/gates`, `state/hooks` and the launcher roots stay denied,
+// which is what keeps this control from being a profile with no wall in it.
+//
+// HOW MANY ENTRIES CAME OUT IS RETURNED AND ASSERTED BY THE CALLER, not
+// logged: the drop is a hole in a wall this file otherwise renders whole, so
+// each control says how deep its own pre-fix state was and a carve-out that
+// grows another deny over one of these paths reds here rather than quietly
+// becoming a profile with nothing in it. Control 1 expects one — 2tc4f's
+// subtree deny; control 2 expects none, because the path it grants is the
+// OTHER instance's state dir and this App's carve-out never names it.
+func sbInstanceStateProfile(t *testing.T, a *App, ag *AgentFile, cwd, gates, name, extra string) (string, int) {
 	t.Helper()
 	w := a.SeatbeltWritable(ag, cwd, gates)
 	if writeGranted(w, extra) {
 		t.Fatalf("%s is already in the shipped grant, so this control changes nothing:\n  %v", extra, w)
 	}
 	w = append(append([]string{}, w...), extra)
-	return sbRenderProfile(t, name, SeatbeltProfile(ag.Name, w, nil, a.SeatbeltCarveOut(ag, cwd, gates, w)))
+	c := a.SeatbeltCarveOut(ag, cwd, gates, w)
+	var kept []string
+	dropped := 0
+	for _, d := range c.Deny {
+		if d == extra {
+			dropped++
+			continue
+		}
+		kept = append(kept, d)
+	}
+	c.Deny = kept
+	return sbRenderProfile(t, name, SeatbeltProfile(ag.Name, w, nil, c)), dropped
 }

@@ -140,7 +140,21 @@ func TestGatesPathResolveCacheStaysBounded(t *testing.T) {
 	t.Cleanup(func() { setCap(old) })
 	capWas := 8
 
-	dir := t.TempDir()
+	// THE TEMP ROOT IS RESOLVED FIRST, and that is a venue fix and not
+	// tidiness (ranger-base-5aqfk, from ranger-base-xvmxg's triage). The
+	// guard below says a plain directory resolves to itself, which is only
+	// true where no ANCESTOR of it is a link: on darwin `t.TempDir()` sits
+	// under `/var/folders/…` and `/var` is a link to `/private/var`, so
+	// gatesPathResolve answered the `/private` spelling and the guard read
+	// it as a stale cache. MEASURED 2026-12-29, macos-latest, all three
+	// arms (this test is untagged). Resolving the root keeps the guard
+	// asserting what it means — the resolution is the identity for a plain
+	// directory — on every platform, instead of asserting a property of the
+	// box's temp root.
+	dir, err := filepath.EvalSymlinks(t.TempDir())
+	if err != nil {
+		t.Fatal(err)
+	}
 	for i := 0; i < 4*capWas; i++ {
 		d := filepath.Join(dir, "e"+strconv.Itoa(i), "bin")
 		if err := os.MkdirAll(d, 0o755); err != nil {

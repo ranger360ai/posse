@@ -37,6 +37,9 @@ func e284pChain(t *testing.T, body string, oursExit int) (hooks string) {
 	return hooks
 }
 
+// A caller may put its own `PATH=` in env and it WINS: os/exec keeps the last
+// value for a duplicate key, and the default below is typed first for that
+// reason (e284pFailingMktemp is the one caller that uses it).
 func e284pRun(t *testing.T, hooks string, env ...string) (string, int) {
 	t.Helper()
 	cmd := exec.Command(filepath.Join(hooks, "pre-push"), "origin", "https://example.invalid/x.git")
@@ -96,20 +99,47 @@ func TestQAChainedPrePushRefusalStillEndsTheSlot(t *testing.T) {
 	}
 }
 
+// e284pFailingMktemp returns a PATH= entry whose first element holds an
+// `mktemp` that always fails, silently, and nothing else — so the dispatcher
+// resolves ours and every other utility in the body as before.
+//
+// WHY A STUB AND NOT AN ABSENT TMPDIR (ranger-base-5aqfk, from
+// ranger-base-xvmxg's triage). This arm used to point TMPDIR at a directory
+// that does not exist. GNU coreutils' mktemp fails there; darwin's does not
+// — it falls back and the dispatcher SUCCEEDS, so all three assertions below
+// read a green push: code=0, empty output, both stubs run. MEASURED
+// 2026-12-29, macos-latest arm 1, which is the only venue that ever saw it
+// and is the leg ranger-base-e284p (9f7bf897) turned red. The product stayed
+// fail-closed either way; what went unmeasured on darwin was the GUARD. A
+// stub asks the dispatcher's question directly and on every platform —
+// mktemp failed, so refuse — instead of asking it through one coreutils
+// build's choices about a temp root, and it leaves the discriminator below
+// intact: the stub prints nothing, so with the mktemp guard deleted `t` is
+// empty, `cat >"$t"` fails on the empty filename, and cat's guard refuses in
+// its place exactly as the mutation run found.
+func e284pFailingMktemp(t *testing.T) string {
+	t.Helper()
+	dir := t.TempDir()
+	if err := WriteExecutable(filepath.Join(dir, "mktemp"), []byte("#!/bin/sh\nexit 1\n"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	return "PATH=" + dir + string(os.PathListSeparator) + PathOutsideGates("")
+}
+
 // A capture that cannot be made refuses: running ours on an empty stdin is
 // the silent skip this bead replaced.
 func TestQAChainedPrePushRefusesWhenTheCaptureFails(t *testing.T) {
 	t.Parallel()
 	hooks := e284pChain(t, chainHookDispatcherWith("pre-push", "theirs-pre-push"), 0)
-	out, code := e284pRun(t, hooks, "TMPDIR="+filepath.Join(t.TempDir(), "absent"))
+	out, code := e284pRun(t, hooks, e284pFailingMktemp(t))
 	if code == 0 || !strings.Contains(out, "posse pre-push dispatcher") {
 		t.Errorf("a failed capture must refuse and say why: code=%d %q", code, out)
 	}
 	// WHICH guard refused, and not merely that one did (ranger-base-pgdh2).
-	// The render has two — mktemp's and cat's — and an absent TMPDIR trips
-	// mktemp first. Asserting only the shared "posse pre-push dispatcher"
-	// prefix could not tell them apart, so DELETING the mktemp guard left
-	// this test green: with `t` unset, `cat >"$t"` fails on the empty
+	// The render has two — mktemp's and cat's — and an mktemp that exits
+	// nonzero trips the first. Asserting only the shared "posse pre-push
+	// dispatcher" prefix could not tell them apart, so DELETING the mktemp
+	// guard left this test green: with `t` unset, `cat >"$t"` fails on the empty
 	// filename and cat's guard refuses in its place. MEASURED 2026-12-26 by
 	// planting that deletion in a throwaway worktree — the product stayed
 	// fail-closed (which is why this is the pin's gap and not a hole in the
