@@ -11,8 +11,8 @@ being cut is a precondition of the tag; see `docs/runbooks/release.md`.
 
 ## v0.6.0
 
-*2026-12-28. A feature release two months after v0.5.3: 1,073 commits on
-`main` and 30 new ADRs (0075-0104), led by Rex, the Linux cage, and the
+*2026-12-28. A feature release two months after v0.5.3: 1,092 commits on
+`main` and 31 new ADRs (0075-0105), led by Rex, the Linux cage, and the
 landing gates.*
 
 **At a glance.** This release lets a crew run unattended on an always-on
@@ -28,6 +28,9 @@ release as a whole, and each item names the ADR that holds the detail.
 - **Seats on Linux run inside an enforced file wall.** The `seatbelt` cage
   tier now has a Linux implementation built on bubblewrap (`bwrap`), and
   `posse gates <persona>` prints it as `seatbelt (bwrap)` (ADRs 0095-0100).
+  **A file-shaped deny in that wall keeps its own name**: such an entry used
+  to be resolved through a link at the name, so the name itself was covered by
+  nothing. Both renderers refuse a launch that finds one there (entry below).
 - **The dispatch loop runs as a service.** `posse systemd` prints the loop as
   a systemd user unit for a home, and it never runs `systemctl` itself.
 - **Landings are judged.** A replayed landing runs the repo's own check and
@@ -53,6 +56,245 @@ appear on the surface; `examples/config.yaml` lists them all.
 
 **Platform scope.** The macOS builds are published, but macOS was outside
 this release's test scope.
+
+**Security — a file-shaped deny in a caged seat's wall no longer follows a
+link at its own name, and a launch that finds one there refuses.**
+
+*Affected: the file-shaped deny entries themselves arrived during this
+release's own work, so no published release carried one — the flaw and its fix
+land together, and the fixed version is v0.6.0. Nothing to install beyond
+upgrading, and a box that already has a non-regular file at one of those names
+is told so on the next launch instead of being walled around it.*
+
+A caged seat's wall denies two kinds of thing on the write side: a directory
+subtree, and — new in this release — a single named file. Every deny entry was
+resolved to its
+real path before it was written out, and that resolution follows a link at the
+LAST component too. So where such a name was a symlink, what reached the deny
+list was the link's TARGET: the target was denied, and bound read-only over
+itself, while the name was covered by nothing. It stayed a link inside a
+directory the seat writes, which the seat could repoint or replace, and which
+an uncaged reader of that file would follow to wherever it pointed. The names
+this can reach are the ones that are legitimately ABSENT when the wall is
+rendered, because an absent name is one a seat can create — which is why "carved
+read-only once present" was not, on its own, a property that took hold.
+
+The repair is one rule rather than one per deny entry. When a deny's own
+directory is inside the seat's write set, the deny **keeps the leaf's name**
+instead of resolving through it; and both renderers — `bwrap` on Linux,
+seatbelt on macOS — then REFUSE the launch when a kept name is a symlink (live
+or dangling), a directory, or anything else that is not a regular file. The
+refusal names the remedy: remove it on the host and relaunch. It does not skip
+the entry, because a skip would leave the name exactly as writable as the bug
+did. A link an operator put at a path *outside* the seat's write set is still
+followed and its target still denied, as it always was, so nothing changes for
+a deny you placed yourself. The same check is made one layer earlier in the
+producer for a runtime database the wall carves read-only only when it is
+present: a non-regular file at that name is an error there, and the carve
+covers nothing rather than naming whatever the link pointed at.
+
+**Known limit, stated rather than left to be found.** The check runs at render
+time, so a name planted between the render and the mount by another process
+sharing that directory is not covered. That is the same race ADR 0100 D1
+prices for every look-then-mount in the render, and it is not widened here.
+
+**How it is held.** One subtest per producer of a file-shaped deny, each with a
+regular-file control that must still render, a link and a dangling link that
+must refuse both renders, and the negative case that must NOT refuse. The arms
+that are not about links carry witnesses of their own — a directory and a FIFO
+at the name, and a status call that fails for a reason other than
+not-exist — each MEASURED surviving a mutant that turned the refusal back into
+a silent skip, which is what a correct-but-unwitnessed guard looks like from
+the outside. Related: the live pin over that runtime database now FAILS rather
+than abstaining when a host that *has* the runtime leaves nothing at the
+expected name, which was the one case it existed to catch and the one case it
+used to skip. `docs/notes.d/ranger-base-fo1vb.md`,
+`docs/notes.d/ranger-base-mwdaq.md`, `docs/notes.d/ranger-base-z54g4.md` and
+`docs/notes.d/ranger-base-w1fvh.md` carry the measurements.
+
+**`make test` peaks at a quarter of the memory it did, and the suite now says
+what the box has left before it starts.**
+
+*A Makefile change and two diagnostic lines. Nothing about what is tested
+changes; if you build from source on a shared machine, what that costs does.*
+
+Two full suites at once could leave a 27 GiB box with a couple of hundred MB
+available, with the runtime reaping background processes for memory pressure
+while the box-wide suite queue was working exactly as designed. What the queue
+was admitting was 8.5-9.1 GB **per suite held in one process** — the `go test`
+driver itself, anonymous heap, with every test binary already exited and no
+child alive to attribute it to.
+
+It is the test cache. cmd/go writes a testlog — one line per file operation —
+so it can later decide whether a cached result is still valid, and loading that
+file to hash it and re-check its entries is what balloons. So a package whose
+result was CACHED paid in full: the fast path was the expensive one. The
+largest of those logs here was 2.9 GB, 98.5% of it file-status lines, and the
+same log is billed a second time as a multi-gigabyte temp-directory holder in
+any work dir a killed run left behind and a third time as build-cache bulk.
+
+Every suite-shaped line in the Makefile carries `-count=1` now, which was
+already on most of them; with it, cmd/go passes no testlog path at all, so
+nothing is written, nothing is stored, and there is no cached entry to
+validate. MEASURED on a 16-core development box: **281s and a 2,095 MB peak
+against 786-1,031s
+and 8.9-11.4 GB** — and the fast run tested *more* than the slow one, which had
+the large package cached. Three bounds that were asked for first are measured
+and rejected in `docs/notes.d/ranger-base-vqcsv.md`: `go test -p` cannot reach
+a peak whose process has no children, a hard memory cap turns a legitimate
+8.7 GB into a killed suite, and sizing the queue from total memory would have
+been a mechanism built against a number that stopped existing.
+
+Beside it, two diagnostics, because this condition reports itself as nothing —
+a full filesystem is ~80 unrelated test failures, a full box is a missing
+process and a green suite. `scripts/test-times.sh` prints available-of-total
+memory before the packages run and warns under a floor of one suite's measured
+peak times the two slots the queue hands out; on a platform with no equivalent
+reading it prints a sentence rather than a number nobody has validated against
+a real reaping. And its disk-quota epilogue censuses the whole temp directory
+instead of one glob of its own trees: the holder it used to name accounted for
+about 2 MB of the 9 GB actually in use, so it now names a killed `go test` work
+dir as the other recurring holder, with the five readings that tell a live one
+from a dead one and why no single reading is enough, and it says that a failing
+run's own work dirs come back when it exits — a census taken before that blames
+bytes about to be released. Both warn, neither fails, and neither decides: what
+to stop on a shared box is the operator's call, because the biggest process on
+it belongs to somebody else's seat and nothing inside it says whose.
+
+**`posse dispatch --watch` no longer reads a repository's whole bead history
+into memory on every pass.**
+
+*Bug fix, nothing to configure. It reaches any home whose configured repo has
+accumulated commits to its bead store — which is every home, eventually.*
+
+The bead-loss census runs once per configured repo per pass, over `git log -p`
+of `.beads/issues.jsonl`, and it read that whole output into one buffer. The
+trap is that the output's size is the HISTORY's and not the store's: each
+commit's diff is the lines the last sync restamped, so the output grows with
+every commit forever while the file itself stays roughly flat. MEASURED over a
+41 MB store with 2,285 commits touching it: 767 MB of output, and a growing
+buffer doubles, so **2,386,620 kB of peak RSS** for the walk — with the pass
+peaking near 3 GB and freeing it again, once a pass. On a box also carrying
+seats, that transient is what tipped it into memory pressure.
+
+The census streams now, holding one line at a time: **6,476 kB** over the same
+history, the same findings, the same bytes read, about 7s slower because the
+scanner's work moved alongside git's instead of after it. Against a live store
+the shipped walk reads 66 MB of peak RSS where the old one took 2.33 GB.
+
+Two guards came with it, and both are about what the census is allowed to
+*claim*. A line too long to read leaves a PARTIAL census, so the walk now
+distinguishes git's own failure — no checkout, no history, a bad range, all of
+which mean "no census here" — from a read this process could not finish, which
+is shouted about instead of being reported as a count. And the budget is pinned
+at the PASS and not only at the walk: a pin whose subject is one census walk
+cannot see a retention anywhere else in the pass, and a mutant that had a pass
+hold its history for no reason took it to 551 MB with that walk's own pin still
+green. A pass as shipped reads 11 MB of heap.
+
+**`posse scorecard` reads each revision's change instead of each revision's
+content — 80.6s against 570.1s over a 2,286-revision bead history.**
+
+*Bug fix to a command you type by hand. The same counts come out, and three
+edges that used to answer a number now answer "unknown".*
+
+`closed-no-reopen` is computed by walking the git history of the bead store and
+counting closed→not-closed transitions per id, because bd's own snapshot
+carries no status history. That walk read one whole REVISION at a time —
+`git show <sha>:./issues.jsonl` for every sha, each blob read whole and then
+copied again as a string. On a 41 MB store over 2,286 revisions that is
+**94.2 GB read and re-parsed per `posse scorecard`**, and 219.2 GB allocated.
+
+It is one `git log -p` walk now with a running per-id status map, on the
+reasoning that only a line that CHANGED can carry a transition and a changed
+line is exactly a `-`/`+` pair in the diff. MEASURED over the same history:
+**80.6s against 570.1s, 11.4 MB of heap against 290.8 MB, 1.76 MB allocated
+against 219.2 GB — and the same seven reopens over the same seven ids.** That
+last column is the equivalence claim checked against a real history with real
+merges in it, rather than against a fixture built to agree.
+
+Three edges moved, all toward saying less: a history with fewer than two
+revisions still answers *unknown* rather than zero; a read that could not
+finish now answers unknown too, where the walk it replaced silently skipped
+the revision it could not fetch; and a commit that deletes the census outright
+empties the running map, where the old walk kept the previous revision's
+content. The scorecard renders an unknown as a ceiling (`N closed, reopens
+unknown → ≤N`) rather than as a clean zero, which is the whole contract here: a
+read that did not finish is not a measurement. Both guards are pinned now, each
+MEASURED surviving its own mutant first — the failure they prevent never looks
+like a failure, because a dropped guard prints a plausible number and nothing
+on the page says the read was short.
+
+**Which revisions that census reads is a decision now rather than an accident**
+(ADR 0105, accepted 2026-12-28). Keeping a merge's net change in view also
+turned git's history simplification off, so the streamed walk selects a
+revision set the per-revision walk never saw, and a bead reopened only on a
+side branch a merge discarded could score a reopen. The answer is that
+`closed-no-reopen` counts reopens in the history the repository kept, read
+along its main line: a delta walk keeps ONE running map, which models one line
+of trees, and over full history interleaved branches stop matching any tree the
+repository ever had. The argv change that implements the decision is filed
+separately. Every fixture behind the two guards above is linear on purpose
+— on a history with no merge the two revision sets are the same — so neither
+guard moves when it lands.
+
+**A scope label must be a label `posse freeze` would accept — both halves of
+that, not one.**
+
+*ADR 0102 D6a, amended, plus D6d. It changes which labels a filed bead copies
+forward and which repository names get a repo label. If every label in your
+store is a plain name token, nothing changes.*
+
+`posse freeze <label>` refuses a label on two counts: it is not a name token —
+the label becomes a path element — and something already routes it, because a
+routing label on a filed bead moves that bead to another lane. "A scope label
+is a label `posse freeze` would accept" had two implementations and they asked
+different halves of that: the one that copies labels forward from a source bead
+asked only whether something routes it, while the one that composes a repo
+label from a directory name asked both. MEASURED over a 4,816-bead store with
+59 distinct labels: six labels fail the token check, and five of those were live
+scope spellings — bd accepts a label holding a space, and `-l "code debt"` is
+how one gets filed.
+
+The harm lands where the filer is a PERSON. A scope label is rendered as a
+literal ` -l ` plus the label into the `bd create` lines a dispatched seat is
+told to type, so a bead carrying `code debt` taught its seat a command that
+files on the developer lane with a stray positional and no repo label at all —
+a misroute, and a bead outside the freeze's own one-hop sweep, arriving through
+the very text that teaches the rule against it. Both implementations read one
+predicate now, spelled once, and a label that is not a token is **dropped
+rather than quoted**: quoting would preserve a label no freeze can ever be
+armed on, which is no scope however the argv spells it. The verb still spells
+its two refusals itself, because an operator reading one needs to be told
+whether to pick another label or respell this one and a boolean cannot say
+which fired; a test keeps the predicate and the verb in agreement rather than
+hard-coding a verdict per row, so a third refusal added to the verb reds there.
+
+**And a repository whose directory name is no label token now gets a repo label
+instead of none** (D6d). That label is composed from the repository's directory
+name, and a name that was not a token used to answer with nothing at all — so
+beads about a repository named `my.repo` carried nothing a freeze could be
+armed on. The name is folded first: every maximal run of characters outside
+`[A-Za-z0-9_-]` becomes ONE `-` — one per run, not one per character — trimmed
+at both ends, and the routing rule then runs on the fold, so `my.repo` is
+`my-repo` and `code.` is `code-repo`. A name that is already a token is never
+folded, trailing dash and all, so no label spelling in an existing store moves.
+Two directory names can fold to one label, and a freeze on it then holds both:
+too much pause, never a leak.
+
+Two pins that were wrong about what they measured were corrected alongside.
+A label carrying a NEWLINE — the worst shape of the same class, since it renders
+a whole second command line into a rung a persona is told to type — is dropped
+by that same token check, and the test whose subject is what a scope read drops
+now asserts it directly instead of leaning on a neighbour that killed the
+mutant only as a side effect of comparing two patterns. And the census that
+requires every one of posse's own bead filers to carry a scope or repo label
+keyed on a composite literal, so a filer that declared its struct and then
+assigned the fields one at a time was graded by nothing while filing a bead
+with no label at all; it reads the identifier's POSITION now — the type's own
+declaration, a signature, or a literal's type, and anything else is itself the
+finding — which also catches `new(…)` and a slice whose elements elide their
+type, with no exemption table and nothing registered anywhere.
 
 **A dispatch pass that resumes into a session already up now says it is
 delivering a prompt and no launch environment.**
