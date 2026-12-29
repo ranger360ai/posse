@@ -42,11 +42,14 @@ package posse
 // NEITHER PIN TAKES A POSITION ON WHICH REVISIONS THE WALK SELECTS, and that
 // is deliberate. `--diff-merges=first-parent` turned git's history
 // simplification off, so the streamed walk selects a revision set the walk it
-// replaced never saw (ranger-base-i2vhy F1, handed to the architecture lane);
-// which answer is right is an open decision. Every fixture here is LINEAR —
-// no merges, no side branches — so both pins hold whichever way that goes,
-// and a later change to the walk's argv cannot be mistaken for a change to
-// these guards.
+// replaced never saw (ranger-base-i2vhy F1, handed to the architecture lane
+// and answered the same day by ADR 0105: the census reads the first-parent
+// chain, because one running map models one line of trees — implementation
+// ranger-base-3pove). Every fixture here is LINEAR — no merges, no side
+// branches — so both pins held through that decision and hold through its
+// implementation, which selects the same revisions on a history with no
+// merge in it. A change to the walk's argv cannot be mistaken for a change
+// to these guards, which is the point.
 
 import (
 	"fmt"

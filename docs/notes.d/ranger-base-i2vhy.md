@@ -99,15 +99,29 @@ is reached through `WarnLostBeads` with nothing to inject at, so there is no
 assertion actually needs proved — that this fixture's history is large enough
 that a pass holding it could not come in under the budget.
 
-## The decision this does not make
+## The decision this did not make
 
-`ranger-base-iqzqb` (architecture) has F1: `--diff-merges=first-parent` turned
-git's history simplification off, so ranger-base-pk9pd's streamed walk selects
-a revision set — 2,305 revisions against 2,290 at one ref — that the walk it
+F1 was not a pin, it was a question: `--diff-merges=first-parent` turned git's
+history simplification off, so ranger-base-pk9pd's streamed walk selects a
+revision set — 2,305 revisions against 2,290 at one ref — that the walk it
 replaced never saw, and a bead reopened only on a side branch a merge
-discarded now scores a reopen. Both answers are defensible; which one is right
-is not the code lane's call.
+discarded scored a reopen. Both answers looked defensible from here, so it
+went to the architecture lane as `ranger-base-iqzqb` rather than being
+answered in silence.
 
-Every fixture in `scorecardreopenguards_qa_test.go` is LINEAR for that reason
-— no merges, no side branches — so both guards hold whichever way that goes,
-and a later change to the walk's argv cannot be mistaken for a change to them.
+It came back the same day as **ADR 0105** (accepted 2026-12-28, commit
+48966d92), and the answer is **no** — `closed-no-reopen` counts reopens in the
+history the repository kept, read along its main line — with a reason better
+than the question had. A delta walk keeps ONE running map, which models one
+line of trees; over full history the branches interleave by date and the map
+stops matching any tree the repo ever had. The deciding fixture is "phantom":
+the shipped walk scores a reopen of a bead that was never closed on main at
+the moment it was counted. Implementation is `ranger-base-3pove`
+(`-l code`): `--first-parent` in the argv, `--diff-merges=first-parent` kept.
+
+Every fixture in `scorecardreopenguards_qa_test.go` is LINEAR for exactly this
+reason — no merges, no side branches — so both guards held through that
+decision and will hold through its implementation: on a history with no merge,
+`--first-parent` selects the same revisions. A later change to the walk's argv
+cannot be mistaken for a change to these guards, which is what the pins were
+for.
