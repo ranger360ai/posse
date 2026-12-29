@@ -1,10 +1,11 @@
 package treepins
 
 // QA pins for ranger-base-vqcsv — the suite's THIRD environmental red, the one
-// that reports itself as nothing.
+// that reports itself as nothing — and for ranger-base-y587i, its follow-up.
 //
-// Claim: every `go test` this Makefile QUEUES carries `-count=1`, and the
-// wrapper says what the box has left before the packages run.
+// Claim: every `go test` this Makefile QUEUES carries `-count=1`, a queued
+// suite line that does NOT spell it is given it by the queue, and the wrapper
+// says what the box has left before the packages run.
 //
 // MEASURED 2026-12-28/29 on the machine that runs every session's suite (linux
 // 7.2.15, 16 cores, 27.2 GiB, go1.27.3-X:nodwarf5). Two full suites at once
@@ -44,7 +45,7 @@ package treepins
 // tmpdir-check arms and the arm-tags door all carried it already — so the rule
 // below is the tree's own practice written down, not a new convention.
 //
-// TWO ARMS, one per way the guard is lost:
+// THREE ARMS, one per way the guard is lost:
 //
 //  1. a queued line loses the flag, or a new arm arrives without it. Arm 1
 //     derives the set from the SAME rule the queue uses (suite_lock_wanted in
@@ -54,9 +55,36 @@ package treepins
 //     thing on this box that reports a full box at the moment a reader is
 //     present; `make verify-test-times` runs the self-test that proves it, and
 //     a plain `go test ./...` never does. Arm 2 runs it from inside the suite.
+//  3. a suite line that is not in the Makefile at all. Arm 3 is
+//     ranger-base-y587i's, and it is the half arm 1 cannot see.
 //
 // suitedisk_qa_test.go's arm 1 already holds that `make test` routes through
 // the wrapper at all, so neither arm here repeats it.
+//
+// ─── WHAT ARM 1 CANNOT SEE (ranger-base-y587i) ───────────────────────────────
+//
+// The Makefile's six lines were never the population. The class is an ARGV, so
+// it is reached by `scripts/test-times.sh go test ./...` typed by hand, by
+// `make test-reuse`'s `scripts/gotest.sh ./...`, and by any target written
+// after this one — and arm 1, which reads the Makefile, goes green over every
+// one of them. So the queue supplies the flag itself: suite_lock_argv in
+// scripts/suite-lock.sh adds `-count=1` to an argv the queue would take a slot
+// for and that spelled no -count, and both wrappers apply it to their own argv
+// before anything reads it. One predicate, two consequences, as scQueued below
+// is one reading of that same predicate.
+//
+// WHICH IS DEFENCE IN DEPTH AND NOT A REPLACEMENT FOR ARM 1. The recipe is
+// what a reader reads, and `-count=1` spelled there is a claim somebody can
+// check against this file's table without running anything; a flag that only
+// ever appears at runtime is one nobody can audit. Both, therefore.
+//
+// AND NEITHER REACHES THE TWO CASES THE BEAD WAS FILED ON, which this file
+// says plainly rather than leaving to be rediscovered. A bare `go test ./...`
+// reaches no wrapper at all — AGENTS.md's suite bullet is the only thing that
+// reaches that reader, and it names the flag now. A worktree cut before vqcsv
+// landed runs its OWN copy of the Makefile and of these scripts, so nothing in
+// this tree reaches it either; what reached the seat that filed this was
+// somebody telling it.
 
 import (
 	"os"
@@ -201,6 +229,49 @@ func TestQATheWrapperStillSaysWhatTheBoxHasLeft(t *testing.T) {
 		"mem floor: names the symptom that reports itself as nothing",
 		"mem floor: sends the reader to the holders as well as to ps",
 		"mem floor: names the stopping as the operator call, not the script's",
+	} {
+		if !strings.Contains(got, "ok    "+want) {
+			t.Errorf("%s --self-test no longer proves %q — the arm is gone, failing, or renamed\n%s", suiteWrapper, want, got)
+		}
+	}
+}
+
+// Arm 3: the wrapper supplies the flag its caller omitted (ranger-base-y587i).
+// This is the half arm 1 cannot see — a suite line that is not in the Makefile
+// — and it is held by execution rather than by reading, because the library
+// can be perfect while the wrapper that was supposed to call it is not: the
+// rewrite is two lines at the top of a 2,000-line script and deleting them
+// leaves every other arm in this file, and every arm of the queue's own
+// self-test, green.
+//
+// THREE LABELS, because "adds the flag" on its own is satisfied by a wrapper
+// that bolts `-count=1` onto everything it is handed. The second row is a
+// `-run` filter, which is the argv the queue deliberately leaves alone — every
+// door in `make tree-check` is one of those, and a flag added there would put
+// the rule on runs it was never measured for. The third is a caller who
+// spelled the flag: a second `-count` appended behind theirs is the one go
+// reads, so a duplicating wrapper silently overrides what was asked for.
+//
+// scripts/suite-lock.sh's own --self-test holds the rule itself (its five
+// `argv:` arms, required by name in suitelock_qa_test.go) and
+// gotestreuse_qa_test.go holds the other wrapper's call site. This arm holds
+// THIS wrapper's, which is the one every `make test` line goes through.
+func TestQATheWrapperSuppliesTheCountItsCallerOmitted(t *testing.T) {
+	t.Parallel()
+	if _, err := os.Stat(suiteWrapper); err != nil {
+		t.Fatalf("%s is gone: %v", suiteWrapper, err)
+	}
+
+	out, err := exec.Command("bash", suiteWrapper, "--self-test").CombinedOutput()
+	if err != nil {
+		t.Fatalf("%s --self-test failed: %v\n%s", suiteWrapper, err, out)
+	}
+	got := string(out)
+
+	for _, want := range []string{
+		"the suite runs with the argv it was given plus -count=1, and nothing else",
+		"a filtered run is passed through unchanged",
+		"a -count the caller spelled is not duplicated",
 	} {
 		if !strings.Contains(got, "ok    "+want) {
 			t.Errorf("%s --self-test no longer proves %q — the arm is gone, failing, or renamed\n%s", suiteWrapper, want, got)

@@ -167,6 +167,18 @@ var suiteLockArms = []string{
 	// rewrites the squatter's stamp inside the poll the announce sleeps
 	// through, so the ordering is structural and not timed.
 	"bound: the give-up line names who holds the slot now, not who held it at the announce",
+	// ranger-base-y587i: being a full suite has a SECOND consequence now —
+	// `-count=1`, which ranger-base-vqcsv measured as the difference between
+	// 8,900 MB of cmd/go driver heap and 58 MB — and suite_lock_argv supplies
+	// it from the same predicate that hands out the slot, so that the two
+	// cannot drift. The arms are the library's; suitecount_qa_test.go holds
+	// that a wrapper applies it, and arm 1 there that the Makefile's own lines
+	// still carry it.
+	"argv: a queued suite with no -count gets -count=1, and nothing else moves",
+	"argv: the addition is said out loud, with the measurement",
+	"argv: a -count the caller spelled is left alone, in every spelling",
+	"argv: a run the queue would not take a slot for is not touched, and nothing is said",
+	"argv: the flag goes before the first -args, never after it",
 }
 
 // Arm 1: `make test` still runs the queue's self-test, and `make

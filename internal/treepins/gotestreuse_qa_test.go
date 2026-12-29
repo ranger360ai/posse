@@ -115,6 +115,19 @@ func TestQATheWrapperStillProvesItReusesTheBinary(t *testing.T) {
 	for _, want := range []string{
 		"reuse: unchanged package keeps one inode",
 		"reuse: no second binary was written",
+		// ranger-base-y587i. This wrapper queues on the same slots
+		// scripts/test-times.sh does, so it applies the queue's other
+		// consequence too: suite_lock_argv puts `-count=1` on an argv
+		// the queue would take a slot for and that spelled no -count
+		// (ranger-base-vqcsv measured 8,900 MB of cmd/go driver heap
+		// against 58 MB). TWO labels because the call site and the
+		// SPELLING are different failures: run() rewrites a leading
+		// `-count=1` to `-test.count=1` for the compiled binary, and a
+		// `-count` that reached the binary unrewritten is `flag
+		// provided but not defined` and exit 2 — a red `make
+		// test-reuse` that no reading of either script would predict.
+		"argv: a tree-shaped run is given -count=1 by the queue",
+		"argv: a tree-shaped run still passes with the flag the queue added",
 		"control: the plant runs when exec'd",
 		"poison: a planted file under the cached name is not exec'd",
 		"poison: the plant is replaced by the fresh build",

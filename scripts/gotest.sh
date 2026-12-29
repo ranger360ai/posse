@@ -125,6 +125,10 @@ else
 	printf 'gotest.sh: scripts/suite-lock.sh is missing — running unqueued (ranger-base-uvzjk)\n' >&2
 	suite_lock_acquire() { :; }
 	suite_lock_release() { :; }
+	# The same guard one function further (ranger-base-y587i): a missing
+	# library must leave an unqueued wrapper, never an unbound function in a
+	# script running under `set -u`.
+	suite_lock_argv() { SUITE_LOCK_ARGV=("$@"); }
 fi
 
 # THE DEFAULT CACHE IS OUTSIDE EVERY WALL GRANT (ranger-base-g66m3). This
@@ -555,6 +559,36 @@ self_test() {
 		fail "reuse: no second binary was written" "cache grew"
 	fi
 
+	# ARM 1c: a TREE-shaped argv gets `-count=1` from the queue's library, and
+	# the run still passes (ranger-base-y587i). Two claims in one 0.3s run,
+	# both of which a source-reading pin would sleep through:
+	#
+	#   the dispatch at the foot of this file still calls suite_lock_argv —
+	#   without it the library can be perfect and this wrapper still hands
+	#   cmd/go a line that stores and re-reads a testlog; and
+	#
+	#   the flag SURVIVES run()'s rewriter. A compiled test binary spells it
+	#   `-test.count=1`, and a bare `-count=1` reaching the binary is `flag
+	#   provided but not defined: -count` and exit 2 — so a correct insertion
+	#   that this script then mis-spells would turn `make test-reuse` red, and
+	#   it is the exit status below that says it did not.
+	#
+	# Unfiltered on purpose: a `-run` is what makes an argv not a suite, so an
+	# arm that carried one would measure the opposite rule. The package holds
+	# one passing test at this point in the rig and its binary is already
+	# cached by arm 1, so this adds a run and not a build.
+	local argvrc=0
+	out=$( cd "$pkg" && "$SELF" ./... 2>&1 ) || argvrc=$?
+	case $out in
+	*'added -count=1'*) say "argv: a tree-shaped run is given -count=1 by the queue" ;;
+	*) fail "argv: a tree-shaped run is given -count=1 by the queue" "the wrapper never said it added the flag: $out" ;;
+	esac
+	if [ "$argvrc" = 0 ]; then
+		say "argv: a tree-shaped run still passes with the flag the queue added"
+	else
+		fail "argv: a tree-shaped run still passes with the flag the queue added" "exit $argvrc: $out"
+	fi
+
 	# ARM 1b: a different FILE planted under the cached name is never
 	# exec'd (ranger-base-g66m3). The name is the hash of the fresh build;
 	# the file is whatever whoever can write the cache left there. Written
@@ -926,5 +960,24 @@ case ${1:-} in
 --self-test) shift; self_test "$@" ;;
 --prune)     shift; prune "$@" ;;
 -h|--help)   sed -n '2,20p' "$SELF"; exit 0 ;;
-*)           run "$@" ;;
+*)
+	# ONE RULE FOR BOTH WRAPPERS (ranger-base-y587i). Being a full suite has
+	# two consequences — a slot and `-count=1` — and suite_lock_wanted decides
+	# both, so this wrapper applies the second for the same reason it takes the
+	# first: `make test-reuse` is `scripts/gotest.sh ./...`, and a per-wrapper
+	# judgment about which of the two applies here is what drifts.
+	#
+	# IT IS ALREADY IMPLIED ON THIS PATH, and that is measured rather than
+	# assumed, because a reader who finds this line should know what it is
+	# worth: run() builds with `go test -c` and then execs the binary itself,
+	# and `go test -c -x` passes no -test.testlogfile at all (MEASURED
+	# 2026-12-28, go1.27.3, fresh GOCACHE) while a test binary's own
+	# -test.count defaults to 1. So nothing on this path was ever in vqcsv's
+	# memory class and this line changes no run that exists today. What it
+	# buys is that the day run() invokes the DRIVER over a package tree, the
+	# flag is already there.
+	suite_lock_argv "$@"
+	set -- ${SUITE_LOCK_ARGV[@]+"${SUITE_LOCK_ARGV[@]}"}
+	run "$@"
+	;;
 esac

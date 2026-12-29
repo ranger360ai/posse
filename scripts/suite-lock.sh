@@ -4,6 +4,9 @@
 #
 # Usage, sourced by a test wrapper:
 #     . "$(dirname "$0")/suite-lock.sh"
+#     suite_lock_argv "$@"; set -- ${SUITE_LOCK_ARGV[@]+"${SUITE_LOCK_ARGV[@]}"}
+#                                  # -count=1 onto a full suite that spelled
+#                                  # no -count at all (ranger-base-y587i)
 #     suite_lock_acquire "$@"      # blocks until a slot is free, or returns
 #     "$@"                         # at once when this argv is not a full suite
 #     suite_lock_release
@@ -330,6 +333,101 @@ suite_lock_wanted() {
 		esac
 	done
 	[ "$tree" = 1 ]
+}
+
+# suite_lock_argv <command...> — the argv a wrapper should actually run: the
+# caller's own, with `-count=1` added when this argv is a QUEUED suite that
+# spelled no -count at all. Sets SUITE_LOCK_ARGV, which the caller applies:
+#
+#     suite_lock_argv "$@"
+#     set -- ${SUITE_LOCK_ARGV[@]+"${SUITE_LOCK_ARGV[@]}"}
+#
+# NOTHING ELSE IS ADDED, DROPPED OR REORDERED, which is a promise two pins
+# hold: scripts/test-times.sh's arm H reads the argv its stub was handed, and
+# suitetimeout_qa_test.go reads `-timeout` off the Makefile RECIPE, so a
+# wrapper that moved or rewrote a flag would make that pin read one command
+# while another ran.
+#
+# ─── WHY IT IS HERE AND NOT IN THE RECIPE (ranger-base-y587i, from -vqcsv) ───
+#
+# vqcsv put `-count=1` on the six Makefile lines that queue, and
+# suitecount_qa_test.go's arm 1 keeps it there. What that cannot reach is a
+# suite line typed somewhere else: `scripts/test-times.sh go test ./...` by
+# hand, a new target written next month, `make test-reuse`'s
+# `scripts/gotest.sh ./...`. Being a full suite now has TWO consequences — a
+# slot, and this flag — and they answer to ONE predicate (suite_lock_wanted,
+# just above) so they cannot drift apart. A per-wrapper judgment about which
+# of them is in the class is the drift.
+#
+# THE COST OF NOT HAVING IT, measured by vqcsv on this box (linux 7.2.15, 16
+# cores, 27.2 GiB, go1.27.3) and restated here because this function is the
+# other place a reader meets it: without the flag cmd/go hands the test binary
+# `-test.testlogfile`, and internal/posse's testlog is 2,949,120,006 bytes,
+# 98.5% of it `stat` lines. The DRIVER then loads that to decide whether a
+# cached result can be reused — so a cached package pays in full — and held
+# 8,900 MB of anonymous heap against 58 MB with the flag, at 1031s against
+# 281s. Two such suites left this box with 208 MB available.
+#
+# WHICH SPELLING COUNTS AS "the caller spelled it". Any -count at all, and
+# that is measured rather than assumed. MEASURED 2026-12-28, this box, one
+# FRESH GOCACHE per row (the cache matters: a package whose result is already
+# cached is not exec'd at all, so `go test -x` prints no exec line for it and
+# a warm reading says 0 for every row):
+#
+#	go test ./cmd/testparallel                  -test.testlogfile passed
+#	go test ./cmd/testparallel -count=1         not passed
+#	go test ./cmd/testparallel -count 1         not passed
+#	go test ./cmd/testparallel -count=2         not passed
+#	go test -timeout 5m ./cmd/testparallel -count=1   not passed
+#	go test ./cmd/testparallel -args ignored    not passed
+#
+# So the testlog turns on the PRESENCE of -count and not on its value, and a
+# caller who spelled `-count=3` is hunting a flake rather than forgetting the
+# flag: their argv is left exactly as typed. The Makefile's own rule is
+# stricter (arm 1 wants the 1), and it is about wall time rather than memory.
+#
+# WHERE THE FLAG GOES. At the END, which the fifth row above measures as a
+# `go test` flag — `go help test` puts flags on both sides of the packages —
+# except that it goes BEFORE the first `-args`, because everything after that
+# word belongs to the test binary, which does not know `-count`:
+# `go test ./cmd/testparallel -count=1 -args -count=7` answers `flag provided
+# but not defined: -count` and exits 2 (MEASURED, same box and day). An
+# `-args` run writes no testlog anyway (row six), so that branch is there to
+# avoid BREAKING such a line rather than to fix one.
+#
+# WHAT IT CANNOT REACH, and no close should claim otherwise. A bare `go test
+# ./...` reaches no wrapper, so it reaches nothing here — AGENTS.md's suite
+# bullet is where that reader is, and the flag is named there now. Neither
+# does a worktree cut before this landed: `make test` there runs that tree's
+# own copy of this file. The in-flight seat that filed this bead is reached by
+# somebody telling it, and that is not a thing this repository can hold.
+suite_lock_argv() {
+	SUITE_LOCK_ARGV=("$@")
+	suite_lock_wanted "$@" || return 0
+
+	local a
+	for a in "$@"; do
+		case $a in
+		-count | --count | -test.count | -count=* | --count=* | -test.count=*)
+			return 0
+			;;
+		esac
+	done
+
+	local out=() inserted=0
+	for a in "$@"; do
+		if [ "$inserted" = 0 ]; then
+			case $a in
+			-args | --args) out+=(-count=1); inserted=1 ;;
+			esac
+		fi
+		out+=("$a")
+	done
+	[ "$inserted" = 1 ] || out+=(-count=1)
+	SUITE_LOCK_ARGV=("${out[@]}")
+
+	_suite_lock_say 'added -count=1: this argv is a full suite and spelled no -count, and a suite without one hands cmd/go a testlog to store and re-read — internal/posse'"'"'s is 2.95 GB and the driver held 8,900 MB of heap for it against 58 MB with the flag (ranger-base-vqcsv)'
+	return 0
 }
 
 # _suite_lock_gone <pid> — 0 when the kernel says there is NO process with
@@ -2203,6 +2301,91 @@ STRICT
 	rm -f "$tmp/hold32"
 	kill "$h32" 2>/dev/null
 	wait "$h32" 2>/dev/null
+
+	# ARMS 23-27: the argv a wrapper runs (ranger-base-y587i). suite_lock_argv
+	# is a pure function of one array, so these arms are this shell calling it
+	# and reading what it set — no forks, no holders, nothing to wait for. Its
+	# one line of output is redirected per call rather than into a subshell:
+	# a redirection on a function call keeps the array it sets, and a `( … )`
+	# would throw it away.
+	local argv_say="$tmp/argvsay" argv_got= argv_said= argv_row= argv_bad=
+
+	# The row this exists for: a full suite, no -count, so the flag is added
+	# at the end and the rest of the line is byte-identical. The string is
+	# compared whole, which is also the "nothing else is added, dropped or
+	# reordered" claim — a reader that only grepped for -count=1 would pass
+	# over a reordered -timeout.
+	suite_lock_argv go test -timeout 25m ./... 2>"$argv_say"
+	argv_got="${SUITE_LOCK_ARGV[*]}"
+	if [ "$argv_got" = 'go test -timeout 25m ./... -count=1' ]; then
+		ok 'argv: a queued suite with no -count gets -count=1, and nothing else moves'
+	else
+		bad 'argv: a queued suite with no -count gets -count=1, and nothing else moves' "got '$argv_got'"
+	fi
+
+	# ...and it SAYS so. A seat whose suite suddenly takes 281s where it took
+	# 1031s, or whose `make test` output is being read by somebody hunting a
+	# wall, has to be able to see that a flag it did not type is on the line.
+	argv_said=$(<"$argv_say")
+	case $argv_said in
+	*'added -count=1'*'2.95 GB'*) ok 'argv: the addition is said out loud, with the measurement' ;;
+	*) bad 'argv: the addition is said out loud, with the measurement' "said '${argv_said//$'\n'/|}'" ;;
+	esac
+
+	# A -count the CALLER spelled is left exactly as typed, in every spelling
+	# go accepts — including a value that is not 1, which is a flake hunt and
+	# not a forgotten flag (the header's table measures that any -count
+	# suppresses the testlog, so no value of it is the memory class). A
+	# second -count appended here would also be the one that wins, silently
+	# undoing what the caller asked for.
+	argv_bad=
+	for argv_row in \
+		'go test -count=1 -timeout 25m ./...' \
+		'go test -count 1 -timeout 25m ./...' \
+		'go test -count=3 -timeout 25m ./...' \
+		'go test -test.count=1 -timeout 25m ./...'; do
+		suite_lock_argv $argv_row 2>"$argv_say"
+		argv_got="${SUITE_LOCK_ARGV[*]}"
+		[ "$argv_got" = "$argv_row" ] || argv_bad="wanted '$argv_row', got '$argv_got'"
+	done
+	if [ -z "$argv_bad" ]; then
+		ok 'argv: a -count the caller spelled is left alone, in every spelling'
+	else
+		bad 'argv: a -count the caller spelled is left alone, in every spelling' "$argv_bad"
+	fi
+
+	# THE CONTROL for all of the above: a run the queue does not take a slot
+	# for is not a run this function touches either. One predicate decides
+	# both, so a `-run` filter and a single named package — the runs a person
+	# does while thinking, arms 4 and 5 — come back untouched.
+	argv_bad=
+	for argv_row in \
+		'go test -run TestFoo -timeout 25m ./...' \
+		'go test -timeout 25m ./internal/posse'; do
+		suite_lock_argv $argv_row 2>"$argv_say"
+		argv_got="${SUITE_LOCK_ARGV[*]}"
+		[ "$argv_got" = "$argv_row" ] || argv_bad="wanted '$argv_row', got '$argv_got'"
+		if [ -s "$argv_say" ]; then
+			argv_bad="$argv_bad; and it said something about a line it did not touch"
+		fi
+	done
+	if [ -z "$argv_bad" ]; then
+		ok 'argv: a run the queue would not take a slot for is not touched, and nothing is said'
+	else
+		bad 'argv: a run the queue would not take a slot for is not touched, and nothing is said' "$argv_bad"
+	fi
+
+	# -args hands everything after it to the test binary, which does not know
+	# `-count`: appended there the flag is `flag provided but not defined`
+	# and exit 2, so the one placement rule this function has is that it goes
+	# before the first one.
+	suite_lock_argv go test -timeout 25m ./... -args -v 2>"$argv_say"
+	argv_got="${SUITE_LOCK_ARGV[*]}"
+	if [ "$argv_got" = 'go test -timeout 25m ./... -count=1 -args -v' ]; then
+		ok 'argv: the flag goes before the first -args, never after it'
+	else
+		bad 'argv: the flag goes before the first -args, never after it' "got '$argv_got'"
+	fi
 
 	# So the EXIT trap can remove them.
 	chmod 644 "$cd/suite-slot.1.lock" "$cd/suite-slot.2.lock" 2>/dev/null

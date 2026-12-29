@@ -702,6 +702,16 @@ verify-wall-check:
 # preflight — `make test` remains the gate. Use this when a package is being
 # run over and over from a tight loop and the box is already assessment-bound.
 # docs/notes.d/ranger-base-nw9zg.md §5-6 has what it does and does not buy.
+#
+# THE `-count=1` THE SIX LINES ABOVE SPELL IS NOT TYPED HERE, and it is not
+# missing either: `./...` is a full suite by the queue's reading, so
+# suite_lock_argv supplies it and the wrapper says on one line that it did
+# (ranger-base-y587i). It is also the one entry point where the flag was never
+# load-bearing — this wrapper builds with `go test -c`, which passes no
+# -test.testlogfile at all, and execs the binary itself, where -test.count
+# defaults to 1 (MEASURED 2026-12-28, go1.27.3, fresh GOCACHE). Spelling it on
+# the recipe line would read as the memory fix it is not; arm 1 of
+# suitecount_qa_test.go reads `go test` lines and does not ask for it here.
 test-reuse:
 	scripts/gotest.sh ./...
 

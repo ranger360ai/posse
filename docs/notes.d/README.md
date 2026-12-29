@@ -9,6 +9,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 ## 2026-12
 
 - [ranger-base-z54g4](ranger-base-z54g4.md) — Witnesses for two render refusals' non-link arms (ranger-base-z54g4) — 2026-12-28
+- [ranger-base-y587i](ranger-base-y587i.md) — The queue supplies `-count=1` itself now, and what that still cannot reach (ranger-base-y587i) — 2026-12-28
 - [ranger-base-wfd25](ranger-base-wfd25.md) — A scope label is a label `posse freeze` would accept — both halves of that, not one (ranger-base-wfd25) — 2026-12-28
 - [ranger-base-w1fvh](ranger-base-w1fvh.md) — Two pins that were wrong about what they measure (ranger-base-w1fvh) — 2026-12-28
 - [ranger-base-vqcsv](ranger-base-vqcsv.md) — The suite's 8.5 GB was one process, and it was cmd/go (ranger-base-vqcsv) — 2026-12-28

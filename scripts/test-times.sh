@@ -117,6 +117,10 @@ else
   printf 'test-times: %s is missing — running unqueued (ranger-base-uvzjk)\n' "$SUITE_LOCK_SIBLING" >&2
   suite_lock_acquire() { :; }
   suite_lock_release() { :; }
+  # The same guard one function further: without this stub a missing library
+  # is an unbound function and a wrapper that will not run at all, which is
+  # the one thing the queue's header promises it never becomes.
+  suite_lock_argv() { SUITE_LOCK_ARGV=("$@"); }
 fi
 
 SLOW=${SLOW_PACKAGE_SECONDS:-300}
@@ -1258,21 +1262,58 @@ STUB
   run_arm clean.log 7 -timeout 25m
   [ "$rc" = 7 ] && ok 'exit status 7 passed through' || bad "exit status: got $rc, wanted 7"
 
-  # H: the command is run with the arguments it was given, untouched. This
-  # script must not add, drop or reorder a flag — the Makefile recipe is what
-  # suitetimeout_qa_test.go reads, so what runs has to be what that pin sees.
+  # H: the command is run with the arguments it was given, plus `-count=1` on a
+  # full suite that spelled no -count, and NOTHING ELSE — nothing dropped,
+  # nothing reordered, nothing added to a line that is not a suite. The
+  # Makefile recipe is what suitetimeout_qa_test.go reads, so what runs has to
+  # be the command that pin sees with one known word on the end of it.
+  #
+  # Until ranger-base-y587i this arm read "untouched", and the whole of this
+  # file's contract was that it added nothing at all. What changed that is
+  # measured and not stylistic: a suite without -count=1 hands cmd/go a 2.95 GB
+  # testlog to store and re-read, which cost 8,900 MB of driver heap and 1031s
+  # against 58 MB and 281s, and the recipe cannot reach a suite line typed
+  # anywhere but the recipe (scripts/suite-lock.sh's suite_lock_argv). So the
+  # claim narrowed from "adds nothing" to "adds this one flag, in this one
+  # place, and only to the argvs the queue would take a slot for" — three rows,
+  # because the first on its own is satisfied by a wrapper that bolts the flag
+  # onto everything.
+  #
   # `$(<file)` and a bash substitution, not `$(tr … < file)` (ranger-base-t07yx):
   # a `tr` that is signalled or cannot be exec'd made this arm report the argv
   # as REWRITTEN — measured, with a dying `tr` on PATH it printed
   # "FAIL argv was rewritten: " over an argv file that was perfectly correct.
   # $(<…) drops the trailing newline, so the wanted string loses its trailing
   # space too.
-  argv_seen=$(<"$tmp/argv")
-  argv_seen=${argv_seen//$'\n'/ }
-  if [ "$argv_seen" = "test -timeout 25m ./..." ]; then
-    ok 'the command is passed through unchanged'
+  argv_of() { local s; s=$(<"$tmp/argv"); printf '%s' "${s//$'\n'/ }"; }
+  argv_seen=$(argv_of)
+  if [ "$argv_seen" = "test -timeout 25m ./... -count=1" ]; then
+    ok 'the suite runs with the argv it was given plus -count=1, and nothing else'
   else
     bad "argv was rewritten: $argv_seen"
+  fi
+
+  # H2: the CONTROL. A `-run` filter is not a suite, takes no slot, and must
+  # reach `go test` exactly as typed — a flag added to one of those would put
+  # `-count=1` on every door in `make tree-check`, each of which is a run a
+  # person does while thinking.
+  run_arm clean.log 0 -timeout 25m -run TestFoo
+  argv_seen=$(argv_of)
+  if [ "$argv_seen" = "test -timeout 25m -run TestFoo ./..." ]; then
+    ok 'a filtered run is passed through unchanged'
+  else
+    bad "a filtered run was rewritten: $argv_seen"
+  fi
+
+  # H3: and a caller who spelled the flag gets their own line back, once. A
+  # second -count appended behind the first is the one go reads, so a
+  # duplicating wrapper silently decides what the caller asked.
+  run_arm clean.log 0 -timeout 25m -count=1
+  argv_seen=$(argv_of)
+  if [ "$argv_seen" = "test -timeout 25m -count=1 ./..." ]; then
+    ok 'a -count the caller spelled is not duplicated'
+  else
+    bad "a spelled -count was rewritten: $argv_seen"
   fi
 
 
@@ -1956,6 +1997,24 @@ case ${1:-} in
   --self-test) self_test; exit $? ;;
   '') warn 'usage: scripts/test-times.sh <go test command...>'; exit 2 ;;
 esac
+
+# THE ARGV THIS RUN WILL USE (ranger-base-y587i), decided before anything reads
+# it: a full suite that spelled no -count gets `-count=1`, and every other argv
+# comes back byte-identical. It is FIRST so that one command is what the budget
+# is computed from, what the queue stamps, what the signal forensics quote and
+# what actually runs — a rewrite after any of those would leave a reader
+# comparing a line to a run that was not it.
+#
+# WHY A WRAPPER ADDS A FLAG AT ALL, when arm H of the self-test below spent
+# months holding that it must not: the memory class vqcsv measured is a
+# property of the ARGV and not of the recipe, so the Makefile's six lines were
+# never the whole population — a suite line typed by hand, or a target written
+# next month, reaches this script with the flag missing and nothing downstream
+# notices. scripts/suite-lock.sh's suite_lock_argv has the measurements and the
+# placement rule; what is promised here is that `-count=1` is the ONLY thing
+# that is ever added, which is what arm H now reads.
+suite_lock_argv "$@"
+set -- ${SUITE_LOCK_ARGV[@]+"${SUITE_LOCK_ARGV[@]}"}
 
 budget=$(budget_of "$@") && explicit=1 || { budget=600; explicit=0; }
 

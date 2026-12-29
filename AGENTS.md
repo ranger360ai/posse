@@ -525,6 +525,27 @@ stall that day, and every one of them a typing habit.
   often type the bare form strip the gates dir out of `PATH` first. It is a
   rule you keep, and the only one of these whose cost lands entirely on
   other people.
+  **A bare `go test ./...` is also the one suite nobody puts `-count=1` on for
+  you.** The wrappers do it themselves now (ranger-base-y587i):
+  `suite_lock_argv` in `scripts/suite-lock.sh` adds the flag to any argv the
+  queue would take a slot for and that spelled no `-count` at all, and says on
+  one line that it did — so a hand-typed `scripts/test-times.sh go test ./...`
+  and `scripts/gotest.sh ./...` run with it however they were typed, and `make
+  test`'s own lines spell it themselves. A `go test` that reaches no wrapper
+  reaches none of that, so **type it: `go test -count=1 -timeout 25m ./...`**.
+  Without the flag cmd/go passes the test binary a `-test.testlogfile`, and
+  internal/posse's testlog is 2,949,120,006 bytes, 98.5% of it `stat` lines;
+  the `go test` DRIVER loads that to decide whether a cached result still
+  holds, so a CACHED package pays in full and the fast path is the expensive
+  one. One suite's driver held 8,900 MB of anonymous heap against 58 MB with
+  the flag, at 1031s against 281s, and two of them left this 27.2 GiB box with
+  208 MB available while the runtime reaped a background process three times
+  in one day (MEASURED 2026-12-28/29, ranger-base-vqcsv). A reaped process
+  leaves no red and names no test, so this is the one entry here whose cost
+  lands on another seat and not only on its wall — the seat it landed on was
+  working a worktree cut before that fix, where neither the Makefile nor these
+  wrappers carried the flag yet, and nothing in a tree can reach a tree that
+  old.
   **And since ranger-base-qp1hm a bare `go test ./...` is no longer even the
   whole suite.** internal/posse's tests are three binaries now, split by
   build tag because half its wall was a serial stream no `-parallel` value
