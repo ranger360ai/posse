@@ -71,6 +71,8 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"syscall"
 )
 
@@ -1082,13 +1084,13 @@ func gatesPathSplit(ownBinDir string) (outside, foreign []string) {
 func gatesSplitPath(path, ownBinDir string) (outside, foreign []string) {
 	ownReal := ""
 	if ownBinDir != "" {
-		ownReal = resolveLinks(ownBinDir)
+		ownReal = gatesPathResolve(ownBinDir)
 	}
 	for _, p := range filepath.SplitList(path) {
 		if p == "" || p == ownBinDir {
 			continue
 		}
-		real := resolveLinks(p)
+		real := gatesPathResolve(p)
 		if ownReal != "" && real == ownReal {
 			continue
 		}
@@ -1100,6 +1102,122 @@ func gatesSplitPath(path, ownBinDir string) (outside, foreign []string) {
 	}
 	return outside, foreign
 }
+
+// gatesPathResolve is resolveLinks over a $PATH element, with the answer kept
+// ACROSS calls and re-validated on each one by a single os.Lstat of the
+// element itself (ranger-base-aji0d).
+//
+// WHY IT IS HERE. The walk above resolves each element once per CALL, which
+// is already the minimum a single call can do — and it is called once per
+// child process posse spawns (protocolEnv puts the gates-free PATH on every
+// bounded child) and once per shim resolution (resolveOutside). MEASURED
+// 2026-12-28, crew box (linux 7.2.15, 16 cores, go1.27.3-X:nodwarf5): a CPU
+// profile of internal/posse arm 1 charged PathOutsideGates 23.56s of 197.94s
+// of samples — 11.9% of the arm, 56% of it under protocolEnv and 41% under
+// resolveOutside — with filepath.EvalSymlinks underneath it. This box's PATH
+// is 17 elements, nine of them symlinked and one eleven components deep (the
+// mise install trees under $HOME, whose leading components were the largest
+// single key in ranger-base-sspjk's post-fix path histogram at 962,624
+// stats). Resolving all of them costs 157.971µs; the 17 Lstats that validate
+// them cost 21.594µs; a map lookup costs 0.126µs (MEASURED, same box, 2000
+// iterations each with the dentry cache warm).
+//
+// WHY IT VALIDATES RATHER THAN TRUSTS. A cache keyed on the element path
+// alone would be stale the moment a link under that element is re-pointed
+// while the PATH string stays the same, and nothing in a cache keyed that
+// way can tell. In PRODUCTION nothing does that — posse's only two symlink
+// writes are a cage launcher and a skills link, neither of which is on this
+// process's PATH — but that is an argument about today's call graph, and the
+// hazard it would leave behind is a test written next month getting a stale
+// answer with no way to see why. One Lstat answers it instead, and answers it
+// for the whole chain and not just the last component: Lstat resolves every
+// ancestor, so an ancestor re-pointed anywhere above `p` lands on a different
+// inode (or on nothing, and errors), and os.SameFile reads that. ModTime,
+// Size and Mode are read beside it so that an inode RE-USED by a re-created
+// symlink is a miss too: MEASURED 2026-12-28 over 500 remove-and-recreate
+// cycles on this box's tmpfs /tmp and btrfs /var/tmp, zero inodes were
+// reused and the five-field stamp collided zero times.
+//
+// THE ONE RESIDUAL, named rather than guarded: a chain re-pointed to a
+// DIFFERENT path that reaches the SAME inode with the same mtime, size and
+// mode — a second name for one directory, swapped inside one mtime tick.
+// EvalSymlinks would return a different string for it; this returns the
+// cached one. Nothing on this box can produce it (ns mtimes, and a swap costs
+// microseconds), and the decision it feeds is isGatesPath, which asks whether
+// the resolution has a 'gates' element — a property two names for one
+// directory share unless the names themselves differ in it, which the literal
+// half of gatesSplitPath catches on the spelling anyway.
+func gatesPathResolve(p string) string {
+	gatesPathAsked.Add(1)
+	fi, err := os.Lstat(p)
+	if err != nil {
+		// Not cached: a path that is not there resolves to its own name
+		// (resolveLinks), and the next call has to ask the filesystem again
+		// because the thing that would make the answer change is the element
+		// coming into existence.
+		gatesPathWalked.Add(1)
+		return resolveLinks(p)
+	}
+	gatesPathMu.RLock()
+	e, ok := gatesPathCache[p]
+	gatesPathMu.RUnlock()
+	if ok && gatesPathSameStat(e.info, fi) {
+		return e.real
+	}
+	gatesPathWalked.Add(1)
+	real := resolveLinks(p)
+	gatesPathMu.Lock()
+	// Keys are PATH elements, so a long-lived process sees a handful of them
+	// — but this package's own tests put thousands of temp directories on
+	// PATH over one binary, and a cache that grows without bound is the
+	// memory the suite was just taught not to spend (ranger-base-vqcsv).
+	// Dropped whole rather than evicted one at a time: the live PATH is
+	// re-walked once after a clear, which is what a cold call costs anyway.
+	if len(gatesPathCache) >= gatesPathCacheMax {
+		clear(gatesPathCache)
+	}
+	gatesPathCache[p] = gatesPathEntry{info: fi, real: real}
+	gatesPathMu.Unlock()
+	return real
+}
+
+// gatesPathSameStat is "the same element, unchanged": os.SameFile for the
+// identity (dev+ino, portably — no syscall.Stat_t and so no per-GOOS arm),
+// and the three fields beside it that move when a symlink is re-created at a
+// re-used inode. A symlink's Size is the length of its target, so a re-point
+// to a target of another length is a miss on Size alone.
+func gatesPathSameStat(a, b os.FileInfo) bool {
+	return os.SameFile(a, b) &&
+		a.ModTime().Equal(b.ModTime()) &&
+		a.Size() == b.Size() &&
+		a.Mode() == b.Mode()
+}
+
+type gatesPathEntry struct {
+	info os.FileInfo
+	real string
+}
+
+// gatesPathAsked and gatesPathWalked are the two counters
+// gatespathresolve_qa_test.go reads: every element gatesSplitPath asked
+// about, and the subset of those that cost a filepath.EvalSymlinks walk. The
+// property worth pinning is a ratio and not a wall — that the second stops
+// growing with the first over an unchanged PATH — so it is counted rather
+// than timed. Two atomic adds on a path that is about to fork a process.
+var (
+	gatesPathAsked  atomic.Int64
+	gatesPathWalked atomic.Int64
+
+	gatesPathMu    sync.RWMutex
+	gatesPathCache = map[string]gatesPathEntry{}
+)
+
+// gatesPathCacheMax bounds gatesPathCache. 4096 is far past any real PATH
+// (this box's is 17) and far short of the tens of thousands of temp elements
+// one test binary plants; it is a ceiling, not a measured working set. A var
+// so gatespathresolve_qa_test.go can lower it and watch the clear happen —
+// there is no configuration for it.
+var gatesPathCacheMax = 4096
 
 // isGatesPath is how posse spells "ours" in a path: a 'gates' path ELEMENT,
 // so /opt/gateskeeper/bin is not ours. The gate shell's PRE guard and
