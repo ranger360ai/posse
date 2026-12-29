@@ -100,21 +100,27 @@ func TestTheTempHomeIsOnePerTestTree(t *testing.T) {
 	}
 
 	t.Logf("this binary's temp HOME: %s", home)
-	started := time.Now()
 	exe, err := os.Executable()
 	if err != nil {
 		t.Fatal(err)
 	}
+	// THE CHILD'S TMPDIR IS A ROOT THIS TEST OWNS, and that is what makes the
+	// last arm below a measurement of its own subject (ranger-base-y1ole).
+	// os.MkdirTemp("", …) resolves $TMPDIR at the call, so a child that cuts
+	// its own temp HOME cuts it HERE, where nothing else on the box writes.
+	childTmp := t.TempDir()
 	child := exec.Command(exe, "-test.run=^TestTempHomeChild$", "-test.v")
 	// RHQ_FAKE_HERDR taken out, or TestMain answers as the fake substrate and
 	// the child never runs the test (reexecenv_qa_test.go is the census).
+	// TMPDIR too, so the value appended below is the only one in the environ
+	// rather than relying on os/exec's last-wins dedup.
 	var env []string
 	for _, kv := range os.Environ() {
-		if !strings.HasPrefix(kv, "RHQ_FAKE_HERDR=") {
+		if !strings.HasPrefix(kv, "RHQ_FAKE_HERDR=") && !strings.HasPrefix(kv, "TMPDIR=") {
 			env = append(env, kv)
 		}
 	}
-	child.Env = append(env, "RHQ_QA_TESTHOME_CHILD=1")
+	child.Env = append(env, "RHQ_QA_TESTHOME_CHILD=1", "TMPDIR="+childTmp)
 	out, err := child.CombinedOutput()
 	if err != nil {
 		t.Fatalf("child: %v\n%s", err, out)
@@ -146,15 +152,40 @@ func TestTheTempHomeIsOnePerTestTree(t *testing.T) {
 		}
 		t.Errorf("the child read the codex credential as %q, want %q — the creator plants it and an adopting child does not, so this is the whole of what makes that safe", got, want)
 	}
-	// And it created nothing of its own beside ours.
-	siblings, _ := filepath.Glob(filepath.Join(filepath.Dir(home), "posse-testhome-*"))
-	for _, s := range siblings {
-		if s == home {
-			continue
-		}
-		if fi, serr := os.Stat(s); serr == nil && fi.ModTime().After(started) {
-			t.Errorf("%s appeared during this test — something still cuts a second temp HOME", s)
-		}
+	// And it created nothing of its own beside ours — read inside the root
+	// handed to the child above, which is the whole of what makes this arm
+	// honest.
+	//
+	// WHY NOT A GLOB OF os.TempDir() (ranger-base-y1ole). It was one until
+	// 2026-12-28: `filepath.Glob(filepath.Dir(home) + "/posse-testhome-*")`,
+	// every hit younger than a `started` taken before the spawn. filepath.Dir
+	// of this binary's own temp HOME is /tmp, which every seat on this box
+	// shares, and EVERY posse test binary anywhere on it cuts a
+	// posse-testhome-* there in TestMain — so the arm did not measure "the
+	// child cut a second home", it measured "some seat's suite started during
+	// my ~10ms window", and two suites at once is what POSSE_SUITE_SLOTS=2
+	// designs for. MEASURED 2026-12-28 on the crew box (linux 7.2.15, 16
+	// cores, go1.27.3): arm 2 FAILED at 92.656s naming
+	// /tmp/posse-testhome-2631753134, a dir cut by the seat holding the other
+	// suite slot; the same test passed 3/3 in isolation on the same tree, arm
+	// 3 never ran, and the defect the red named did not exist. A dir under
+	// childTmp can only have been made by the process this test started, so
+	// there is no mtime window to pick and no sibling of anyone else's to
+	// mistake for a defect.
+	//
+	// The two arms divide the subject and neither is redundant: the CHILDHOME
+	// arm above reds on a child that cuts a home at all, tidy or not, and this
+	// one on a home that SURVIVES its maker — the 417, a child its parent
+	// kills before TestMain's removal is reached. MEASURED 2026-12-28 under
+	// the two mutants in docs/notes.d/ranger-base-y1ole.md: a child that stops
+	// adopting but exits normally removes its own dir and reds the first arm
+	// alone; neuter removeTestHome too and both red.
+	strays, gerr := filepath.Glob(filepath.Join(childTmp, "posse-testhome-*"))
+	if gerr != nil {
+		t.Fatalf("globbing the child's temp root %s: %v", childTmp, gerr)
+	}
+	for _, s := range strays {
+		t.Errorf("%s appeared under the child's own temp root — the child still cuts a second temp HOME, and a parent that kills it leaves that dir behind", s)
 	}
 }
 
