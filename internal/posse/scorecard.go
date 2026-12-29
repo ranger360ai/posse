@@ -309,14 +309,42 @@ func addScore(a, b Score) Score {
 // the content walk's `git show` failed and it silently kept the previous
 // revision's map, where this empties it, which is what the file says.
 //
-// Ordering is `--reverse` over git's own output, as it was. For a linear
-// history that is parent before child and the delta chain reconstructs every
-// revision exactly; a branchy one was already approximate here, because the
-// content walk chained whatever two shas git printed next to each other as
-// though they were parent and child. `--diff-merges=first-parent` is what
-// keeps a merge's net change in the walk at all (rangerhq-boco), and the
-// running map having already applied the side branch's own commits is what
-// keeps it from counting that change a second time.
+// THE WALK IS A LINE, AND THAT IS WHAT THE ARGV'S TWO FLAGS BUY (ADR 0105).
+// `--diff-merges=first-parent` is what keeps a merge's net change in the walk
+// at all (rangerhq-boco); `--first-parent` is what keeps the walk to the
+// ref's own chain. Ordering is then `--reverse` over git's own output, as it
+// always was, and every listed revision's diff is taken against the revision
+// listed before it — or against a commit TREESAME to it on this path, which
+// changes nothing here — so the delta chain reconstructs every listed
+// revision exactly and the running map equals the census at every step. One
+// running id→status map is a model of ONE chain of trees: fed two branches
+// interleaved by commit date, as this argv did before ADR 0105, it stops
+// being any tree the repo ever had, because each side commit's diff lands on
+// top of the other branch's state and the merge's first-parent diff does not
+// undo it. MEASURED: that scored a reopen on a branch a `merge -s ours`
+// discarded, and a reopen of a bead whose only close was on such a branch —
+// no reopen anywhere in the kept history. The meaning that follows:
+// closed-no-reopen counts reopens in the history the repository KEPT, read
+// along its main line, so a reopen on a merged-in branch counts once at the
+// merge and a reopen on a discarded one does not count. The pin is
+// TestQAReopenCensusReadsTheFirstParentChain
+// (scorecardfirstparent_qa_test.go); ADR 0105's Consequences has the one
+// accepted residual, a transition that nets out inside a merged-in segment.
+//
+// It costs no live count. MEASURED 2026-12-28 on the crew box, this walk over
+// this instance's own store of record: 2,293 revisions on the first-parent
+// chain against 2,308 on the wider set, and the SAME 7 reopens over the same
+// 7 ids either way. The store has one merge touching the census — a join of a
+// second host's pre-cutover history, first parent the host's own chain — and
+// no other store on the box has any, so that agreement is the shape of
+// today's history and not a property of the change. ADR 0105 has the same
+// reading one commit earlier, taken with a replica rather than this code.
+//
+// The beadloss walks (removedBeads, readdsID, sameRemoval) keep the wider
+// revision set on purpose, and ADR 0105 D2 is why: they hold no running
+// state, so each `-` line is a real removal against that commit's own first
+// parent whatever order git lists it in, and their extra reach is in the
+// direction a loss alarm wants.
 func ReopensFromGit(dir string) map[string]int {
 	out := map[string]int{}
 	prev := map[string]string{}
@@ -378,7 +406,7 @@ func ReopensFromGit(dir string) map[string]int {
 			minus[rec.ID] = true
 		}
 		return true
-	}, "log", "--format=%x00%H", "--reverse", "-p",
+	}, "log", "--format=%x00%H", "--reverse", "-p", "--first-parent",
 		"--diff-merges=first-parent", "--no-renames", "--", beadsJSONL)
 	if run != nil {
 		return nil // not a checkout, or git has never seen this jsonl
