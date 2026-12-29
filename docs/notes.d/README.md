@@ -833,6 +833,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 - [notes-testing](notes-testing.md) — Testing — 2026-08-29
 - [rangerhq-pwpx](rangerhq-pwpx.md) — The four credential-failure classes, and the two surfaces that name them (rangerhq-pwpx) — 2026-08-28
 - [ranger-base-vczf](ranger-base-vczf.md) — The worktree beads redirect: bd does not read it, and the cage does (ranger-base-vczf) — 2026-08-28
+- [ranger-base-ulp2a](ranger-base-ulp2a.md) — ranger-base-ulp2a — the probe table's WANTS, graded with no kernel — 2026-08-28
 - [ranger-base-t8tq](ranger-base-t8tq.md) — The pass stopped ending, and three things denominated in it broke (ranger-base-t8tq) — 2026-08-28
 - [ranger-base-rstk](ranger-base-rstk.md) — Two tests that were really measuring the box (ranger-base-rstk) — 2026-08-28
 - [ranger-base-qkd0](ranger-base-qkd0.md) — `--out` is truncated, so it is checked first (ranger-base-qkd0) — 2026-08-28

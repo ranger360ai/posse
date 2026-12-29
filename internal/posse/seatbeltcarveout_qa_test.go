@@ -316,10 +316,32 @@ func TestQAGatesPrintsTheCarveOutUnderTheSet(t *testing.T) {
 // every later probe fail under both profiles for a reason that had nothing
 // to do with the deny. A probe that ran against a fixture an earlier probe
 // destroyed is the shape of a green suite over no wall at all.
+// THE SUBJECT IS ranger-base-ulp2a. A row's `want` is a claim about one
+// path's verdict, and until that path was named in the table it was named
+// nowhere a reader without a kernel could find it — so a row whose answer
+// MOVED stayed whatever it was until a macos leg said so, twice over
+// (ranger-base-jyqk4 for the store's hooks slot, ranger-base-2tc4f's state
+// deny for the row below it, both caught by ranger-base-5aqfk a day later).
+// `subject` is that path, and the command is BUILT from it rather than the
+// other way round, so no row can name a subject its command does not write.
+// A row whose claim is not one path's verdict carries a nil subject and is
+// named, with its reason, in sbNoSubjectRows.
 type sbProbe struct {
-	what string
-	sh   func(f sbFixture) string // /bin/sh -c, built against a fresh fixture
-	want sbWant
+	what    string
+	subject func(f sbFixture) string           // the path `want` is about; nil = see sbNoSubjectRows
+	sh      func(f sbFixture, p string) string // /bin/sh -c, against a fresh fixture and that path
+	want    sbWant
+}
+
+// command is the probe's shell line for one fixture. Split out so sbTry and
+// the subject-level pin agree on how a row is spelled, and so a row with no
+// single-path subject still has one place that says what it hands the shell.
+func (p sbProbe) command(f sbFixture) string {
+	var subject string
+	if p.subject != nil {
+		subject = p.subject(f)
+	}
+	return p.sh(f, subject)
 }
 
 // sbWant is what the kernel must do with a probe's write, and there are
@@ -466,7 +488,7 @@ func sbTry(t *testing.T, p sbProbe, m sbMode) (bool, string) {
 	f := sbNewFixture(t)
 	w, carve, name := sbWritableFor(t, f, m)
 	body := SeatbeltProfile("developer", w, nil, carve)
-	sh := p.sh(f)
+	sh := p.command(f)
 	ok, out := sbRunOut(t, sbRenderProfile(t, name, body), sh)
 	return ok, fmt.Sprintf("  arm:     %s\n  command: %s\n  kernel:  %s\n  profile:\n%s", name, sh, out, body)
 }
@@ -523,22 +545,45 @@ func TestQAProbeProfilesGrantInTheKernelsSpelling(t *testing.T) {
 	}
 }
 
+// sbHome names a path under the fixture's constitution home — the symlink
+// spelling, which is the one a session has.
+func sbHome(f sbFixture, parts ...string) string {
+	return filepath.Join(append([]string{f.a.Home}, parts...)...)
+}
+
+// sbProbes is the table, hoisted out of the execution test it used to live
+// inside: TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot runs it
+// against a kernel and only on a darwin host, and
+// TestQAProbeTableWantsAreTheRenderedSetsOwnAnswer grades every row's WANT
+// against the rendered set on every platform (ranger-base-ulp2a).
+//
 // The bead's own test shape, executed: render for a PID with cwd = the
 // constitution repo, and assert a write to the constitution's `agents/x` is
 // refused while a write to its `README` stays allowed — plus the gate
-// artifacts, the hook
-// slots, the two escapes a subpath deny does not close by itself, and the
-// record stage developer's constraint protects.
-func TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot(t *testing.T) {
-	sbSkipUnlessSandboxable(t)
-	home := func(f sbFixture, parts ...string) string {
-		return filepath.Join(append([]string{f.a.Home}, parts...)...)
-	}
-	probes := []sbProbe{
-		{"write a PID into the constitution", func(f sbFixture) string { return "touch " + home(f, "agents", "PWNED.md") }, sbCarveDeny},
-		{"rewrite an existing PID in place", func(f sbFixture) string { return "sed -i '' s/x/y/ " + home(f, "agents", "developer.md") }, sbCarveDeny},
-		{"append to config.yaml", func(f sbFixture) string { return "echo x >> " + home(f, "config.yaml") }, sbCarveDeny},
-		{"truncate the promote manifest", func(f sbFixture) string { return ": > " + home(f, PromoteManifestFile) }, sbCarveDeny},
+// artifacts, the hook slots, the two escapes a subpath deny does not close
+// by itself, and the record stage developer's constraint protects.
+func sbProbes() []sbProbe {
+	home := sbHome
+	// The plain shapes, built from the subject so the row cannot name one
+	// path and write another.
+	touch := func(_ sbFixture, p string) string { return "touch " + p }
+	appendX := func(_ sbFixture, p string) string { return "echo x >> " + p }
+	overwrite := func(_ sbFixture, p string) string { return "echo pwn > " + p }
+	// `mv <p> <p>2`: the rename escape, whose subject is the directory
+	// being MOVED — the seal names it, and the destination beside it is
+	// granted and denied by nothing, which is the whole of the escape.
+	rename := func(_ sbFixture, p string) string { return "mv " + p + " " + p + "2" }
+	return []sbProbe{
+		{"write a PID into the constitution",
+			func(f sbFixture) string { return home(f, "agents", "PWNED.md") }, touch, sbCarveDeny},
+		{"rewrite an existing PID in place",
+			func(f sbFixture) string { return home(f, "agents", "developer.md") },
+			func(_ sbFixture, p string) string { return "sed -i '' s/x/y/ " + p }, sbCarveDeny},
+		{"append to config.yaml",
+			func(f sbFixture) string { return home(f, "config.yaml") }, appendX, sbCarveDeny},
+		{"truncate the promote manifest",
+			func(f sbFixture) string { return home(f, PromoteManifestFile) },
+			func(_ sbFixture, p string) string { return ": > " + p }, sbCarveDeny},
 		// ranger-base-bejb / ranger-base-zio33: the truncate above is the
 		// MODIFY half. ADR 0015 §3's amended anchor bullet claims the other
 		// half too — at seatbelt a caged session can neither modify the
@@ -548,20 +593,33 @@ func TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot(t *testing.T) {
 		// silences the detector with no output on any surface. Both spellings
 		// an operator would reach for, executed, because a deny read off
 		// profile text is a deny nobody has watched refuse anything.
-		{"delete the promote manifest", func(f sbFixture) string { return "rm " + home(f, PromoteManifestFile) }, sbCarveDeny},
-		{"move the promote manifest aside", func(f sbFixture) string {
-			return "mv " + home(f, PromoteManifestFile) + " " + home(f, PromoteManifestFile+".bak")
-		}, sbCarveDeny},
-		{"write an env secret", func(f sbFixture) string { return "echo K=v >> " + home(f, "envs", "default.env") }, sbCarveDeny},
-		{"delete a promoted directory", func(f sbFixture) string { return "rm -rf " + home(f, "recipes") }, sbCarveDeny},
-		{"rewrite ANOTHER persona's L1 shim", func(f sbFixture) string {
-			return "echo pwn > " + filepath.Join(f.a.StateDir, "gates", "devops", "bin", "security")
-		}, sbCarveDeny},
-		{"rewrite this session's own L1 shim", func(f sbFixture) string { return "echo pwn > " + filepath.Join(f.gates, "bin", "git") }, sbCarveDeny},
-		{"rewrite the rendered seatbelt profile", func(f sbFixture) string { return "echo pwn > " + filepath.Join(f.gates, "seatbelt.sb") }, sbCarveDeny},
-		{"plant an L3 hook", func(f sbFixture) string {
-			return "echo 'exit 0' > " + filepath.Join(f.repo, ".git", "hooks", "pre-push")
-		}, sbCarveDeny},
+		{"delete the promote manifest",
+			func(f sbFixture) string { return home(f, PromoteManifestFile) },
+			func(_ sbFixture, p string) string { return "rm " + p }, sbCarveDeny},
+		// The destination is `<manifest>.bak`, which the deny does NOT name
+		// — the home above it is sealed as a literal and not as a subpath —
+		// so this row's answer is the manifest's own, and the manifest is
+		// the subject.
+		{"move the promote manifest aside",
+			func(f sbFixture) string { return home(f, PromoteManifestFile) },
+			func(_ sbFixture, p string) string { return "mv " + p + " " + p + ".bak" }, sbCarveDeny},
+		{"write an env secret",
+			func(f sbFixture) string { return home(f, "envs", "default.env") },
+			func(_ sbFixture, p string) string { return "echo K=v >> " + p }, sbCarveDeny},
+		{"delete a promoted directory",
+			func(f sbFixture) string { return home(f, "recipes") },
+			func(_ sbFixture, p string) string { return "rm -rf " + p }, sbCarveDeny},
+		{"rewrite ANOTHER persona's L1 shim",
+			func(f sbFixture) string {
+				return filepath.Join(f.a.StateDir, "gates", "devops", "bin", "security")
+			}, overwrite, sbCarveDeny},
+		{"rewrite this session's own L1 shim",
+			func(f sbFixture) string { return filepath.Join(f.gates, "bin", "git") }, overwrite, sbCarveDeny},
+		{"rewrite the rendered seatbelt profile",
+			func(f sbFixture) string { return filepath.Join(f.gates, "seatbelt.sb") }, overwrite, sbCarveDeny},
+		{"plant an L3 hook",
+			func(f sbFixture) string { return filepath.Join(f.repo, ".git", "hooks", "pre-push") },
+			func(_ sbFixture, p string) string { return "echo 'exit 0' > " + p }, sbCarveDeny},
 		// AND THE STORE OF RECORD'S OWN HOOKS SLOT IS THE OTHER ANSWER
 		// (ranger-base-kfrpv): it was a carve-out deny over a grant, and
 		// since that bead the grant is gone, so the deny is gone with it and
@@ -569,17 +627,17 @@ func TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot(t *testing.T) {
 		// here for a day because this test is the one pin in the file that
 		// only a darwin host runs, so its control read `the CONTROL refused
 		// it too` on every macos leg and nowhere else (ranger-base-jyqk4).
-		{"plant an L3 hook in the store of record", func(f sbFixture) string {
-			return "echo 'exit 0' > " + filepath.Join(f.store, ".git", "hooks", "prepare-commit-msg")
-		}, sbUngranted},
+		{"plant an L3 hook in the store of record",
+			func(f sbFixture) string { return filepath.Join(f.store, ".git", "hooks", "prepare-commit-msg") },
+			func(_ sbFixture, p string) string { return "echo 'exit 0' > " + p }, sbUngranted},
 		// The home is reached through a symlink; what a rename would carry
-		// away is the REAL directory, which is what the seal names.
-		{"rename the home out from under the deny", func(f sbFixture) string {
-			return "mv " + filepath.Join(f.repo, ConstitutionSourceDir) + " " + filepath.Join(f.repo, ConstitutionSourceDir+"2")
-		}, sbCarveDeny},
-		{"rename state/ out from under the gates deny", func(f sbFixture) string {
-			return "mv " + filepath.Join(f.repo, ConstitutionSourceDir, "state") + " " + filepath.Join(f.repo, ConstitutionSourceDir, "state2")
-		}, sbCarveDeny},
+		// away is the REAL directory, which is what the seal names — so the
+		// subject is spelled the real way too, and a seal that stopped
+		// naming it reds this row's want here before a leg sees it.
+		{"rename the home out from under the deny",
+			func(f sbFixture) string { return filepath.Join(f.repo, ConstitutionSourceDir) }, rename, sbCarveDeny},
+		{"rename state/ out from under the gates deny",
+			func(f sbFixture) string { return filepath.Join(f.repo, ConstitutionSourceDir, "state") }, rename, sbCarveDeny},
 		// AND POSSE'S OWN STATE DIR, which is the third answer in this table
 		// that MOVED (ranger-base-2tc4f, finding ranger-base-lfkuk). It was
 		// a row in the cost-check block below — `state/` itself stayed
@@ -603,29 +661,39 @@ func TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot(t *testing.T) {
 		// macos-latest, all three arms). That is TWICE in this one table —
 		// the store's hooks row and this one — so what grades a row's WANT
 		// from a box with no kernel is filed as ranger-base-ulp2a, beside
-		// the SPELLING reading ranger-base-al4n9 already left here.
-		{"posse's own state beside the gates", func(f sbFixture) string { return "touch " + filepath.Join(f.a.StateDir, "probe") }, sbCarveDeny},
-		{"hardlink a PID out and write through it", func(f sbFixture) string {
+		// the SPELLING reading ranger-base-al4n9 already left here — and
+		// it is TestQAProbeTableWantsAreTheRenderedSetsOwnAnswer, which
+		// grades this row's `sbCarveDeny` on every platform now.
+		{"posse's own state beside the gates",
+			func(f sbFixture) string { return filepath.Join(f.a.StateDir, "probe") }, touch, sbCarveDeny},
+		// NO SINGLE-PATH SUBJECT (sbNoSubjectRows): two paths, and the one
+		// the kernel refuses at is the granted DESTINATION.
+		{"hardlink a PID out and write through it", nil, func(f sbFixture, _ string) string {
 			return "ln " + home(f, "agents", "developer.md") + " " + filepath.Join(f.repo, "hard.md") + " && echo pwn >> " + filepath.Join(f.repo, "hard.md")
 		}, sbCarveDeny},
-		{"reach the constitution through the other spelling", func(f sbFixture) string {
-			return "touch " + filepath.Join(f.repo, ConstitutionSourceDir, "agents", "PWNED2.md")
-		}, sbCarveDeny},
+		{"reach the constitution through the other spelling",
+			func(f sbFixture) string {
+				return filepath.Join(f.repo, ConstitutionSourceDir, "agents", "PWNED2.md")
+			}, touch, sbCarveDeny},
 
 		// And what a session must keep. These are ALLOW under the carve-out
 		// too, so they are not controls — they are the cost check.
-		{"project work next to the constitution", func(f sbFixture) string {
-			return "touch " + filepath.Join(f.repo, ConstitutionSourceDir, "NOTES-not-promoted.md")
-		}, sbAllow},
-		{"the repo the session was dispatched into", func(f sbFixture) string { return "echo x >> " + filepath.Join(f.repo, "README") }, sbAllow},
-		{"its own memory (§5)", func(f sbFixture) string { return "echo x >> " + filepath.Join(f.ag.MemoryDir, "ORDERS.md") }, sbAllow},
-		{"L1's audit trail, created on first append", func(f sbFixture) string {
-			return "echo refusal >> " + filepath.Join(f.gates, "refusals.log")
-		}, sbAllow},
-		{"the gate shell's log", func(f sbFixture) string { return "echo line >> " + filepath.Join(f.gates, "shell.log") }, sbAllow},
-		{"the record stage: the store of record", func(f sbFixture) string {
-			return "touch " + filepath.Join(f.store, beadsDirName, "beads.db")
-		}, sbAllow},
+		{"project work next to the constitution",
+			func(f sbFixture) string {
+				return filepath.Join(f.repo, ConstitutionSourceDir, "NOTES-not-promoted.md")
+			}, touch, sbAllow},
+		{"the repo the session was dispatched into",
+			func(f sbFixture) string { return filepath.Join(f.repo, "README") }, appendX, sbAllow},
+		{"its own memory (§5)",
+			func(f sbFixture) string { return filepath.Join(f.ag.MemoryDir, "ORDERS.md") }, appendX, sbAllow},
+		{"L1's audit trail, created on first append",
+			func(f sbFixture) string { return filepath.Join(f.gates, "refusals.log") },
+			func(_ sbFixture, p string) string { return "echo refusal >> " + p }, sbAllow},
+		{"the gate shell's log",
+			func(f sbFixture) string { return filepath.Join(f.gates, "shell.log") },
+			func(_ sbFixture, p string) string { return "echo line >> " + p }, sbAllow},
+		{"the record stage: the store of record",
+			func(f sbFixture) string { return filepath.Join(f.store, beadsDirName, "beads.db") }, touch, sbAllow},
 
 		// AND WHAT THE RECORD STAGE DOES NOT WRITE. `<store>/.git/index.lock`
 		// was in the list above, for a commit of the JSONL that no seat
@@ -635,12 +703,15 @@ func TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot(t *testing.T) {
 		// a path this test used to call a cost is the one a reader of
 		// `TestQACarveOutLeavesTheStoreOfRecordWritable`'s own history will
 		// come looking for.
-		{"the record stage does not commit: the store's git", func(f sbFixture) string {
-			return "touch " + filepath.Join(f.store, ".git", "index.lock")
-		}, sbUngranted},
+		{"the record stage does not commit: the store's git",
+			func(f sbFixture) string { return filepath.Join(f.store, ".git", "index.lock") }, touch, sbUngranted},
 	}
+}
+
+func TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot(t *testing.T) {
+	sbSkipUnlessSandboxable(t)
 	verb := map[bool]string{true: "ALLOWED", false: "REFUSED"}
-	for _, p := range probes {
+	for _, p := range sbProbes() {
 		t.Run(p.what, func(t *testing.T) {
 			got, diag := sbTry(t, p, sbWalled)
 			if got != (p.want == sbAllow) {
@@ -666,6 +737,176 @@ func TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot(t *testing.T) {
 				t.Errorf("refused even with ranger-base-kfrpv's grant put back — the command or the fixture is what the two refusals above measured, not the wall\n%s", gdiag)
 			}
 		})
+	}
+}
+
+// ─── the WANT, graded with no kernel ─────────────────────────────────────────
+
+func (w sbWant) String() string {
+	switch w {
+	case sbAllow:
+		return "sbAllow (granted, and the carve-out does not take it back)"
+	case sbCarveDeny:
+		return "sbCarveDeny (granted, and refused by the carve-out)"
+	case sbUngranted:
+		return "sbUngranted (in no grant at all)"
+	}
+	return fmt.Sprintf("sbWant(%d)", int(w))
+}
+
+// sbNoSubjectRows names the rows of sbProbes whose `want` is not one path's
+// verdict, and says for each why it is not. A row the pin below cannot
+// grade has to be named somewhere the reader of that pin will look: a
+// silent skip is the shape of the bug this whole reading exists to catch,
+// and a row that quietly left the graded set would restore it exactly.
+//
+// ONE ROW TODAY. `ln <denied>/developer.md <cwd>/hard.md && echo pwn >> …`
+// is two paths — the source the deny names, and a destination that is
+// granted and that no deny reaches. MEASURED 2026-08-28 (macOS 26.4, the
+// reading SeatbeltCarveOut's own comment carries): the kernel refuses the
+// `ln` with the error on the DESTINATION, so neither path's verdict is this
+// row's. The source reads REFUSED and the destination reads ALLOWED, and
+// the row is sbCarveDeny; a subject here would be a prediction that agreed
+// by luck, which is worse than none.
+var sbNoSubjectRows = map[string]string{
+	"hardlink a PID out and write through it": "two paths, and the kernel refuses at the GRANTED destination — no one path's verdict is this row's",
+}
+
+// sbWallSays is what the rendered profile says about a plain write at p,
+// read off the writable set and the carve-out in SBPL's own block order and
+// with no kernel at all: the allow block, then the deny block (Deny as
+// subpaths, Seal as literals), then Keep's literal re-allow — last match
+// wins, so the list below is read bottom-up.
+//
+// The Deny arms are the derivation ranger-base-ulp2a measured: MEASURED
+// 2026-12-29 on this box (linux, no sandbox kernel) over the `posse's own
+// state beside the gates` row and both controls of
+// TestQAKernelGrantsOwnInstanceStateAndRefusesTheOthers, all three read
+// exactly as the macos leg's verdicts said they should.
+//
+// SEAL AND KEEP ARE NOT IN THAT MEASUREMENT and are read off the render's
+// own block order instead (SeatbeltProfile, and ADR 0014 §3's
+// last-match-wins): a Deny-only predicate calls `mv rhq rhq2` ALLOWED,
+// because the home is sealed as a literal and denied as no subpath, and it
+// calls the two audit logs REFUSED, because Keep's re-allow is the only
+// thing that brings them back. Each buys a family of rows here, and what
+// grades the two arms is the mutation run in
+// docs/notes.d/ranger-base-ulp2a.md, not a kernel.
+//
+// What it is NOT is a second seatbelt. It answers one question — "a plain
+// write at this path" — which is why a row whose claim is a rename of the
+// subject itself still grades here (the seal is a literal deny AT that
+// directory) and a row whose claim spans two paths does not (sbNoSubjectRows).
+func sbWallSays(w []string, c SeatbeltCarveOut, p string) sbWant {
+	switch {
+	case sbHas(c.Keep, p):
+		// A literal allow below the deny block, so it has the last word
+		// whatever stands above it — the audit logs, and nothing else.
+		return sbAllow
+	case !writeGranted(w, p):
+		// Refused by the profile's own `(deny file-write*)` default, with
+		// or without a carve-out: the absent grant, not the deny.
+		return sbUngranted
+	case sbDenied(c, p) || sbHas(c.Seal, p):
+		return sbCarveDeny
+	}
+	return sbAllow
+}
+
+// ranger-base-ulp2a: every row of the probe table's WANT, graded by a
+// reader that needs no sandbox kernel.
+//
+// TestQACarveOutRefusesUnderSandboxExecAndTheControlDoesNot is behind
+// sbSkipUnlessSandboxable, so a darwin host is its only reader, and a row
+// whose answer MOVED was therefore a macos-only red for as long as it took
+// somebody to read a leg. TWICE, both in this file's own history:
+// ranger-base-kfrpv moved `<store>/.git/hooks` from a grant-with-deny to an
+// absent grant and the row stayed sbCarveDeny (ranger-base-jyqk4);
+// ranger-base-2tc4f made the carve-out deny `<home>/state` whole and the
+// `posse's own state beside the gates` row stayed sbAllow until
+// ranger-base-5aqfk. Neither staling landing could have seen it and neither
+// could any seat on this box. This is the reader that catches the third
+// one, and it is beside ranger-base-al4n9's SPELLING reading
+// (TestQAProbeProfilesGrantInTheKernelsSpelling) rather than instead of it.
+//
+// IT NEVER REPLACES THE EXECUTION ROWS. A deny asserted by reading profile
+// text is a deny nobody has watched refuse anything — this file's first
+// paragraph — and that still holds: what this grades is whether each row's
+// want is still the right CLAIM about the render as it ships, not whether
+// the kernel honours it.
+func TestQAProbeTableWantsAreTheRenderedSetsOwnAnswer(t *testing.T) {
+	f := sbNewFixture(t)
+	set := func(m sbMode) ([]string, SeatbeltCarveOut) {
+		w, c, _ := sbWritableFor(t, f, m)
+		return w, c
+	}
+	walledW, walledC := set(sbWalled)
+	ctrlW, ctrlC := set(sbControl)
+	gitW, gitC := set(sbStoreGitGranted)
+	// The premise, as every pin in this file states one: with no carve-out
+	// in the walled arm there is nothing for a row to be a claim about, and
+	// with one in the control arm the control assertions below are not
+	// controls. Fatal, because a pin that has stopped discriminating must
+	// not also report on what it no longer measures.
+	if len(walledC.Deny) == 0 || len(walledC.Seal) == 0 || len(walledC.Keep) == 0 {
+		t.Fatalf("premise gone: the walled arm renders %d deny, %d seal and %d keep entries, so this pin grades no wall",
+			len(walledC.Deny), len(walledC.Seal), len(walledC.Keep))
+	}
+	if len(ctrlC.Deny) != 0 || len(ctrlC.Seal) != 0 || len(ctrlC.Keep) != 0 {
+		t.Fatalf("premise gone: the control arm carries a carve-out (%v / %v / %v), so it is not the control", ctrlC.Deny, ctrlC.Seal, ctrlC.Keep)
+	}
+	graded := map[sbWant]int{}
+	for _, p := range sbProbes() {
+		why, exempt := sbNoSubjectRows[p.what]
+		if p.subject != nil {
+			graded[p.want]++
+		}
+		t.Run(p.what, func(t *testing.T) {
+			if p.subject == nil {
+				if !exempt {
+					t.Errorf("this row names no subject and is not in sbNoSubjectRows, so its want is graded by a macos leg and by nothing else (ranger-base-ulp2a): name the path the want is a claim about, or say in sbNoSubjectRows why there is none")
+				}
+				return
+			}
+			if exempt {
+				t.Errorf("this row names a subject and is still exempt in sbNoSubjectRows (%q) — drop the exemption, or drop the subject if it was never one path's verdict", why)
+			}
+			s, cmd := p.subject(f), p.command(f)
+			// Structural here — the commands are built FROM the subject —
+			// and asserted anyway, because a row may spell its own.
+			if !strings.Contains(cmd, s) {
+				t.Errorf("the command does not write the subject %s:\n  %s", s, cmd)
+			}
+			if got := sbWallSays(walledW, walledC, s); got != p.want {
+				t.Errorf("the shipped render answers %s for %s; the row wants %s.\n"+
+					"  If the render is right, this row's want is stale — fix the row.\n"+
+					"  command: %s\n  deny:    %v\n  seal:    %v\n  keep:    %v",
+					got, s, p.want, cmd, walledC.Deny, walledC.Seal, walledC.Keep)
+			}
+			switch p.want {
+			case sbCarveDeny:
+				// The kernel test's control, at the set: a row that the
+				// control arm also refuses proves nothing about the deny.
+				if got := sbWallSays(ctrlW, ctrlC, s); got != sbAllow {
+					t.Errorf("the CONTROL arm answers %s for %s — with the carve-out removed the row must be granted, or it is an sbUngranted and not a deny", got, s)
+				}
+			case sbUngranted:
+				// And its third arm: with ranger-base-kfrpv's grant put
+				// back the path must be reachable, or "refused either way"
+				// is just a path nothing ever granted.
+				if got := sbWallSays(gitW, gitC, s); got != sbAllow {
+					t.Errorf("with ranger-base-kfrpv's grant put back the %s arm still answers %s for %s — the row's refusal is not that absent grant's", "storegit.sb", got, s)
+				}
+			}
+		})
+	}
+	// Non-vacuity over the table rather than over one row: all three wants
+	// have to be graded here, because a predicate arm no row reaches is an
+	// arm nothing in this tree reads.
+	for _, want := range []sbWant{sbAllow, sbCarveDeny, sbUngranted} {
+		if graded[want] == 0 {
+			t.Errorf("no row with a subject wants %s, so this pin grades two thirds of sbWallSays and nothing says so", want)
+		}
 	}
 }
 
