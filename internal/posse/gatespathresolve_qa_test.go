@@ -312,8 +312,19 @@ func TestGatesPathResolveTerminatesOnASymlinkCycle(t *testing.T) {
 	// A bound deliberately raised past 64 reds here, which is the pin asking
 	// to be re-read rather than a false alarm.
 	gatesPathMu.RLock()
-	hops := len(gatesPathCache[p].hops)
+	entry, cached := gatesPathCache[p]
+	hops := len(entry.hops)
 	gatesPathMu.RUnlock()
+	// Cached AT ALL is the first half, and it is asserted because this is the
+	// one chain gatesPathResolve declines to cache for a NEIGHBOURING reason:
+	// a walk that stopped on an unreadable hop is not cached
+	// (ranger-base-1tpq9), and reaching gatesPathHopMax is deliberately not
+	// that case — every hop of a cycle WAS read. Without this, an entry that
+	// stopped being written reads back as the zero value, whose hop count is
+	// 0 and passes the bound below.
+	if !cached {
+		t.Fatalf("gatesPathResolve(%q) over a p -> q -> p cycle cached nothing — reaching gatesPathHopMax is not an unreadable hop, and the next assertion cannot see a bound that was never recorded", p)
+	}
 	if hops > 64 {
 		t.Errorf("a p -> q -> p cycle recorded %d hops — every one of those is an os.Lstat on every later call for this element, and no chain past Linux's ELOOP limit of 40 resolves at all", hops)
 	}
@@ -326,5 +337,84 @@ func TestGatesPathResolveTerminatesOnASymlinkCycle(t *testing.T) {
 	case <-done2:
 	case <-time.After(30 * time.Second):
 		t.Fatalf("the second gatesPathResolve(%q) over a cycle did not return within 30s — validation of a recorded chain is looping", p)
+	}
+}
+
+// A chain that STOPPED, which is the one place the answer can change without
+// any recorded hop moving (ranger-base-1tpq9, residual (2) of the comment
+// ranger-base-9txiu left behind). For p -> q with q absent, gatesPathHops
+// reads p, reads its target, cannot Lstat it, and records [p] and nothing
+// more. Every stamp that entry holds is then blind to the one event that
+// moves the answer: q coming into existence. Lstat(p) stays byte-identical —
+// p's own link inode, mtime, size and mode never move when q is created —
+// so the entry validates TRUE forever and keeps answering `p` while
+// resolveLinks answers q's resolution.
+//
+// It is the same rule gatesPathResolve already applies one screen up, for an
+// element that is not there at all: "the thing that would make the answer
+// change is the element coming into existence", so do not cache. The fix is
+// that rule extended from the element to any hop the walk could not read.
+//
+// THE MUTANTS, 2026-12-28. Caching the stopped walk anyway — the behaviour
+// before this — reds here; reporting gatesPathHopMax as a stopped walk too
+// reds the cycle pin above, which is why that pin now asserts the entry was
+// cached at all. One mutant ESCAPED and is left escaped: the arm that stops
+// because os.Readlink failed, as against the arm that stops because the
+// target could not be Lstatted, which is what this plants. The Readlink arm
+// needs a path that Lstat reported as a symlink and Readlink then refused —
+// a TOCTOU window between the two syscalls, and nothing else. A denied parent
+// directory does not reach it (gatesPathResolve's own Lstat of the element
+// fails first, which is the already-uncached branch), so there is no
+// deterministic plant for it without a seam in product code. Its whole cost
+// if it is ever wrong is a cache entry taken inside that window.
+//
+// WHY A DANGLING HOP IS WORTH A PIN. Low impact today — the operator-home
+// elements this resolves are never re-pointed — but a dangling PATH element
+// is the ordinary state of a tool dir between an uninstall and the next
+// install, and a seat that resolves one before the install and forks a child
+// after it gets a PATH judged on the pre-install world with nothing in the
+// counters, the suite or the answer to say so.
+func TestGatesPathResolveDoesNotCacheAChainThatStoppedOnADanglingHop(t *testing.T) {
+	dir := t.TempDir()
+	gatesBin := filepath.Join(dir, "state", "gates", "alpha", "bin")
+	if err := os.MkdirAll(gatesBin, 0o755); err != nil {
+		t.Fatal(err)
+	}
+	q := filepath.Join(dir, "mid")
+	p := filepath.Join(dir, "tools")
+	// p -> q, and q is not there. p itself is, so gatesPathResolve takes the
+	// Lstat, walks, and reaches the cache-fill — which is what distinguishes
+	// this from the absent-element branch that was already uncached.
+	if err := os.Symlink(q, p); err != nil {
+		t.Fatal(err)
+	}
+	t.Setenv("PATH", p)
+
+	before, err := os.Lstat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if got := PathOutsideGates(""); got != p {
+		t.Fatalf("PathOutsideGates(%q) = %q, want %q — a dangling element does not resolve, so resolveLinks keeps its own name and the literal half judges it", p, got, p)
+	}
+
+	// The hop the walk stopped at, now a link to a gates bin dir. Nothing
+	// about p changes.
+	if err := os.Symlink(gatesBin, q); err != nil {
+		t.Fatal(err)
+	}
+	after, err := os.Lstat(p)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if !gatesPathSameStat(before, after) {
+		t.Fatalf("os.Lstat(%q) moved when only the dangling hop %q was created — this pin exists because it does NOT, so it is no longer measuring that", p, q)
+	}
+
+	if got := PathOutsideGates(""); got != "" {
+		t.Errorf("after the dangling hop %s came into existence as a link to a gates bin dir under an unchanged $PATH, PathOutsideGates(\"\") still answered %q — the stopped walk recorded only %s, whose stamp is blind to this, and the entry was cached anyway", q, got, p)
+	}
+	if got := ForeignGatesElements(""); len(got) != 1 || got[0] != p {
+		t.Errorf("ForeignGatesElements(\"\") = %v, want [%s] — the other half of the same walk reads the same creation", got, p)
 	}
 }

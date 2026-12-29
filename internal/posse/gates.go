@@ -1164,19 +1164,26 @@ func gatesSplitPath(path, ownBinDir string) (outside, foreign []string) {
 // saves. Five more syscalls for the invariant the comment above used to claim
 // for free.
 //
-// THE RESIDUALS, named rather than guarded. (1) A chain re-pointed to a
-// DIFFERENT path that reaches the SAME inode with the same mtime, size and
-// mode — a second name for one directory, swapped inside one mtime tick.
-// EvalSymlinks would return a different string for it; this returns the
-// cached one. Nothing on this box can produce it (ns mtimes, and a swap costs
-// microseconds). (2) A hop the fill-time walk could not read — a chain past
-// gatesPathHopMax, or an Lstat/Readlink that errored partway — records the
-// hops up to that point and no more, so validation there is as strong as it
-// was before this and no stronger; such a chain does not resolve at all, so
-// the cached answer is `p` itself. Both feed isGatesPath, which asks whether
-// the resolution has a 'gates' element — a property two names for one
-// directory share unless the names themselves differ in it, which the literal
-// half of gatesSplitPath catches on the spelling anyway.
+// WHAT IT DECLINES TO CACHE. Two branches here return without writing the
+// map, and they are the same rule twice: do not keep an answer whose change
+// would be invisible to every stamp the entry holds. An element that is not
+// there has no stamp at all, and a walk that stopped on a hop it could not
+// read holds stamps for a PREFIX of the chain — for p -> q with q absent,
+// [p] alone — so the one event that moves the answer, the absent hop coming
+// into existence, moves nothing the validator reads (ranger-base-1tpq9).
+// Reaching gatesPathHopMax is not that case and is cached: every hop of such
+// a chain was read, and it resolves to nothing on this box whatever its tail
+// does.
+//
+// THE RESIDUAL, named rather than guarded. A chain re-pointed to a DIFFERENT
+// path that reaches the SAME inode with the same mtime, size and mode — a
+// second name for one directory, swapped inside one mtime tick. EvalSymlinks
+// would return a different string for it; this returns the cached one.
+// Nothing on this box can produce it (ns mtimes, and a swap costs
+// microseconds). It feeds isGatesPath, which asks whether the resolution has
+// a 'gates' element — a property two names for one directory share unless the
+// names themselves differ in it, which the literal half of gatesSplitPath
+// catches on the spelling anyway.
 func gatesPathResolve(p string) string {
 	gatesPathAsked.Add(1)
 	fi, err := os.Lstat(p)
@@ -1204,8 +1211,22 @@ func gatesPathResolve(p string) string {
 	// Resolve first means the reverse: stamps newer than the answer, which
 	// validate TRUE and hand back a resolution taken before the re-point. Hop
 	// 0's stamp comes from the Lstat above either way.
-	hops := gatesPathHops(p, fi)
+	hops, unread := gatesPathHops(p, fi)
 	real := resolveLinks(p)
+	if unread {
+		// Not cached, for the reason the missing-element branch above is not:
+		// the walk stopped on a hop it could not read — typically a DANGLING
+		// hop — so the recorded hops are a prefix of the chain and the thing
+		// that would make the answer change is the element the walk stopped
+		// at coming into existence. Nothing in the prefix moves when it does:
+		// for p -> q with q absent the prefix is [p] alone, Lstat(p) stays
+		// byte-identical, and a cached entry would keep answering `p` while
+		// resolveLinks answers q's resolution (ranger-base-1tpq9). Any entry
+		// left in the map from an earlier complete walk stays there and is
+		// harmless — it names the hop that is now unreadable, so it can never
+		// validate again.
+		return real
+	}
 	gatesPathMu.Lock()
 	// Keys are PATH elements, so a long-lived process sees a handful of them
 	// — but this package's own tests put thousands of temp directories on
@@ -1235,28 +1256,37 @@ func gatesPathResolve(p string) string {
 // and it bottoms out at the element's own stamp, which is what validation was
 // before this. That is why it stops on the first error rather than reporting
 // one.
-func gatesPathHops(p string, fi os.FileInfo) []gatesPathHop {
-	hops := []gatesPathHop{{path: p, info: fi}}
+//
+// `unread` is that stop reported to the CALLER, which is a different thing
+// from reporting the error: it says the walk ended on a hop it could not
+// read, so the hops returned describe a PREFIX of the chain and the stamps
+// over them cannot see the rest of it. The caller declines to cache such an
+// entry (ranger-base-1tpq9). Reaching gatesPathHopMax is not `unread` — every
+// hop of that chain WAS read, there are merely more of them than the bound
+// allows, and the cached answer for it is the element's own name whatever the
+// tail does.
+func gatesPathHops(p string, fi os.FileInfo) (hops []gatesPathHop, unread bool) {
+	hops = []gatesPathHop{{path: p, info: fi}}
 	cur, info := p, fi
 	for len(hops) <= gatesPathHopMax {
 		if info.Mode()&os.ModeSymlink == 0 {
-			return hops
+			return hops, false
 		}
 		target, err := os.Readlink(cur)
 		if err != nil {
-			return hops
+			return hops, true
 		}
 		if !filepath.IsAbs(target) {
 			target = filepath.Join(filepath.Dir(cur), target)
 		}
 		next, err := os.Lstat(target)
 		if err != nil {
-			return hops
+			return hops, true
 		}
 		cur, info = target, next
 		hops = append(hops, gatesPathHop{path: cur, info: info})
 	}
-	return hops
+	return hops, false
 }
 
 // gatesPathHopsUnchanged is "every link this resolution went through is the
