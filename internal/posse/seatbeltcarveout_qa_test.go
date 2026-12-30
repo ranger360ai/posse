@@ -19,6 +19,9 @@ package posse
 
 import (
 	"fmt"
+	"go/ast"
+	"go/parser"
+	"go/token"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -183,7 +186,13 @@ func TestQACarveOutNamesTheConstitutionTheGatesAndTheHooks(t *testing.T) {
 			t.Errorf("%s must stay writable — the deny is enumerated at the artifact level: %v", p, c.Deny)
 		}
 	}
-	prof := SeatbeltProfile("developer", f.writable(t), nil, c)
+	// Through the register and not a bare call (ranger-base-231jo): this
+	// render asserts block ORDER and never calls sbWallSays, so it is
+	// censused by nothing and need not be — but a `siblings` or a
+	// `createOnly` added here has to be spelled as a NAMED field, and not as
+	// the positional `nil` that stood here and that ranger-base-2u7r8 was
+	// filed about.
+	prof := sbProfileArgs{persona: "developer", writable: f.writable(t), carve: c}.render()
 	allow := strings.Index(prof, "(allow file-write*\n")
 	deny := strings.Index(prof, ";; the carve-out")
 	if allow < 0 || deny < allow {
@@ -478,7 +487,9 @@ func sbWritableFor(t *testing.T, f sbFixture, m sbMode) ([]string, SeatbeltCarve
 
 // sbProfileArgs is every argument this file hands SeatbeltProfile, held as
 // DATA rather than spelled at the call — and `render` below is the file's
-// one and only call to that renderer.
+// one and only call to that renderer, which it IS since ranger-base-231jo
+// and was not when this line was written (`render`'s own comment has the
+// correction and what the census does and does not reach).
 //
 // WHY A STRUCT FOR FIVE ARGUMENTS (ranger-base-2u7r8). sbWallSays is a
 // reader of the rendered profile, and sbUnmodelledBlocks censuses the
@@ -496,7 +507,8 @@ func sbWritableFor(t *testing.T, f sbFixture, m sbMode) ([]string, SeatbeltCarve
 //
 // The other shape considered was sbTry handing each caller's pin what it
 // passed, which is a signature change to a helper every probe arm shares;
-// this needs none, because the one call site became the one constructor.
+// this needs none, because the renderer's call sites became constructors of
+// the one register.
 // The shape NOT considered is reading the block comments back out of the
 // profile text: that is a second seatbelt, and this file's own comment says
 // not to build one.
@@ -509,7 +521,37 @@ type sbProfileArgs struct {
 }
 
 // render is the profile text, and the only SeatbeltProfile call in this
-// file: a second one would be a second set of arguments no census reads.
+// file.
+//
+// IT WAS NOT WHEN THAT SENTENCE WAS FIRST WRITTEN (ranger-base-231jo, from
+// the ranger-base-bvnpx verify). ranger-base-2u7r8 installed the register
+// over THREE calls and claimed one; the two it did not reach —
+// TestQACarveOutNamesTheConstitutionTheGatesAndTheHooks and
+// TestQAStateDirIsDeniedWholeAndTheAuditLogsSurvive — each passed `nil`
+// positionally for `siblings` and nothing for `createOnly`, the exact shape
+// that bead was filed about and the one this comment's own second clause
+// described. They construct sbProfileArgs now, so a sibling regex or a
+// create-only literal added at either is spelled as a NAMED field of the
+// register instead.
+//
+// WHAT THE CENSUS READS, stated narrowly because the wide reading is what
+// had to be corrected: sbUnmodelledArgs runs over the three arms sbArgsFor
+// builds and over nothing else — the pin is
+// TestQAProbeTableWantsAreTheRenderedSetsOwnAnswer. Those other two renders
+// are censused by NOTHING, and need not be: they index the rendered text for
+// block ORDER and never call sbWallSays,
+// so there is no premise of that predicate for an unread write block to
+// break there. What puts every render sbWallSays answers over under the
+// census is sbArgsFor being that predicate's one producer, not this method
+// being the file's one call.
+//
+// AND A FOURTH BARE CALL REDS, which it did not before. The signature pin
+// below reads the renderer's TYPE and both censuses read a struct VALUE, so
+// none of the three can see a `SeatbeltProfile(…)` written beside them —
+// which is how a false one-call claim stood over a file whose every other
+// claim has a reader. TestQASeatbeltProfileIsRenderedOnlyThroughTheRegister
+// is that reader: it parses this file and counts the call sites. Construct
+// sbProfileArgs; a bare call here is a set of arguments no register spells.
 func (a sbProfileArgs) render() string {
 	return SeatbeltProfile(a.persona, a.writable, a.siblings, a.carve, a.createOnly...)
 }
@@ -1064,6 +1106,75 @@ func TestQASeatbeltProfileTakesTheArgumentsTheCensusKnows(t *testing.T) {
 	}
 }
 
+// ranger-base-231jo: the reader the one-call claim did not have.
+//
+// `render` says this file renders through the register and nowhere else, and
+// for a day that sentence was false — ranger-base-2u7r8 installed the
+// register over THREE SeatbeltProfile calls and claimed one, and the two it
+// missed passed exactly the positional `nil` it was filed about. Nothing in
+// this tree could say so: the pin above reads the renderer's TYPE, both
+// censuses read a struct VALUE, and a bare call written beside them is
+// invisible to all three. Reading the file's own call SITES is the only
+// register that can, so this parses it and counts.
+//
+// THE SUBJECT IS THIS FILE AND NOT THE PACKAGE. Forty-odd other renders in
+// internal/posse spell their arguments positionally and are right to:
+// sbProfileArgs exists because sbWallSays reads back the profiles THIS file
+// renders, and a census over another file's call site would be a rule its
+// readers never agreed to keep. Parsing is why — a `grep` for the renderer's
+// name counts its mentions in these comments too, and this comment alone
+// would red it.
+func TestQASeatbeltProfileIsRenderedOnlyThroughTheRegister(t *testing.T) {
+	t.Parallel() // parses one source file; no fixture and no environment
+	const src = "seatbeltcarveout_qa_test.go"
+	fset := token.NewFileSet()
+	f, err := parser.ParseFile(fset, src, nil, 0)
+	if err != nil {
+		t.Fatalf("%s: %v — this pin's subject is the file it lives in, so a rename lands here and the new name belongs in `src`", src, err)
+	}
+	// Every call in the file, wherever it stands — a package-level `var`
+	// included, which a walk over function bodies alone would pass over.
+	var all []string
+	ast.Inspect(f, func(n ast.Node) bool {
+		call, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "SeatbeltProfile" {
+			all = append(all, fset.Position(call.Pos()).String())
+		}
+		return true
+	})
+	// ...and the ones inside the register's own method, which is the
+	// POSITIVE half: without it a file that renders nowhere at all, its
+	// `render` gutted, reads green here.
+	var inRender []string
+	for _, d := range f.Decls {
+		fn, ok := d.(*ast.FuncDecl)
+		if !ok || fn.Body == nil || fn.Name.Name != "render" || fn.Recv == nil {
+			continue
+		}
+		ast.Inspect(fn.Body, func(n ast.Node) bool {
+			call, ok := n.(*ast.CallExpr)
+			if !ok {
+				return true
+			}
+			if id, ok := call.Fun.(*ast.Ident); ok && id.Name == "SeatbeltProfile" {
+				inRender = append(inRender, fset.Position(call.Pos()).String())
+			}
+			return true
+		})
+	}
+	if len(inRender) != 1 {
+		t.Errorf("sbProfileArgs.render makes %d SeatbeltProfile calls and has to make exactly one — holding that call is the register's whole purpose (ranger-base-2u7r8): %v", len(inRender), inRender)
+	}
+	if len(all) != len(inRender) {
+		t.Errorf("%s renders the profile outside the register — %d call(s) in the file, %d of them in `render`:\n  %s\n"+
+			"Every argument of SeatbeltProfile is a write block of a profile this file reads back, and a positional `nil` for one says nothing a census or a reader can see. Construct sbProfileArgs and call render (ranger-base-231jo).",
+			src, len(all), len(inRender), strings.Join(all, "\n  "))
+	}
+}
+
 // ranger-base-2u7r8: the two censuses, graded. Both are premise guards that
 // are SILENT on the live fixture by design — every write-relevant unread
 // field is empty today — so on their own they are two predicates nothing in
@@ -1307,7 +1418,10 @@ func TestQAStateDirIsDeniedWholeAndTheAuditLogsSurvive(t *testing.T) {
 			t.Errorf("%s is the session's own audit trail and the deny closed it: %v", p, c.Keep)
 		}
 	}
-	prof := SeatbeltProfile("developer", w, nil, c)
+	// Through the register, for the reason
+	// TestQACarveOutNamesTheConstitutionTheGatesAndTheHooks states at its own
+	// render (ranger-base-231jo).
+	prof := sbProfileArgs{persona: "developer", writable: w, carve: c}.render()
 	denyAt := strings.Index(prof, "  (subpath "+sbQuote(absResolve(state))+")\n")
 	keepAt := strings.Index(prof, "  (literal "+sbQuote(absResolve(filepath.Join(f.gates, "refusals.log")))+")\n")
 	if denyAt < 0 {
