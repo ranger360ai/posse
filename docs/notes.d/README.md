@@ -8,6 +8,7 @@ names its bead id and nothing else (AGENTS.md, "Landing the plane").
 
 ## 2026-12
 
+- [ranger-base-12drw](ranger-base-12drw.md) — A one-call pin that read any receiver's render (ranger-base-12drw) — 2026-12-31
 - [ranger-base-231jo](ranger-base-231jo.md) — A register that claimed three call sites and covered one (ranger-base-231jo) — 2026-12-30
 - [ranger-base-wyoz5](ranger-base-wyoz5.md) — What makes a paragraph a promise: the release-render pin's gate (ranger-base-wyoz5) — 2026-12-29
 - [ranger-base-orzjg](ranger-base-orzjg.md) — ranger-base-orzjg — one tag, two renders, and the docs that knew only one — 2026-12-29

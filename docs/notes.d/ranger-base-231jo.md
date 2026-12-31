@@ -81,3 +81,11 @@ byte copy; the pin green either side.
 The third is why the walk runs over the whole file and then narrows to
 `render`, rather than over function bodies alone: a package-level render is a
 set of arguments no register spells, and a body-only walk passes it over.
+
+**This table under-states the pin by one shape** (ranger-base-12drw, from the
+ranger-base-evgzj verify): all three mutants above are bare-call or
+gutted-only, and none puts a second `render` in the file. The narrowing above
+read the method NAME and the mere presence of a receiver, so gutting `render`
+AND giving any other receiver a `render` that holds the one call satisfied
+both arms and read GREEN. The filter reads the receiver's type now, and
+`docs/notes.d/ranger-base-12drw.md` has that battery.

@@ -1124,6 +1124,15 @@ func TestQASeatbeltProfileTakesTheArgumentsTheCensusKnows(t *testing.T) {
 // readers never agreed to keep. Parsing is why — a `grep` for the renderer's
 // name counts its mentions in these comments too, and this comment alone
 // would red it.
+//
+// WHAT IT STILL DOES NOT REACH, said here because the limit above is said
+// here: both arms match the renderer by the IDENTIFIER at the call, so a
+// call made through a function VALUE — `fn := SeatbeltProfile; fn(…)`, or a
+// package-level `var sbAlias = SeatbeltProfile` — is matched by neither
+// (MEASURED 2026-12-31 on the ranger-base-evgzj verify: green both ways).
+// Widening the walk to the renderer's every reference is a decision and not
+// an oversight: the signature pin above refers to SeatbeltProfile twice
+// through reflect, and those two references would have to stay exempt.
 func TestQASeatbeltProfileIsRenderedOnlyThroughTheRegister(t *testing.T) {
 	t.Parallel() // parses one source file; no fixture and no environment
 	const src = "seatbeltcarveout_qa_test.go"
@@ -1148,12 +1157,41 @@ func TestQASeatbeltProfileIsRenderedOnlyThroughTheRegister(t *testing.T) {
 	// ...and the ones inside the register's own method, which is the
 	// POSITIVE half: without it a file that renders nowhere at all, its
 	// `render` gutted, reads green here.
-	var inRender []string
+	//
+	// THE RECEIVER'S TYPE IS READ AND NOT ONLY THE METHOD NAME
+	// (ranger-base-12drw, from the ranger-base-evgzj verify). For a day this
+	// loop took `fn.Name.Name == "render"` and the mere PRESENCE of a
+	// receiver, so any method named `render` on any receiver in this file
+	// counted as the register's — and the positive half this loop exists to
+	// be is the exact arm that fails for it. MEASURED 2026-12-31, this box:
+	// gut the register's render to `return a.persona` AND give an unrelated
+	// receiver a `render` holding the one SeatbeltProfile call, and all == 1,
+	// inRender == 1, both arms satisfied, GREEN — while the register renders
+	// nothing. Declaration order did not carry it: green with the decoy
+	// either side of the register. Without any gutting at all the same decoy
+	// red as "sbProfileArgs.render makes 2 SeatbeltProfile calls" and named a
+	// call site in a declaration that is not that method, so the diagnostic
+	// sent its reader to the wrong `render`.
+	//
+	// The register is ASSERTED and not only filtered for. A renamed or
+	// retyped register matches nothing here, and a filter on its own reports
+	// that as "0 calls" — a true count of a method this file no longer has,
+	// which is the one reading of this pin that sends nobody anywhere.
+	const recv = "sbProfileArgs"
+	var inRender, renderDecls []string
 	for _, d := range f.Decls {
 		fn, ok := d.(*ast.FuncDecl)
-		if !ok || fn.Body == nil || fn.Name.Name != "render" || fn.Recv == nil {
+		if !ok || fn.Body == nil || fn.Name.Name != "render" || fn.Recv == nil || len(fn.Recv.List) != 1 {
 			continue
 		}
+		rt := fn.Recv.List[0].Type // value or pointer receiver, named either way
+		if star, ok := rt.(*ast.StarExpr); ok {
+			rt = star.X
+		}
+		if id, ok := rt.(*ast.Ident); !ok || id.Name != recv {
+			continue
+		}
+		renderDecls = append(renderDecls, fset.Position(fn.Pos()).String())
 		ast.Inspect(fn.Body, func(n ast.Node) bool {
 			call, ok := n.(*ast.CallExpr)
 			if !ok {
@@ -1165,13 +1203,17 @@ func TestQASeatbeltProfileIsRenderedOnlyThroughTheRegister(t *testing.T) {
 			return true
 		})
 	}
+	if len(renderDecls) != 1 {
+		t.Fatalf("%s declares %d `render` method(s) on %s and this pin is written for exactly one — the register IS that type, so a rename, a retype or a type parameter on that receiver is a rename this pin's `recv` and both messages below carry too (ranger-base-12drw): %v",
+			src, len(renderDecls), recv, renderDecls)
+	}
 	if len(inRender) != 1 {
-		t.Errorf("sbProfileArgs.render makes %d SeatbeltProfile calls and has to make exactly one — holding that call is the register's whole purpose (ranger-base-2u7r8): %v", len(inRender), inRender)
+		t.Errorf("%s.render makes %d SeatbeltProfile calls and has to make exactly one — holding that call is the register's whole purpose (ranger-base-2u7r8): %v", recv, len(inRender), inRender)
 	}
 	if len(all) != len(inRender) {
-		t.Errorf("%s renders the profile outside the register — %d call(s) in the file, %d of them in `render`:\n  %s\n"+
+		t.Errorf("%s renders the profile outside the register — %d call(s) in the file, %d of them in `%s.render`:\n  %s\n"+
 			"Every argument of SeatbeltProfile is a write block of a profile this file reads back, and a positional `nil` for one says nothing a census or a reader can see. Construct sbProfileArgs and call render (ranger-base-231jo).",
-			src, len(all), len(inRender), strings.Join(all, "\n  "))
+			src, len(all), len(inRender), recv, strings.Join(all, "\n  "))
 	}
 }
 
